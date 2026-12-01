@@ -44,6 +44,7 @@ OVERALL_TIMEOUT_SEC = 2 * 60 * 60
 DISK_HEADROOM_GB = 20
 SERVER_START_TIMEOUT_GPU_SEC = 5 * 60
 SERVER_START_TIMEOUT_CPU_SEC = 10 * 60
+WEIGHT_DOWNLOAD_TIMEOUT_SEC = 30 * 60
 SERVER_START_TIMEOUT_PROBE_GPU_SEC = 8 * 60
 SERVER_START_TIMEOUT_PROBE_CPU_SEC = 15 * 60
 MIN_OUTPUT_TOKENS_PER_SEC = 1.0
@@ -1936,6 +1937,50 @@ def model_fits_disk(spec: ModelSpec) -> bool:
     return fits
 
 
+def download_weights(spec: ModelSpec, start_time: float) -> None:
+    """Download the model's weight files in a child process before `vllm serve` starts.
+
+    When the vLLM worker downloads them itself, the download buffers stay in its RSS,
+    and the CPU backend subtracts that RSS from the KV cache budget: on gemma-2-2b it
+    cost 1-2 GiB and the KV cache allocation failed. It also keeps the download out of
+    the server's start timeout. On any failure vLLM downloads the files itself, as before.
+    """
+    remaining = OVERALL_TIMEOUT_SEC - (monotonic() - start_time)
+    if remaining <= 0:
+        return
+    try:
+        names = [name for name, _ in _weight_files_from_repo(spec.model_id)[0]]
+    except Exception as exc:
+        logger.warning("weight file list failed for %s: %s", spec.short_name, exc)
+        return
+    cmd = ["hf", "download", spec.model_id, *names, "--cache-dir", cli_args.models_dir]
+    started = monotonic()
+    try:
+        result = run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=min(WEIGHT_DOWNLOAD_TIMEOUT_SEC, remaining),
+            check=False,
+        )
+    except (OSError, TimeoutExpired) as exc:
+        logger.warning("weight download failed for %s: %s", spec.short_name, exc)
+        return
+    if result.returncode != 0:
+        logger.warning(
+            "weight download failed for %s: %s",
+            spec.short_name,
+            (result.stderr or result.stdout)[-1000:],
+        )
+        return
+    logger.info(
+        "downloaded %d weight file(s) for %s in %.0fs",
+        len(names),
+        spec.short_name,
+        monotonic() - started,
+    )
+
+
 def remove_model_cache(spec: ModelSpec) -> None:
     """Delete the model's Hugging Face cache folder: the next rungs need the space more than a re-download costs."""
     folder = Path(cli_args.models_dir) / ("models--" + spec.model_id.replace("/", "--"))
@@ -2758,6 +2803,7 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> bool:
 
     if per_workload_server_enabled():
         health_failed = False
+        downloaded = False
         for workload in workloads:
             if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
                 return False
@@ -2769,6 +2815,12 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> bool:
                     workload.name,
                 )
                 continue
+            if not downloaded:
+                # Only when a workload will run: a skipped model costs no download.
+                download_weights(spec, start_time)
+                downloaded = True
+                if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
+                    return False
             server = None
             try:
                 server = start_server(
@@ -2806,6 +2858,9 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> bool:
     else:
         max_len = max(w.max_model_len for w in workloads)
         tuning = init_benchmark_tuning(mode, spec, max_model_len=max_len)
+        download_weights(spec, start_time)
+        if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
+            return False
         server = None
         try:
             server = start_server(spec.model_id, mode, max_len, spec)
