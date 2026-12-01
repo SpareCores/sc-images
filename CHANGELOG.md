@@ -5,7 +5,7 @@ Fixes:
 - `benchmark-vllm-cpu`, `benchmark-vllm-cpu-avx2`, `benchmark-vllm-gpu`: model weights
   downloaded before the vLLM server starts, outside its memory and its start timeout;
   CPU runs that failed on the KV cache allocation with only a few hundred MiB missing
-  (e.g. gemma-2-2b on 32 GiB servers) run again
+  (e.g. gemma-2-2b on 32 GiB servers) run again (#49)
 
 ## November 2026
 
