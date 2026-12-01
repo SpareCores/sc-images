@@ -570,7 +570,7 @@ class DiskLadderTests(unittest.TestCase):
             mock.patch.object(b.cli_args, "models_dir", "/models"),
         ):
             run.return_value.returncode = 0
-            b.download_weights(GEMMA)
+            b.download_weights(GEMMA, b.monotonic())
         self.assertEqual(
             run.call_args.args[0],
             [
@@ -583,19 +583,55 @@ class DiskLadderTests(unittest.TestCase):
                 "/models",
             ],
         )
+        self.assertEqual(run.call_args.kwargs["timeout"], b.WEIGHT_DOWNLOAD_TIMEOUT_SEC)
+
+    def test_download_weights_timeout_stays_inside_the_overall_budget(self) -> None:
+        files = [("m.safetensors", 1)]
+        started = b.monotonic() - b.OVERALL_TIMEOUT_SEC + 60  # one minute left
+        with (
+            mock.patch.object(b, "_weight_files_from_repo", return_value=(files, {})),
+            mock.patch.object(b, "run") as run,
+        ):
+            run.return_value.returncode = 0
+            b.download_weights(GEMMA, started)
+        self.assertLessEqual(run.call_args.kwargs["timeout"], 60)
 
     def test_download_weights_failure_leaves_the_download_to_vllm(self) -> None:
+        files = [("m.safetensors", 1)]
         with (
             mock.patch.object(b, "_weight_files_from_repo", side_effect=RuntimeError("hub down")),
             mock.patch.object(b, "run") as run,
+            self.assertLogs(b.logger, "WARNING"),
         ):
-            b.download_weights(GEMMA)  # logs, does not raise
+            b.download_weights(GEMMA, b.monotonic())
         run.assert_not_called()
         with (
-            mock.patch.object(b, "_weight_files_from_repo", return_value=([("m.safetensors", 1)], {})),
+            mock.patch.object(b, "_weight_files_from_repo", return_value=(files, {})),
             mock.patch.object(b, "run", side_effect=b.TimeoutExpired("hf", 1)),
+            self.assertLogs(b.logger, "WARNING"),
         ):
-            b.download_weights(GEMMA)  # logs, does not raise
+            b.download_weights(GEMMA, b.monotonic())
+        with (
+            mock.patch.object(b, "_weight_files_from_repo", return_value=(files, {})),
+            mock.patch.object(b, "run") as run,
+            self.assertLogs(b.logger, "WARNING") as logs,
+        ):
+            run.return_value.returncode = 1
+            run.return_value.stderr = "401 Unauthorized"
+            b.download_weights(GEMMA, b.monotonic())
+        self.assertIn("401 Unauthorized", logs.output[0])
+
+    def test_run_model_downloads_nothing_when_every_workload_is_skipped(self) -> None:
+        with (
+            mock.patch.object(b, "per_workload_server_enabled", return_value=True),
+            mock.patch.object(b, "init_benchmark_tuning"),
+            mock.patch.object(b, "workload_kv_fits", return_value=False),
+            mock.patch.object(b, "download_weights") as download,
+            mock.patch.object(b, "start_server") as start,
+        ):
+            b.run_model(GEMMA, "cpu", b.monotonic())
+        download.assert_not_called()
+        start.assert_not_called()
 
 
 if __name__ == "__main__":

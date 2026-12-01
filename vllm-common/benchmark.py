@@ -1937,14 +1937,17 @@ def model_fits_disk(spec: ModelSpec) -> bool:
     return fits
 
 
-def download_weights(spec: ModelSpec) -> None:
+def download_weights(spec: ModelSpec, start_time: float) -> None:
     """Download the model's weight files in a child process before `vllm serve` starts.
 
     When the vLLM worker downloads them itself, the download buffers stay in its RSS,
     and the CPU backend subtracts that RSS from the KV cache budget: on gemma-2-2b it
-    cost 1-2 GiB and the KV cache allocation failed. On any failure vLLM downloads the
-    files itself, as before.
+    cost 1-2 GiB and the KV cache allocation failed. It also keeps the download out of
+    the server's start timeout. On any failure vLLM downloads the files itself, as before.
     """
+    remaining = OVERALL_TIMEOUT_SEC - (monotonic() - start_time)
+    if remaining <= 0:
+        return
     try:
         names = [name for name, _ in _weight_files_from_repo(spec.model_id)[0]]
     except Exception as exc:
@@ -1957,7 +1960,7 @@ def download_weights(spec: ModelSpec) -> None:
             cmd,
             capture_output=True,
             text=True,
-            timeout=WEIGHT_DOWNLOAD_TIMEOUT_SEC,
+            timeout=min(WEIGHT_DOWNLOAD_TIMEOUT_SEC, remaining),
             check=False,
         )
     except (OSError, TimeoutExpired) as exc:
@@ -2797,10 +2800,10 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> bool:
 
     workloads = workloads_for_mode(mode)
     peak_output_tps = 0.0
-    download_weights(spec)
 
     if per_workload_server_enabled():
         health_failed = False
+        downloaded = False
         for workload in workloads:
             if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
                 return False
@@ -2812,6 +2815,12 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> bool:
                     workload.name,
                 )
                 continue
+            if not downloaded:
+                # Only when a workload will run: a skipped model costs no download.
+                download_weights(spec, start_time)
+                downloaded = True
+                if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
+                    return False
             server = None
             try:
                 server = start_server(
@@ -2849,6 +2858,9 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> bool:
     else:
         max_len = max(w.max_model_len for w in workloads)
         tuning = init_benchmark_tuning(mode, spec, max_model_len=max_len)
+        download_weights(spec, start_time)
+        if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
+            return False
         server = None
         try:
             server = start_server(spec.model_id, mode, max_len, spec)
