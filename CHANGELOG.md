@@ -6,7 +6,7 @@ Breaking changes:
   requests before each GuideLLM sweep, and stages long enough for 8 requests at the
   warm latency (at most 600 seconds), so slow models no longer abort with "Invalid
   rates in sweep" or record 0 ms synchronous latencies; `tuning_version` 10, results
-  not comparable with version 9
+  not comparable with version 9 (#50)
 
 Fixes:
 
