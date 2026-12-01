@@ -122,10 +122,8 @@ The following fields read the same in both modes:
   `sweep_size`, and the vLLM server settings `max_num_seqs`,
   `max_num_batched_tokens`, `dtype`, and `kv_memory_util`. Its
   `gpu_memory_util` value applies to GPU runs only.
-- `tuning_version` is the version of the rules that compute these settings, 10
-  in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0`. Version 10
-  added the warm-up requests and the [stage length](./workloads.md#stage-length)
-  of slow models, so its results are not comparable with version 9.
+- `tuning_version` is the version of the rules that compute these settings, 9
+  in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0`.
 - `model_weight_gib` is the size of the model weights in GiB,
   `model_torch_dtype` the data type in the model's configuration, and
   `model_metadata_source` where the harness read the metadata from. The

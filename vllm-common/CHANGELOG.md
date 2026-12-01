@@ -1,15 +1,5 @@
 # Changelog
 
-## 2026-12-01: Warm-up requests and stage length (`tuning_version` 10)
-
-On an AWS m5a.2xlarge (8 vCPUs, vLLM bound to 3 of them), the qwen-0.5b `chat`
-sweep aborted with "Invalid rates in sweep": its synchronous stage, the first
-on a fresh server, finished no request in 80 seconds, while one request takes
-about 15 seconds on a warm server. The stable-channel run of the same server
-had recorded 0 ms latencies for that stage. The harness now sends two warm-up
-requests before each sweep, and lengthens the stages to fit 8 requests at the
-second one's latency, at most 600 seconds and within the 2-hour budget.
-
 ## 2026-11-05: Family manual
 
 `README.md` became the manual of the vLLM benchmarks, with

@@ -13,7 +13,7 @@ import signal
 import tempfile
 from collections import Counter
 from argparse import ArgumentParser
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import cache
 from logging import DEBUG, StreamHandler, basicConfig, getLogger
 from os import environ
@@ -25,7 +25,7 @@ from sys import stderr, stdout
 from time import monotonic, sleep
 from typing import Any, Optional
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 
 from psutil import virtual_memory
 
@@ -48,12 +48,7 @@ WEIGHT_DOWNLOAD_TIMEOUT_SEC = 30 * 60
 SERVER_START_TIMEOUT_PROBE_GPU_SEC = 8 * 60
 SERVER_START_TIMEOUT_PROBE_CPU_SEC = 15 * 60
 MIN_OUTPUT_TOKENS_PER_SEC = 1.0
-TUNING_VERSION = 10
-# Each GuideLLM stage lasts long enough for this many requests at the warm-up request's
-# latency; the throughput stage needs it most, as its requests queue behind each other.
-REQUESTS_PER_STAGE = 8
-MAX_SECONDS_PER_STAGE = 10 * 60
-WARMUP_REQUEST_TIMEOUT_SEC = 10 * 60
+TUNING_VERSION = 9
 BUDGET_RESERVE_STARTUP_SEC = 600
 BUDGET_MIN_PER_RUN_SEC = 45
 BUDGET_MAX_PER_RUN_SEC = 240
@@ -2755,62 +2750,6 @@ def report_to_jsonl(
     return count
 
 
-def warm_up_server(spec: ModelSpec, workload: WorkloadSpec, timeout_sec: float) -> float | None:
-    """Send two requests of the workload's size and return the second one's latency in seconds.
-
-    The first request on a fresh CPU server is much slower than the rest; without a
-    warm-up it fell into GuideLLM's synchronous stage, which then measured nothing. The
-    second request shows the warm speed that the stage length is fitted to.
-    """
-    body = {
-        "model": spec.model_id,
-        "prompt": "hello " * workload.prompt_tokens,
-        "max_tokens": workload.output_tokens,
-        "ignore_eos": True,
-    }
-    request = Request(
-        f"{TARGET_URL}/v1/completions",
-        data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json"},
-    )
-    latencies = []
-    for _ in range(2):
-        started = monotonic()
-        try:
-            with urlopen(request, timeout=timeout_sec) as resp:
-                resp.read()
-        except OSError as exc:  # HTTPError, URLError and TimeoutError included
-            logger.warning("warm-up request failed for %s: %s", spec.short_name, exc)
-            return None
-        latencies.append(monotonic() - started)
-    logger.info(
-        "warm-up requests %s workload=%s: %.1fs cold, %.1fs warm",
-        spec.short_name,
-        workload.name,
-        *latencies,
-    )
-    return latencies[1]
-
-
-def fit_stage_to_latency(
-    tuning: BenchmarkTuning, latency: float | None, remaining_sec: float
-) -> BenchmarkTuning:
-    """Lengthen the GuideLLM stages so slow requests complete inside them.
-
-    Only autoconfig sets the stage length from `tuning`; the sweep must still end before
-    the overall time limit.
-    """
-    if latency is None or not tuning.autoconfig:
-        return tuning
-    warmup = float(tuning.warmup)
-    warmup_sec = warmup if warmup >= 1 else warmup * tuning.max_seconds_per_strategy
-    need = int(warmup_sec + tuning.rampup_duration + REQUESTS_PER_STAGE * latency)
-    need = min(need, MAX_SECONDS_PER_STAGE, int(remaining_sec // tuning.sweep_size))
-    if need <= tuning.max_seconds_per_strategy:
-        return tuning
-    return replace(tuning, max_seconds_per_strategy=need)
-
-
 def _run_guidellm_sweeps(
     spec: ModelSpec,
     workload: WorkloadSpec,
@@ -2820,10 +2759,6 @@ def _run_guidellm_sweeps(
 ) -> float:
     global _EMITTED_ROWS
     peak_output_tps = 0.0
-    remaining = OVERALL_TIMEOUT_SEC - (monotonic() - start_time)
-    latency = warm_up_server(spec, workload, max(1.0, min(WARMUP_REQUEST_TIMEOUT_SEC, remaining)))
-    remaining = OVERALL_TIMEOUT_SEC - (monotonic() - start_time)
-    tuning = fit_stage_to_latency(tuning, latency, remaining)
     for profile, rate in guidellm_plan(mode, tuning):
         if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
             break
