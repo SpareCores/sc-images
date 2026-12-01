@@ -562,6 +562,41 @@ class DiskLadderTests(unittest.TestCase):
             self.assertFalse(mine.exists())
             self.assertTrue(other.exists())
 
+    def test_download_weights_fetches_only_the_weight_files(self) -> None:
+        files = [("model-00001-of-00002.safetensors", 1), ("model-00002-of-00002.safetensors", 1)]
+        with (
+            mock.patch.object(b, "_weight_files_from_repo", return_value=(files, {})),
+            mock.patch.object(b, "run") as run,
+            mock.patch.object(b.cli_args, "models_dir", "/models"),
+        ):
+            run.return_value.returncode = 0
+            b.download_weights(GEMMA)
+        self.assertEqual(
+            run.call_args.args[0],
+            [
+                "hf",
+                "download",
+                GEMMA.model_id,
+                "model-00001-of-00002.safetensors",
+                "model-00002-of-00002.safetensors",
+                "--cache-dir",
+                "/models",
+            ],
+        )
+
+    def test_download_weights_failure_leaves_the_download_to_vllm(self) -> None:
+        with (
+            mock.patch.object(b, "_weight_files_from_repo", side_effect=RuntimeError("hub down")),
+            mock.patch.object(b, "run") as run,
+        ):
+            b.download_weights(GEMMA)  # logs, does not raise
+        run.assert_not_called()
+        with (
+            mock.patch.object(b, "_weight_files_from_repo", return_value=([("m.safetensors", 1)], {})),
+            mock.patch.object(b, "run", side_effect=b.TimeoutExpired("hf", 1)),
+        ):
+            b.download_weights(GEMMA)  # logs, does not raise
+
 
 if __name__ == "__main__":
     unittest.main()

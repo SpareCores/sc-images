@@ -1,3 +1,12 @@
+## December 2026
+
+Fixes:
+
+- `benchmark-vllm-cpu`, `benchmark-vllm-cpu-avx2`, `benchmark-vllm-gpu`: model weights
+  are downloaded before the vLLM server starts, so the download no longer counts as the
+  server's memory; CPU runs that failed on the KV cache allocation with only a few
+  hundred MiB missing (e.g. gemma-2-2b on 32 GiB servers) run again
+
 ## November 2026
 
 Fixes:
