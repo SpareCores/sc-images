@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import unittest
 from unittest import mock
@@ -60,9 +59,7 @@ def chat_budget() -> b.BudgetPlan:
     )
 
 
-class HostEnvTest(unittest.TestCase):
-    """Sets a fake host through the autoconfig env and restores it afterwards."""
-
+class CpuScalingTest(unittest.TestCase):
     def setUp(self) -> None:
         self._saved = {key: os.environ.get(key) for key in ENV_KEYS}
         for key in ENV_KEYS:
@@ -87,8 +84,6 @@ class HostEnvTest(unittest.TestCase):
         b.reset_autoconfig_state()
         b._HOST = b.HostProfile(vcpus=vcpus, ram_total_gb=ram_gb, ram_avail_gb=ram_gb * 0.9)
 
-
-class CpuScalingTest(HostEnvTest):
     def test_compact_parse_roundtrip(self) -> None:
         ids = [0, 1, 2, 5, 7, 8, 9]
         self.assertEqual(b.parse_cpu_id_list(b.compact_cpu_ids(ids)), ids)
@@ -637,60 +632,6 @@ class DiskLadderTests(unittest.TestCase):
             b.run_model(GEMMA, "cpu", b.monotonic())
         download.assert_not_called()
         start.assert_not_called()
-
-
-class StageLengthTest(HostEnvTest):
-    def _tuning(self) -> b.BenchmarkTuning:
-        self._host(8, 1, ram_gb=32.0)
-        return b.compute_tuning("cpu", QWEN, chat_budget(), max_model_len=2048)
-
-    def test_fast_model_keeps_the_budget_stage(self) -> None:
-        tuning = self._tuning()
-        self.assertIs(b.fit_stage_to_latency(tuning, 2.0, 7200), tuning)
-        self.assertIs(b.fit_stage_to_latency(tuning, None, 7200), tuning)
-
-    def test_slow_model_gets_room_for_eight_requests(self) -> None:
-        tuning = self._tuning()
-        fitted = b.fit_stage_to_latency(tuning, 15.0, 7200)
-        expected = int(float(tuning.warmup) + tuning.rampup_duration + 8 * 15.0)
-        self.assertEqual(fitted.max_seconds_per_strategy, expected)
-        self.assertGreater(expected, tuning.max_seconds_per_strategy)
-        self.assertEqual(fitted.sweep_size, tuning.sweep_size)
-
-    def test_stage_length_is_capped(self) -> None:
-        tuning = self._tuning()
-        fitted = b.fit_stage_to_latency(tuning, 300.0, 7200)
-        self.assertEqual(fitted.max_seconds_per_strategy, b.MAX_SECONDS_PER_STAGE)
-        # The sweep still has to end before the overall time limit.
-        fitted = b.fit_stage_to_latency(tuning, 300.0, 360 * tuning.sweep_size)
-        self.assertEqual(fitted.max_seconds_per_strategy, 360)
-
-    def test_legacy_settings_keep_their_stage(self) -> None:
-        tuning = b.replace(self._tuning(), autoconfig=False)
-        self.assertIs(b.fit_stage_to_latency(tuning, 15.0, 7200), tuning)
-
-    def test_warm_up_times_the_second_request(self) -> None:
-        chat = b.WORKLOADS[0]
-        with (
-            mock.patch.object(b, "urlopen") as urlopen,
-            mock.patch.object(b, "monotonic", side_effect=[0.0, 70.0, 70.0, 85.0]),
-        ):
-            self.assertEqual(b.warm_up_server(QWEN, chat, 600), 15.0)
-        self.assertEqual(urlopen.call_count, 2)
-        request = urlopen.call_args.args[0]
-        self.assertEqual(request.full_url, f"{b.TARGET_URL}/v1/completions")
-        body = json.loads(request.data)
-        self.assertEqual(body["model"], QWEN.model_id)
-        self.assertEqual(body["prompt"].count("hello"), chat.prompt_tokens)
-        self.assertEqual(body["max_tokens"], chat.output_tokens)
-        self.assertTrue(body["ignore_eos"])
-
-    def test_failed_warm_up_returns_none(self) -> None:
-        with (
-            mock.patch.object(b, "urlopen", side_effect=b.URLError("refused")),
-            self.assertLogs(b.logger, "WARNING"),
-        ):
-            self.assertIsNone(b.warm_up_server(QWEN, b.WORKLOADS[0], 600))
 
 
 if __name__ == "__main__":
