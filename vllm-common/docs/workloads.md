@@ -57,10 +57,10 @@ it runs the following steps for each workload:
    not fit.
 3. Starts `vllm serve` and waits for its health check, up to 10 minutes on
    CPUs and 5 minutes on GPUs.
-4. Sends one warm-up request of the workload's prompt and output lengths, and
-   times it. The first requests on a fresh server are much slower than the
-   rest, so the warm-up keeps them out of the results, and its latency sets
-   the [stage length](#stage-length) of slow models.
+4. Sends two warm-up requests of the workload's prompt and output lengths, one
+   after the other. The first request on a fresh server is much slower than
+   the rest, so the warm-up keeps it out of the results, and the second one's
+   latency sets the [stage length](#stage-length) of slow models.
 5. Runs one [GuideLLM sweep](#guidellm-sweep), and converts its results into
    JSON lines.
 6. Stops the server: it sends `SIGTERM` to the server's process group, and
@@ -232,18 +232,22 @@ run go on longer.
 A stage of the budget above can be too short for a slow model: on a CPU
 server where one request takes 15 seconds, an 80-second synchronous stage
 finished no request after its warmup, and GuideLLM aborted the sweep with
-"Invalid rates in sweep". So the harness lengthens the stages of a sweep to
+"Invalid rates in sweep". So, with `BENCHMARK_VLLM_AUTOCONFIG=1`, the harness
+lengthens the stages of a sweep to
 
 ```
-warmup + ramp-up + 8 * warm-up request latency
+warmup + ramp-up + 8 * latency of the second warm-up request
 ```
 
-seconds, at most 600, when that is longer than the stage the budget gives.
-The 8 requests leave room for the throughput stage, where requests wait for
-each other. Fast models keep the stages of the budget. Each output line's
-`tuning.max_seconds_per_strategy` records the stage length used. The longer
-stages can push a run past the 2-hour budget, and the models it does not reach
-then do not run.
+seconds when that is longer than the stage the budget gives. The stages stay
+at most 600 seconds long, and short enough for the sweep to end within the
+2-hour budget. Fast models keep the stages of the budget. Each output line's
+`tuning.max_seconds_per_strategy` records the stage length used.
+
+The rule makes sure that the synchronous stage completes several requests. In
+the throughput stage, requests wait for each other and take longer, so on a
+slow server that stage can still complete none. The longer stages use up more
+of the 2-hour budget, so fewer of the larger models may get to run.
 
 ## CPU Parallelism
 

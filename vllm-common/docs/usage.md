@@ -124,7 +124,7 @@ The following fields read the same in both modes:
   `gpu_memory_util` value applies to GPU runs only.
 - `tuning_version` is the version of the rules that compute these settings, 10
   in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0`. Version 10
-  added the warm-up request and the [stage length](./workloads.md#stage-length)
+  added the warm-up requests and the [stage length](./workloads.md#stage-length)
   of slow models, so its results are not comparable with version 9.
 - `model_weight_gib` is the size of the model weights in GiB,
   `model_torch_dtype` the data type in the model's configuration, and

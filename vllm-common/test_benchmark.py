@@ -646,27 +646,42 @@ class StageLengthTest(HostEnvTest):
 
     def test_fast_model_keeps_the_budget_stage(self) -> None:
         tuning = self._tuning()
-        self.assertIs(b.fit_stage_to_latency(tuning, 2.0), tuning)
-        self.assertIs(b.fit_stage_to_latency(tuning, None), tuning)
+        self.assertIs(b.fit_stage_to_latency(tuning, 2.0, 7200), tuning)
+        self.assertIs(b.fit_stage_to_latency(tuning, None, 7200), tuning)
 
     def test_slow_model_gets_room_for_eight_requests(self) -> None:
         tuning = self._tuning()
-        fitted = b.fit_stage_to_latency(tuning, 15.0)
+        fitted = b.fit_stage_to_latency(tuning, 15.0, 7200)
         expected = int(float(tuning.warmup) + tuning.rampup_duration + 8 * 15.0)
         self.assertEqual(fitted.max_seconds_per_strategy, expected)
         self.assertGreater(expected, tuning.max_seconds_per_strategy)
         self.assertEqual(fitted.sweep_size, tuning.sweep_size)
 
     def test_stage_length_is_capped(self) -> None:
-        fitted = b.fit_stage_to_latency(self._tuning(), 300.0)
+        tuning = self._tuning()
+        fitted = b.fit_stage_to_latency(tuning, 300.0, 7200)
         self.assertEqual(fitted.max_seconds_per_strategy, b.MAX_SECONDS_PER_STAGE)
+        # The sweep still has to end before the overall time limit.
+        fitted = b.fit_stage_to_latency(tuning, 300.0, 360 * tuning.sweep_size)
+        self.assertEqual(fitted.max_seconds_per_strategy, 360)
 
-    def test_warm_up_request_matches_the_workload(self) -> None:
+    def test_legacy_settings_keep_their_stage(self) -> None:
+        tuning = b.replace(self._tuning(), autoconfig=False)
+        self.assertIs(b.fit_stage_to_latency(tuning, 15.0, 7200), tuning)
+
+    def test_warm_up_times_the_second_request(self) -> None:
         chat = b.WORKLOADS[0]
-        with mock.patch.object(b, "urlopen") as urlopen:
-            self.assertIsNotNone(b.warm_up_server(QWEN, chat))
-        body = json.loads(urlopen.call_args.args[0].data)
+        with (
+            mock.patch.object(b, "urlopen") as urlopen,
+            mock.patch.object(b, "monotonic", side_effect=[0.0, 70.0, 70.0, 85.0]),
+        ):
+            self.assertEqual(b.warm_up_server(QWEN, chat, 600), 15.0)
+        self.assertEqual(urlopen.call_count, 2)
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, f"{b.TARGET_URL}/v1/completions")
+        body = json.loads(request.data)
         self.assertEqual(body["model"], QWEN.model_id)
+        self.assertEqual(body["prompt"].count("hello"), chat.prompt_tokens)
         self.assertEqual(body["max_tokens"], chat.output_tokens)
         self.assertTrue(body["ignore_eos"])
 
@@ -675,7 +690,7 @@ class StageLengthTest(HostEnvTest):
             mock.patch.object(b, "urlopen", side_effect=b.URLError("refused")),
             self.assertLogs(b.logger, "WARNING"),
         ):
-            self.assertIsNone(b.warm_up_server(QWEN, b.WORKLOADS[0]))
+            self.assertIsNone(b.warm_up_server(QWEN, b.WORKLOADS[0], 600))
 
 
 if __name__ == "__main__":
