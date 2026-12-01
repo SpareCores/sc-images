@@ -57,9 +57,13 @@ it runs the following steps for each workload:
    not fit.
 3. Starts `vllm serve` and waits for its health check, up to 10 minutes on
    CPUs and 5 minutes on GPUs.
-4. Runs one [GuideLLM sweep](#guidellm-sweep), and converts its results into
+4. Sends two warm-up requests of the workload's prompt and output lengths, one
+   after the other. The first request on a fresh server is much slower than
+   the rest, so the warm-up keeps it out of the results, and the second one's
+   latency sets the [stage length](#stage-length) of slow models.
+5. Runs one [GuideLLM sweep](#guidellm-sweep), and converts its results into
    JSON lines.
-5. Stops the server: it sends `SIGTERM` to the server's process group, and
+6. Stops the server: it sends `SIGTERM` to the server's process group, and
    `SIGKILL` after 30 seconds.
 
 The following rules skip models or stop the run early:
@@ -222,6 +226,28 @@ The `--benchmark-timeout-scale` option takes a whole number, and values below
 
 The option leaves the 2-hour stop as it is, so a value above 1 does not let a
 run go on longer.
+
+### Stage Length
+
+A stage of the budget above can be too short for a slow model: on a CPU
+server where one request takes 15 seconds, an 80-second synchronous stage
+finished no request after its warmup, and GuideLLM aborted the sweep with
+"Invalid rates in sweep". So, with `BENCHMARK_VLLM_AUTOCONFIG=1`, the harness
+lengthens the stages of a sweep to
+
+```
+warmup + ramp-up + 8 * latency of the second warm-up request
+```
+
+seconds when that is longer than the stage the budget gives. The stages stay
+at most 600 seconds long, and short enough for the sweep to end within the
+2-hour budget. Fast models keep the stages of the budget. Each output line's
+`tuning.max_seconds_per_strategy` records the stage length used.
+
+The rule makes sure that the synchronous stage completes several requests. In
+the throughput stage, requests wait for each other and take longer, so on a
+slow server that stage can still complete none. The longer stages use up more
+of the 2-hour budget, so fewer of the larger models may get to run.
 
 ## CPU Parallelism
 
