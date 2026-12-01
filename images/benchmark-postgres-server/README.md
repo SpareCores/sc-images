@@ -49,8 +49,8 @@ Fill in the following placeholders:
 - `<server-host>`: the hostname or IP address of the machine that runs the
   server container. Port 5432 of that machine must be reachable from the
   benchmark machine. When both containers run on the same machine, use an IP
-  address of the host, such as its private IP address, not `localhost`, which
-  points to the benchmark container itself.
+  address of the host, such as its private IP address. Do not use `localhost`:
+  inside the benchmark container, it points to that container.
 - `<password>`: the `POSTGRES_PASSWORD` value of the server container.
 - `<server-vcpus>`: the vCPU count of the server machine, as `nproc` prints it
   on that machine. The benchmark derives its concurrency points from that count.
@@ -67,13 +67,13 @@ also removes the container and its database.
 ### Settings
 
 This image sets no PostgreSQL settings. It adds only the environment variable
-`TRACKER_QUIET` (default: `true`), which silences `resource-tracker`. The
-upstream `postgres:18` entrypoint reads the other variables, such as
-`POSTGRES_PASSWORD`, `POSTGRES_USER`, and `PGDATA`; see the
+`TRACKER_QUIET` (default: `true`), which turns off the output of
+`resource-tracker`. The upstream `postgres:18` entrypoint reads the other
+variables, such as `POSTGRES_PASSWORD`, `POSTGRES_USER`, and `PGDATA`; see the
 [`postgres` image docs](https://hub.docker.com/_/postgres) on Docker Hub.
 
-To change a server setting, append `postgres` and one `-c <name>=<value>` pair
-per setting after the image name.
+To change a server setting, append the server command, `postgres`, and one
+`-c <name>=<value>` pair per setting after the image name.
 
 The benchmark drops the concurrency points above the server's
 `max_connections` minus 50. Its highest default point is twice the vCPU
@@ -81,11 +81,13 @@ count, so set `max_connections` to at least (2 × vCPU count) + 50 to keep all
 points.
 
 PostgreSQL's default `max_connections` of 100 leaves room for 50 clients. The
-benchmark therefore drops every point above 50: the highest point on servers
-with more than 25 vCPUs, and additional points on servers with more than 50.
+default points are 1, half the vCPU count, the vCPU count, and
+twice the vCPU count. The benchmark therefore drops every point above 50: twice
+the vCPU count on servers with more than 25 vCPUs, and the vCPU count on
+servers with more than 50 vCPUs.
 
-For example, the following command raises `max_connections` to 242 (twice 96,
-plus 50) for a server with 96 vCPUs:
+For a server with 96 vCPUs, the following command raises `max_connections` to
+242 (2 × 96 + 50):
 
 ```bash
 docker run -d --rm --name postgres-server --privileged -p 5432:5432 \
@@ -118,8 +120,8 @@ The image differs from the upstream `postgres:18` image in the following ways:
   [standalone mode](../benchmark-pgbench-postgres/docs/usage.md#standalone-mode),
   the benchmark instead tunes its local server to the host's memory and
   vCPUs.
-- **Minor Version:** The image builds on `postgres:18`, so only the major
-  version is fixed. Minor versions vary between builds, as described in
+- **Unpinned Minor Version:** The image builds on `postgres:18`, so only the
+  major version is fixed. Minor versions vary between builds, as described in
   [Minor Engine Versions](../benchmark-pgbench-postgres/docs/limitations.md#minor-engine-versions).
 
 ## References

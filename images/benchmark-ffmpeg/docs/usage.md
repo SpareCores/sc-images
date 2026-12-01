@@ -33,11 +33,11 @@ docker run --rm --gpus all ghcr.io/sparecores/benchmark-ffmpeg:main > results.js
 
 Before running, check the following prerequisites:
 
-- The host has an NVIDIA GPU, the NVIDIA driver, and the
-  [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/index.html).
-  The image does not include the CUDA (Compute Unified Device Architecture)
-  toolkit or NVIDIA driver libraries. It loads NVENC (NVIDIA Video Encoder)
-  and NVDEC (NVIDIA Video Decoder) from the host driver at run time.
+- The host has an NVIDIA GPU, the NVIDIA driver, and the NVIDIA Container
+  Toolkit. The image does not include the CUDA (Compute Unified Device
+  Architecture) toolkit or NVIDIA driver libraries. It loads NVENC (NVIDIA
+  Video Encoder) and NVDEC (NVIDIA Video Decoder) from the host driver at run
+  time.
 - `nvidia-smi` works inside the container. The harness uses it to find the
   GPUs; without it, the GPU scenarios are skipped.
 
@@ -94,8 +94,8 @@ A worker count with a failed worker stops the search for that scenario. On
 servers with more than one NUMA
 (Non-Uniform Memory Access) node,
 workers are spread across the nodes in proportion to their CPUs and bound to
-them with [`numactl`](https://man7.org/linux/man-pages/man8/numactl.8.html), if
-binding works in the container. Otherwise, normal Linux scheduling applies.
+them with `numactl`, if binding works in the container. Otherwise, normal
+Linux scheduling applies.
 
 For example, a server with 48 physical cores and 96 logical CPUs, with no
 container limits, measures the CPU scenarios at 1, 24, and 48 workers, and at

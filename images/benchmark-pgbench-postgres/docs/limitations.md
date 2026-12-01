@@ -1,6 +1,6 @@
 # Limitations
 
-What the pgbench image does not deliver, the scope decisions behind it, and its
+What this benchmark does not deliver, the scope decisions behind it, and its
 design constraints.
 
 ## Disclaimer: What This Benchmark Does *Not* Deliver
@@ -16,35 +16,36 @@ Database Management System) performance expected of a server type.
 
 ### Disk I/O Speed
 
-The scores do *not* measure storage I/O (Input/Output) performance. Database
-throughput usually hinges first on disk IOPS (Input/Output Operations Per
-Second), then on bandwidth. In the cloud, that disk is almost always
-network-attached block storage, provisioned independently of the server type and
-entirely up to the user, so it says little about the server itself.
+The scores do *not* measure [storage I/O](../../benchmark-storage/README.md)
+(Input/Output) performance. Database throughput usually hinges first on disk
+IOPS (Input/Output Operations Per Second), then on bandwidth. In the cloud, that
+disk is almost always network-attached block storage, provisioned independently
+of the server type and entirely up to the user, so its speed says little about
+the server type.
 
 Deploying volumes with high-enough IOPS to never bottleneck across the more than
-5,000 server types in the
-[Spare Cores Navigator Web UI](https://sparecores.com/servers) would also be
-prohibitively expensive. Because of this, we exclude disk speed from the
+5,000 server types that
+[Spare Cores Navigator](https://docs.sparecores.com/overview) tracks would also
+be prohibitively expensive. Because of this, we exclude disk speed from the
 measurement and score the database engine's CPU and memory performance.
 
 ### Network Performance
 
 The scores say nothing about a server's network throughput or latency. With a
 remote client, both bandwidth and especially RTT (Round-Trip Time) between
-client and server can dominate chatty workloads. Placing the client close to
-the server is not enough on its own: occasional latency glitches still distort
-lightweight-workload results.
+client and server can dominate workloads with many round trips. Placing the
+client close to the server is not enough on its own: occasional latency
+glitches still distort lightweight-workload results.
 
-The workload is therefore designed so the remaining RTT is a rounding error;
-see [CPU-Heavy Transactions](#cpu-heavy-transactions).
+The workload is therefore designed so the remaining RTT is negligible next to
+server work; see [CPU-Heavy Transactions](#cpu-heavy-transactions).
 
 ### Uniform Data
 
-Data distribution is uniform rather than Zipfian. The product catalog has
-20,000 products, of which order items reference only the first 5,000, but
-customer, order, and order-item values use `g % k` modular arithmetic rather
-than a realistic power-law distribution with a few high-activity customers. See
+Data distribution is uniform rather than Zipfian. Order items reference only the
+first 5,000 of the 20,000 products. Customer, order, and order-item values are
+spread evenly with modular arithmetic, not with a power-law distribution in
+which a few customers account for most activity. See
 [Workloads](./workloads.md) for details.
 
 ## Scope Decisions
@@ -66,47 +67,45 @@ built.
 
 ### Instance Size Range
 
-From small instances (e.g. 1 vCPU and 2 GiB of RAM) to large nodes with hundreds
-of vCPUs, the same workload must produce meaningful, comparable numbers.
+The same workload must produce meaningful, comparable numbers on every server
+size, from small instances (e.g. 1 vCPU and 2 GiB of RAM) to large nodes with
+hundreds of vCPUs.
 
-HammerDB TPROC-C (HammerDB's transaction processing
-workload) and similar suites size their
-datasets by warehouse count, and `pgbench` by scale factor. Neither sizing
-scheme can fulfill this purpose.
+HammerDB TPROC-C (HammerDB's transaction processing workload) and similar suites
+size their datasets by warehouse count, and `pgbench` by scale factor. Neither
+sizing scheme covers this range with one dataset.
 
 Because of this, we chose a fixed-size workload that can run on every server
 type in the [Navigator's Web UI](https://sparecores.com/servers) with at least
-2 GiB of RAM, with larger servers being taxed by concurrency rather than
-workload size.
+2 GiB of RAM. Larger servers get more concurrent clients, not a larger dataset.
 
 ### Engine Configuration
 
 The vendor tunes the managed engine, and the harness cannot assume superuser
-access or GUC (Grand Unified
-Configuration)
-control on DBaaS. For this benchmark, we deliberately do not tune the DBaaS
-engine: the tuning of the managed service is part of what is being measured, so
-the score reflects the vendor's configuration.
+access or GUC (Grand Unified Configuration) control on DBaaS. For this
+benchmark, we deliberately do not tune the DBaaS engine: the tuning of the
+managed service is part of what is being measured, so the score reflects the
+vendor's configuration.
 
 ### JIT and Parallel Query
 
 For `pgbench_ro`, the harness disables PostgreSQL's JIT (Just-in-Time
-Compilation) and [parallel
-query](https://www.postgresql.org/docs/current/parallel-query.html), and sets
-`work_mem` to `64MB`; see [Workload Settings](./usage.md#workload-settings).
-These settings are not applied to `pgbench_tpcb`.
+Compilation) and parallel query, and sets `work_mem` to `64MB`; see
+[Workload Settings](./usage.md#workload-settings). These settings are not
+applied to `pgbench_tpcb`.
 
 This benchmark measures raw engine and CPU behavior, *not* JIT compilation
-variance or Gather scalability. Those are treated as a separate testing axis.
+variance or how parallel query scales. Those are treated as a separate testing
+axis.
 
 ### A Single Monolithic Statement
 
-One `SELECT` whose eight query blocks are CTEs ([Common Table
-Expressions](https://www.postgresql.org/docs/current/queries-with.html))
-combined with `UNION ALL` is deliberate: it keeps one `pgbench` transaction
-equal to one network round trip. This makes the `pgbench_ro` workload resilient
-to RTT simulated with `netem` (Network Emulator); see
-[Latency and pipelining](../CHANGELOG.md#latency-and-pipelining) for the
+The `pgbench_ro` transaction is deliberately a single `SELECT` statement: its
+eight query blocks are CTEs (Common Table Expressions), combined with
+`UNION ALL`, so one `pgbench` transaction is one network round trip. This makes
+the `pgbench_ro` workload resilient to RTT simulated with `netem` (Network
+Emulator); see
+[Latency and Pipelining](../CHANGELOG.md#latency-and-pipelining) for the
 experiments.
 
 The tradeoff is that per-block planner GUCs (e.g. forcing Merge Join
@@ -122,16 +121,16 @@ details.
 
 ## Design Constraints
 
-With the help of the [benchANT](https://benchant.com) team, over many iterations
-with different tools and configurations, we identified the following core
-principles.
+We identified the following core principles over many iterations with different
+tools and configurations, with help from the [benchANT](https://benchant.com)
+team.
 
 ### Memory-Fit, Small Dataset
 
-This benchmark is designed to use a small dataset of about 303 MiB. On the
-smallest nodes, the dataset does not fit in memory, which can add some disk
-overhead, so production runs this benchmark only on servers with at least
-2 GiB of RAM, as reported by the vendor.
+This benchmark is designed to use a small dataset of about 303 MiB. On servers
+with less than 2 GiB of RAM, the dataset does not fit in memory, and disk reads
+can add overhead. Production therefore runs this benchmark only on servers with
+at least 2 GiB of RAM, as reported by the vendor.
 
 There, the dataset is meant to stay in memory (`shared_buffers` plus the OS
 page cache), so that the disk is not read again after warmup. Because the
@@ -141,8 +140,7 @@ rather than data volume.
 ### Read-Only Workload
 
 The measured `pgbench_ro` transaction writes no data, so in the steady state of
-this benchmark it generates no WAL (Write-Ahead
-Logging) records.
+this benchmark it generates no WAL (Write-Ahead Logging) records.
 
 ### CPU-Heavy Transactions
 
@@ -150,5 +148,6 @@ Each transaction takes about 70 to 100 ms of server work per connection. With 1
 to 5 ms of RTT against roughly 100 ms of server work, network time stays a small
 fraction of each transaction and cannot dominate. Experiments showed that
 lightweight read-only transactions are sensitive to network delay, so the
-default workload uses a heavier cached transaction; see [Latency and
-pipelining](../CHANGELOG.md#latency-and-pipelining) for the results.
+default workload uses a heavier cached transaction; see
+[Latency and Pipelining](../CHANGELOG.md#latency-and-pipelining) for the
+results.

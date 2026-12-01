@@ -12,10 +12,9 @@ methodology, settings, and output that all vLLM benchmarks share, and this
 page covers only what this image does differently.
 
 Like the other vLLM benchmarks, this benchmark reports the latency and
-throughput [metrics](../../vllm-common/README.md) of each model under load;
-see the manual's [Results](../../vllm-common/README.md#results). Each line
-also marks the AVX2 image and the data type that the model ran in; see
-[Results](#results).
+throughput metrics of each model under load; see the manual's
+[Results](../../vllm-common/README.md#results). Each line also marks the AVX2
+image and the data type that the model ran in; see [Results](#results).
 
 ## Purpose
 

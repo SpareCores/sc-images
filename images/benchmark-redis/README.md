@@ -1,6 +1,6 @@
 # Redis
 
-This benchmark measures Redis 7.4 SET throughput and latency with
+This benchmark measures Redis 7.4 `SET` throughput and latency with
 `memtier_benchmark`. It starts one `redis-server` and one `memtier_benchmark`
 client for each CPU, all in the same container and connected over loopback,
 and runs every configuration for 10 seconds.
@@ -19,21 +19,20 @@ key-value workload, and how throughput and latency change as each client
 connection sends more requests at once.
 
 Because each Redis server shares its CPU with its `memtier_benchmark` client,
-this benchmark records their CPU time separately, so the servers' share of the
-work can be separated from the clients' share. See [Results](#results) for how
-the Navigator uses it.
+this benchmark records the CPU time of the servers and the clients separately,
+so the servers' share of the work can be told apart from the clients' share. See
+[Results](#results) for how the Navigator uses these CPU times.
 
 ## Limitations
 
-These results compare Redis SET performance on one host, not the throughput of
-a production Redis deployment. The main limitations are the following:
+These results compare Redis `SET` performance on one host, not the throughput
+of a production Redis deployment. The main limitations are the following:
 
-- **Shared CPUs:** Each Redis server shares its CPU with a client, so `rps` is
-  not the maximum a dedicated Redis server would reach. See
-  [Results](#results) for the CPU-time-adjusted score the Navigator publishes.
-- **[Workload](#workload):** Only the SET command is measured, with
+- **[Shared CPUs](#results):** Each Redis server shares its CPU with a client,
+  so `rps` is not the maximum a dedicated Redis server would reach.
+- **[SET Only](#workload):** Only the `SET` command is measured, with
   `memtier_benchmark`'s default key pattern, key range, value size, and
-  connection count. GET and mixed workloads are not measured.
+  connection count. `GET` and mixed workloads are not measured.
 - **Loopback Only:** Clients and servers run on the same host and talk over
   loopback, so this benchmark does not measure network throughput or latency.
 - **Untuned Servers:** Each `redis-server` starts with only a data directory
@@ -51,7 +50,7 @@ a production Redis deployment. The main limitations are the following:
 
 ## Usage
 
-Run the image via Docker:
+To run this benchmark with its fixed settings:
 
 ```bash
 docker run --rm --privileged ghcr.io/sparecores/benchmark-redis:main
@@ -59,14 +58,16 @@ docker run --rm --privileged ghcr.io/sparecores/benchmark-redis:main
 
 The harness runs the Redis servers and clients at the highest scheduling
 priority (`nice -n -20`), which needs the `CAP_SYS_NICE` capability that
-`--privileged` grants. Production (k8s-inspector) runs the container the same
-way, but in its own Pod network namespace instead of the host's: with host
-networking, every loopback packet passes the host's netfilter rules (kube-proxy,
-conntrack, and similar), which slows this benchmark. The traffic itself stays on
-loopback inside the container. On an Azure `Standard_D2ds_v5` (2 vCPU), the
-Pod namespace raised SET `rps` from 93266 to 122206 at pipeline depth 1 (legacy
-VM: 117537), with no gain at pipeline depth 512. The full table, with the other
-settings tried, is in the
+`--privileged` grants.
+
+Production (k8s-inspector) runs the container the same way, but in its own Pod
+network namespace instead of the host's: with host networking, every loopback
+packet passes the host's netfilter rules (kube-proxy, conntrack, and similar),
+which slows this benchmark. The traffic itself stays on loopback inside the
+container. On an Azure `Standard_D2ds_v5` (2 vCPUs), the Pod namespace raised
+`SET` `rps` from 93,266 to 122,206 at pipeline depth 1 (legacy VM: 117,537),
+with no gain at pipeline depth 512. The full table, with the other settings
+tried, is in the
 [k8s-inspector node profile](https://github.com/SpareCores/k8s-inspector/blob/main/docs/explanation/node-profile.md#measurement-conditions).
 
 The container entrypoint runs this benchmark under `resource-tracker`, which
@@ -86,8 +87,8 @@ number of server and client pairs, limit the container's CPUs with
 ### Results
 
 This benchmark prints a comma-separated table to stdout: a header row with
-quoted column names, then one row per pipeline depth. Nothing else is written
-besides Redis data under `/data` in the container.
+quoted column names, then one row per pipeline depth. This benchmark writes
+nothing else besides Redis data under `/data` in the container.
 
 ```text
 "operation","threads","pipeline","rps","latency","server_usr","server_sys","client_usr","client_sys"
@@ -95,25 +96,27 @@ besides Redis data under `/data` in the container.
 
 The columns mean the following:
 
-- `operation` is always `"SET"`, and `threads` is always `1`, the
-  `memtier_benchmark` thread count per client.
+- `operation` is always `"SET"`.
+- `threads` is the `memtier_benchmark` thread count per client, always `1`.
 - `pipeline` is the `memtier_benchmark` `--pipeline` value: how many requests
   each connection sends before waiting for replies.
-- `rps` is the sum of SET operations per second over all clients, as an
+- `rps` is the sum of `SET` operations per second over all clients, as an
   integer.
-- `latency` is the average SET latency in milliseconds: the mean of each
+- `latency` is the average `SET` latency in milliseconds: the mean of each
   client's average latency, not weighted by its operation count.
 - `server_usr` and `server_sys` are the user and system CPU seconds that all
   Redis servers used during the configuration.
-- `client_usr` and `client_sys` are the user and system CPU seconds of the
-  `memtier_benchmark` clients of the configuration.
+- `client_usr` and `client_sys` are the user and system CPU seconds that all
+  `memtier_benchmark` clients used during the configuration.
 
 For example, on an
-[`aws/m5.large`](https://sparecores.com/server/aws/m5.large)
-(2 vCPUs), `rps` rises from 69,962 at
-pipeline 1 to 685,686 at pipeline 512, while `latency` rises from 1.43 ms to
-74.36 ms
+[`aws/m5.large`](https://sparecores.com/server/aws/m5.large) (2 vCPUs), `rps`
+rises from 69,962 at pipeline depth 1 to 685,686 at pipeline depth 512, while
+`latency` rises from 1.43 ms to 74.36 ms
 ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/m5.large/0/redis/stdout)).
+
+<!-- embed -->
+[Redis Speed of m5.large](https://sparecores.com/embed/server/aws/m5.large/redis)
 
 The Navigator publishes the following three scores for each pipeline depth:
 
@@ -130,15 +133,15 @@ version.
 
 ## Workload
 
-This benchmark runs one workload: a sweep of Redis pipelining depths for SET
-operations. [`benchmark.py`](./benchmark.py) starts one `redis-server` per
-CPU, on ports 7000 and up, each with its own data directory under `/data`. The
-servers run until the container exits.
+This benchmark runs one workload: a sweep of pipeline depths with Redis
+pipelining for `SET` operations. The harness, [`benchmark.py`](./benchmark.py),
+starts one `redis-server` per CPU, on ports 7000 and up, each with its own
+data directory under `/data`. The servers run until the container exits.
 
 For each pipeline depth (1, 4, 16, 64, 256, and 512), in this order, the
 harness runs the following steps:
 
-1. Flush every server with `redis-cli flushall`, retrying up to 10 times,
+1. Flush every server with `redis-cli flushall`, trying up to 10 times,
    1 second apart, until all servers answer. This is also the only wait for
    the servers to start.
 2. Record the CPU times of the servers and the clients' running totals.
@@ -148,17 +151,17 @@ harness runs the following steps:
    memtier_benchmark -4 -p <port> --ratio=1:0 --test-time=10 --hide-histogram -t 1 --pipeline=<depth>
    ```
 
-   The `--ratio=1:0` option sends SET operations only.
-4. Wait for every client to exit, read the SET results from each client's
+   The `--ratio=1:0` option sends `SET` operations only.
+4. Wait for every client to exit, read the `SET` results from each client's
    summary table, and record the CPU times again.
 
 ## Design History
 
 An earlier version of the harness also ran each pipeline depth with two and four
 `memtier_benchmark` threads per client, which produced 18 rows instead of six.
-We cut it to one thread in August 2024: with one server and client pair per
-CPU, more threads do not improve performance. A few published results still
-come from the earlier version, for example
+In August 2024, we reduced each client to one thread: with one server and
+client pair per CPU, more threads do not improve performance. A few published
+results still come from the earlier version, for example
 [`aws/c6g.16xlarge`](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c6g.16xlarge/0/redis/stdout).
 
 For each pipeline depth, the Navigator keeps the row with the highest `rps`,

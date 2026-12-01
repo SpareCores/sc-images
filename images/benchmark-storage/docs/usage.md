@@ -86,7 +86,7 @@ The following settings make up most of the time:
 
 Before running, this benchmark estimates the total test time, counting 2 seconds
 of `fio` overhead per test. If the estimate exceeds `SC_STORAGE_BUDGET_S`
-(2400s), it takes the following steps until the plan fits:
+(2,400s), it takes the following steps until the plan fits:
 
 1. Shorten read tests, down to `SC_STORAGE_MIN_RUNTIME_S` (5s).
 2. Shorten write tests, down to `SC_STORAGE_MIN_WRITE_RUNTIME_S` (15s).

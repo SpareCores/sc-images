@@ -153,7 +153,7 @@ For example, on an
 with one Tesla P100 GPU, `host_to_device_memcpy_ce` measured 11.06 GB/s,
 `host_device_latency_sm` 799 ns, and `device_local_copy` 268.75 GB/s, while all
 17 test cases between GPUs were waived
-([production output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/alicloud/ecs.gn5-c4g1.xlarge/0/nvbandwidth/stdout)).
+([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/alicloud/ecs.gn5-c4g1.xlarge/0/nvbandwidth/stdout)).
 
 <!-- embed height=517px -->
 [GPU Bandwidth and Latency of ecs.gn5-c4g1.xlarge](https://sparecores.com/embed/server/alicloud/ecs.gn5-c4g1.xlarge/nvbandwidth)
@@ -232,7 +232,7 @@ Three more test cases complete the set: `host_device_latency_sm` and
 and each GPU and between GPUs, and `device_local_copy` measures copies within
 each GPU's own memory.
 
-Each bandwidth measurement times a fixed number of copies between start and
+Each bandwidth measurement times 16 copies by default between start and
 stop events, repeats three times, and reports the median. Four warmup copies
 run before the timed copies, outside the timed interval. `nvbandwidth` queues
 all copies before releasing them, so the time spent queuing them is not

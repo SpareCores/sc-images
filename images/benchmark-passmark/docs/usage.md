@@ -1,6 +1,6 @@
 # Usage
 
-The results the PassMark image prints, and the environment variables it reads.
+The results the PassMark image prints.
 
 ## Results
 

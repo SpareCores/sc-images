@@ -31,7 +31,7 @@ SCore (Spare Cores score). See
 [stress-ng CPU methods](https://sparecores.com/article/stress-ng-cpu-methods)
 article compares the `cpu` stressor's methods.
 
-The [`stress-ng-longrun`](../stress-ng-longrun) image pins an older
+The [`stress-ng-longrun`](../stress-ng-longrun/README.md) image pins an older
 `stress-ng` version for an experimental 24-hour run on a few server types. The
 run shows the following:
 
@@ -110,8 +110,9 @@ This benchmark runs the following workloads:
   stressors in seven categories, each with one worker and then one worker per
   CPU.
 - **[CPU Scaling Loop](./docs/workloads.md#cpu-scaling-loop):** The `cpu` stressor
-  with the stress-ng div16 method runs for 10 seconds at each worker count from
-  1 up to the CPU count, with [`count.awk`](./count.awk) picking the counts.
+  with the stress-ng div16 method (16-bit integer division) runs for 10
+  seconds at each worker count from 1 up to the CPU count, with
+  [`count.awk`](./count.awk) picking the counts.
 
 For more information on stressor categories and run order, see
 [Workloads](./docs/workloads.md).

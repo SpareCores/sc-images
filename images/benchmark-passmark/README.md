@@ -77,7 +77,7 @@ samples resource usage during the run. Its data is not published.
 
 The image is built for `amd64` and `arm64`. A run took about 3 minutes on
 `aws/a1.2xlarge`
-([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/a1.2xlarge/0/passmark/meta.json)).
+([recorded metadata](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/a1.2xlarge/0/passmark/meta.json)).
 Production allows up to 1 hour, because PassMark can be slow on some servers.
 
 ### Settings

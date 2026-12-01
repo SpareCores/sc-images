@@ -89,7 +89,7 @@ See [Production Setup](./docs/usage.md#production-setup) for how production runs
 differ.
 
 A run took about 21-22 minutes on the first production servers. This benchmark
-shortens or drops tests when its estimate exceeds 2400 seconds. See
+shortens or drops tests when its estimate exceeds 2,400 seconds. See
 [Run Duration](./docs/usage.md#run-duration) for how the time is spent.
 
 ### Settings

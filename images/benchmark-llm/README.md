@@ -149,8 +149,9 @@ check which lines are present, and the reasons logged to stderr. On `SIGINT` or
 `SIGTERM`, it exits with code 128 plus the signal number. Resource usage is
 recorded with `resource-tracker`, which
 [streams it](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
-to the [Spare Cores Sentinel](https://sentinel.sparecores.com/) platform for
-the team's own monitoring. It is not published.
+to the
+[Spare Cores Sentinel](https://sentinel.sparecores.com/) monitoring platform
+for the team's own use. It is not published.
 
 ## Workloads
 

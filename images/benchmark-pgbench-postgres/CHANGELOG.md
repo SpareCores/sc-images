@@ -141,8 +141,8 @@ following:
 
 ### PostgreSQL Configuration Sweep
 
-Twenty-one experiments on a 32 vCPU host found a winning configuration with
-about 20% more throughput than the baseline. The combination used modest
+Twenty-one experiments on a host with 32 vCPUs found a winning configuration
+with about 20% more throughput than the baseline. The combination used modest
 `work_mem` and `io_uring`, small WAL buffers, parallel gather disabled, and
 right-sized `shared_buffers`. The results motivated per-host tuning for IaaS and
 provider-managed tuning for DBaaS.

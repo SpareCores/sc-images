@@ -1,7 +1,7 @@
 # Usage
 
-How to run the pgbench image in standalone and remote mode, its workload
-settings, how production runs it, and its environment variables.
+How to run this benchmark in standalone and remote mode, its workload settings,
+how production runs it, and its environment variables.
 
 ## Standalone Mode
 
@@ -17,18 +17,18 @@ the tuning. With `--memory`, PostgreSQL is still sized for the host's memory and
 can be killed for running out of memory; with `--cpus` or `--cpuset-cpus`, set
 `SC_DB_VCPUS` to match.
 
-The harness tunes the local server at startup, based on the identified vCPU
-count and system memory size, using the following algorithm, implemented in
+At startup, the harness tunes the local server from the vCPU count and memory
+size, with the following algorithm from
 [`pgtune_leopard.py`](../pgtune_leopard.py):
 
-- Take the host system memory (Docker `--memory` limits are ignored), `M`, from
-  `MemTotal` in `/proc/meminfo`, rounded down to whole GiB (at least `1`).
+- Take the host memory, `M`, from `MemTotal` in `/proc/meminfo`, rounded down to
+  whole GiB (at least `1`); Docker `--memory` limits are ignored.
 - Take the vCPU count, `C`, from the optional `SC_DB_VCPUS` environment
   variable, which defaults to the host's logical CPU count, even when Docker
   limits the container's CPUs.
-- Generate PostgreSQL settings as [`pgtune`](https://pgtune.leopard.in.ua/) does
-  with its form defaults: PostgreSQL 18, Linux, web application, SSD storage,
-  database size mid-RAM, and an automatic connection count.
+- Generate PostgreSQL settings as `pgtune` does with its form defaults:
+  PostgreSQL 18, Linux, web application, SSD storage, database size mid-RAM, and
+  an automatic connection count.
 - Set `shared_buffers` to `M/4` and `effective_cache_size` to `3M/4`.
 - Set `huge_pages` to `try` when `shared_buffers` is at least 2 GiB, otherwise
   `off`.
@@ -55,9 +55,9 @@ count and system memory size, using the following algorithm, implemented in
   to `C`/2 rounded up, capped at 4.
 - Set `autovacuum_max_workers` to 4 when `C` ≥ 16 and to 5 when `C` ≥ 32;
   otherwise, keep the PostgreSQL default.
-- Override `pgtune`'s `max_connections` of 200 with 3,122 (the highest client
-  count, 3,072, plus 50 reserved connections). The `work_mem` setting is still sized
-  for 200 connections.
+- Override `pgtune`'s `max_connections` of 200 with 3,122 (3,072, the top of the
+  client-count ladder, plus 50 reserved connections). The `work_mem` setting is
+  still sized for 200 connections.
 - Set `synchronous_commit` to `off` when `SC_DURABILITY=async`, and `on`
   otherwise.
 
@@ -69,15 +69,17 @@ further [workload settings](#workload-settings) on top of these.
 ## Remote Mode
 
 Set `SC_DB_HOST` to benchmark an existing PostgreSQL 18 server, such as a DBaaS
-(Database as a Service) instance, from the same or a separate machine. Before
-running, check the following prerequisites:
+(Database as a Service) instance or the
+[`benchmark-postgres-server`](../../benchmark-postgres-server/README.md) image,
+from the same or a separate machine. Before running, check the following
+prerequisites:
 
 - The `SC_DB_USER` role can create databases (`CREATEDB`) and terminate other
   sessions on the benchmark database: it must be a superuser, a member of
   `pg_signal_backend`, or the role those sessions run as.
-- The benchmark database, `SC_PGBENCH_DB` (default `pgbench`), holds no data that
-  is needed. Restoring a cached dump drops and recreates it; building the dataset
-  drops and recreates its benchmark tables.
+- The benchmark database, `SC_PGBENCH_DB` (default `pgbench`), holds no data
+  that is needed. Restoring a cached dump drops and recreates it; building the
+  dataset drops and recreates its benchmark tables.
 - The `SC_DB_USER` role owns the benchmark database or is a superuser, so it can
   set the `pgbench_ro` [workload settings](#workload-settings).
 - The client can reach `SC_CDN_BASE_URL` over HTTPS. The image restores a cached
@@ -87,7 +89,7 @@ running, check the following prerequisites:
   image uses the logical CPU count of the machine it runs on, so on a separate
   client machine it picks concurrency points for the wrong server size.
 
-Set the host, credentials, and server size:
+To benchmark a remote server with its size recorded:
 
 ```bash
 docker run --rm \
@@ -100,8 +102,8 @@ docker run --rm \
   ghcr.io/sparecores/benchmark-pgbench-postgres:main
 ```
 
-`SC_DB_MEM_GIB` is only recorded in the output; for a remote server it is `null`
-unless it is set.
+The image only records `SC_DB_MEM_GIB` in the output. For a remote server, the
+field is `null` unless the variable is set.
 
 The image does not tune a remote server's configuration; the only settings it
 changes are the [workload settings](#workload-settings) on the benchmark
@@ -109,9 +111,9 @@ database.
 
 ## Workload Settings
 
-In both modes, `pgbench_ro` sets the following defaults
-([`benchmark.py`](../benchmark.py)) on its benchmark database with `ALTER
-DATABASE ... SET`, after building or restoring the dataset:
+In both modes, [`benchmark.py`](../benchmark.py) sets the following for
+`pgbench_ro` on its benchmark database with `ALTER DATABASE ... SET`, after
+building or restoring the dataset:
 
 - `jit`: `off`
 - `work_mem`: `64MB`
@@ -139,29 +141,31 @@ points in the following steps:
 
 For `pgbench_ro`, [`benchmark.py`](../benchmark.py) sets the concurrency points
 to `{1, V/2, V, 2·V}`, where `V` is `SC_DB_VCPUS` and `V/2` is rounded down.
-Duplicates collapse on small servers, so the default duration depends on `V` as
-follows, excluding dataset preparation:
+On small servers, some of these points coincide and are measured once, so the
+default duration depends on `V` as follows, excluding dataset preparation:
 
 | `V` | Concurrency points | Duration |
 | --- | --- | --- |
-| 1 | 1, 2 | 13 minutes (120 + 60 + 2 × 300s) |
-| 2 | 1, 2, 4 | 19 minutes (120 + 2 × 60 + 3 × 300s) |
-| 3 | 1, 3, 6 | 19 minutes (120 + 2 × 60 + 3 × 300s) |
-| 4 or more | 1, V/2, V, 2·V | 25 minutes (120 + 3 × 60 + 4 × 300s) |
+| 1 | 1, 2 | 13 minutes (120 + 60 + 2 × 300)s |
+| 2 | 1, 2, 4 | 19 minutes (120 + 2 × 60 + 3 × 300)s |
+| 3 | 1, 3, 6 | 19 minutes (120 + 2 × 60 + 3 × 300)s |
+| 4 or more | 1, V/2, V, 2·V | 25 minutes (120 + 3 × 60 + 4 × 300)s |
 
 For example, a production run on an AWS (Amazon Web Services)
 [`m9g.24xlarge`](https://sparecores.com/server/aws/m9g.24xlarge) server
 with 96 vCPUs measured 1, 48, 96, and 192 clients, with 25 minutes of warmup
-and measurement ([recorded
-output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/m9g.24xlarge/0/pgbench_postgres_ro_durable/stdout)).
+and measurement
+([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/m9g.24xlarge/0/pgbench_postgres_ro_durable/stdout)).
 Preparing the dataset and starting the server add to the total run time.
 
-The following settings also change the number of concurrency points, and so the
+The following also change the number of concurrency points, and so the
 duration:
 
 - `SC_PROFILE_VUS` replaces the default concurrency points for `pgbench_ro`.
 - Points above the server's `max_connections` minus 50 are dropped, which can
-  shorten runs against a remote server with a low connection limit.
+  shorten runs against a remote server with a low connection limit. The
+  `max_connections_client_cap` output field shows the cap, and the summary
+  `profile_vus` lists the points that remain.
 - `pgbench_tpcb` prepares and measures each scale factor in `SC_SCALEFACTORS` in
   turn, with a settle period before every point after the first warmup.
 
@@ -179,7 +183,7 @@ and `pgbench -S` on a fourth.
 Longer windows moved mean throughput by less than 2% and did not reduce
 run-to-run variation, which comes from load, OS, and noisy-neighbor effects
 rather than from too short an average. See
-[Measurement duration](../CHANGELOG.md#measurement-duration) for the results.
+[Measurement Duration](../CHANGELOG.md#measurement-duration) for the results.
 
 As a result, each score is a single 5-minute sample. Repeated runs on the same
 server type varied by a CV (Coefficient of Variation) of about 0.5-4% in these
@@ -189,9 +193,9 @@ from `pgbench_ro`.
 
 ## Production Setup
 
-The [Inspector](https://docs.sparecores.com/overview#how-it-works) of Spare
-Cores Navigator runs this image with the following setup. A plain
-`docker run` differs from it as noted below.
+The [Inspector](https://docs.sparecores.com/overview#how-it-works) of
+[Spare Cores Navigator](https://docs.sparecores.com/overview) runs this image
+with the following setup. A plain `docker run` differs from it as noted below.
 
 ### Container Settings
 
@@ -246,7 +250,7 @@ region.
 | `SC_DURABILITY` | Local server durability; `async` disables `synchronous_commit`. | `durable` |
 | `SC_TOPOLOGY` | Topology recorded in output. | `single_vm` locally; otherwise `multi_vm` |
 | `SC_CDN_BASE_URL` | CDN base URL for cached dataset dumps. | `https://cdn.sparecores.net/sc-inspector` |
-| `SC_CDN_DATASET_POST_B64` | Optional base64-encoded presigned upload configuration for dataset dumps. | Unset |
+| `SC_CDN_DATASET_POST_B64` | Upload configuration for dataset dumps: a presigned POST, base64-encoded. When it is unset, the run uploads nothing. | Unset |
 | `SC_CDN_UPLOAD` | Permit dataset upload when a valid upload configuration is supplied. | `1` |
 
 See [Results](../README.md#results) for the output fields.

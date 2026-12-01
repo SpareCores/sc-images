@@ -22,7 +22,7 @@ without SMT (Simultaneous Multithreading), `div16` was the method whose
 scaling matched expectations. Other
 methods showed either lower or higher scaling than expected:
 
-- On a 2 vCPU server with SMT, `div16` gave about 1x the single-worker
+- On a server with 2 vCPUs and SMT, `div16` gave about 1x the single-worker
   throughput with two workers; other methods gave up to 1.8x.
 - On SMT servers with many cores, other methods gave either very low scaling
   (about 50x the single-worker throughput on a server with 64 cores) or very

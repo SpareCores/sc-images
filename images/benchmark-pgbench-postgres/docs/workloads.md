@@ -1,16 +1,16 @@
 # Workloads
 
-The `pgbench_ro` and `pgbench_tpcb` workloads of the pgbench image: the test
-data and transactions of each.
+The `pgbench_ro` and `pgbench_tpcb` workloads of this benchmark: the test data
+and transactions of each.
 
 ## `pgbench_ro`
 
 The `pgbench_ro` workload is a custom read-only workload with one transaction
-composed of eight query blocks. They exercise joins, aggregation, indexes, full-text search,
-arrays, and other PostgreSQL subsystems to emphasize CPU work rather than disk
-I/O (Input/Output). The setup script, [`ro_cpu_setup.sql`](../ro_cpu_setup.sql),
-creates the following test data, which takes about 303 MiB including indexes on
-PostgreSQL 18:
+composed of eight query blocks. They exercise joins, aggregation, indexes,
+full-text search, arrays, and other PostgreSQL subsystems to emphasize CPU work
+rather than disk I/O (Input/Output). The setup script,
+[`ro_cpu_setup.sql`](../ro_cpu_setup.sql), creates the following test data,
+which takes about 303 MiB including indexes on PostgreSQL 18:
 
 - 20,000 products
 - 50,000 customers
@@ -32,10 +32,10 @@ touching the underlying dataset, so a single fixed schema can represent a range
 of CPU intensities. Total work grows sub-linearly, because some blocks have
 fixed costs.
 
-The workload uses fixed concurrency points `{1, V/2, V, 2·V}`, set in
-[`benchmark.py`](../benchmark.py), where `V` is the database vCPU count,
-instead of a geometric search. This choice came out of the
+The workload uses fixed concurrency points `{1, V/2, V, 2·V}`, where `V` is the
+database vCPU count, instead of a geometric search. This choice came out of the
 [latency and pipelining experiments](../CHANGELOG.md#latency-and-pipelining).
+The code that sets them is [`benchmark.py`](../benchmark.py).
 
 The transaction is intentionally a single SQL (Structured Query Language)
 statement whose eight blocks each touch a different PostgreSQL subsystem:
@@ -47,27 +47,26 @@ statement whose eight blocks each touch a different PostgreSQL subsystem:
   Index)
 - `q_array`: array containment using GIN
 - `q_stats`: ordered-set and statistical aggregates
-- `q_toast`: TOAST (The Oversized-Attribute Storage
-  Technique) fetch
-  and decompression
+- `q_toast`: fetch and decompression of TOAST (The Oversized-Attribute Storage
+  Technique) values
 - `q_seqscan`: plain sequential scan and aggregate
 
-The setup also creates a BRIN (Block Range
-Index) on the
-`ro_cpu_order.ordered_at` column; the planner may use it for the time-window
-predicate.
+The setup also creates a BRIN (Block Range Index) on the
+`ro_cpu_order.ordered_at` column; the planner may use it for the time slice in
+`q_hashjoin`.
 
 At the end of each transaction, the script combines the eight block outputs with
 `UNION ALL` and hashes them into one `md5(string_agg(...))` checksum. The
 checksum makes the result depend on the block outputs and prevents the planner
 from optimizing away their work; it is not this benchmark's score. The harness
-then converts `pgbench` throughput to TPM (Transactions Per Minute), the
-published headline score.
+then converts `pgbench` throughput to TPM (Transactions Per Minute); the highest
+TPM is the published score.
 
 ## `pgbench_tpcb`
 
 This workload is `pgbench`'s built-in `tpcb-like` script (`-b tpcb-like`) with a
-standard `pgbench -i -s N` schema. It is a standard OLTP (Online Transaction
+standard schema initialized by `pgbench -i -s N`, where `N` is the scale
+factor. It is a standard OLTP (Online Transaction
 Processing) mix in the style of TPC-B (Transaction Processing Performance
 Council Benchmark B): mostly write-heavy and
 sensitive to disk, network, and locking. Because it is disk-limited, it is kept
@@ -80,6 +79,6 @@ above the highest anchor while throughput keeps improving. At the default scale
 factor of 65, it adds points only when `SC_PROFILE_MAX_CLIENTS` is raised above
 the highest anchor.
 
-See the [official
-documentation](https://www.postgresql.org/docs/current/pgbench.html) for
-details.
+See the
+[`pgbench` documentation](https://www.postgresql.org/docs/current/pgbench.html)
+for details of the built-in scripts.
