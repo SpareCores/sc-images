@@ -2440,9 +2440,10 @@ def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) 
             )
 
     env = os.environ.copy()
-    # Always point vLLM at --models-dir: the images set HF_HOME=/models, so setdefault would keep
-    # that, and the weights pre-downloaded to --models-dir would be downloaded again to /models.
-    env["HF_HOME"] = cli_args.models_dir
+    # Point vLLM's model cache at --models-dir: the images set HUGGINGFACE_HUB_CACHE=/models, so
+    # setdefault would keep that, and the weights pre-downloaded to --models-dir would be downloaded
+    # again to /models. HF_HOME (the stored token's location) is left as is.
+    env["HF_HUB_CACHE"] = cli_args.models_dir
     env["HUGGINGFACE_HUB_CACHE"] = cli_args.models_dir
     if mode == "cpu":
         env = cpu_server_env(env, tuning, spec=spec)
