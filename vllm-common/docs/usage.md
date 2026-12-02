@@ -215,7 +215,7 @@ Pass the following options after the image name. See
 | Option | Meaning | Default |
 | --- | --- | --- |
 | `--models` | Hugging Face model IDs, or short names of the [default models](./workloads.md#models), to run instead of the default models, separated by spaces, such as `qwen-0.5b <owner>/<model>` | The six default models on GPUs, and the five that run on CPUs |
-| `--models-dir` | Directory of the 1 GB free-space check and of the model metadata that the harness downloads. The model weights still go to `HF_HOME` and `HUGGINGFACE_HUB_CACHE` (`/models`), so mount a disk at `/models` to move them | `/models` |
+| `--models-dir` | Model cache directory: the model weights and metadata that the harness downloads, and the directory of the free-space checks. The harness passes it to `vllm serve` as `HF_HOME` and `HUGGINGFACE_HUB_CACHE` | `/models` |
 | `--benchmark-timeout-scale` | Whole number of 1 or more that multiplies the time limits of GuideLLM, but not the 2-hour stop; see [Time Budget](./workloads.md#time-budget) | `1` |
 | `--probe-only` | Start the probe model, wait for its health check, and exit | Off |
 | `--plan-only` | Print the host's resources and whether each model fits in memory, as JSON, without starting vLLM | Off |
@@ -264,5 +264,5 @@ the GPU count or the head count of the model.
 | `GUIDELLM_MAX_REQUESTS`, `GUIDELLM_MAX_REQUESTS_CPU` | Adds a request cap (`max_requests` constraint) to each GuideLLM stage; with `BENCHMARK_VLLM_AUTOCONFIG=0`, only `GUIDELLM_MAX_REQUESTS_CPU` applies on CPUs | Unset; legacy: 25 on CPUs, 120 on GPUs |
 | `GUIDELLM_PROFILES`, `GUIDELLM_CPU_PROFILES` | Any of `legacy`, `sync-throughput`, or `sync` (all three do the same) runs one synchronous and one throughput stage instead of a sweep, with autoconfig on or off; the CPU variable applies on CPUs only | Unset |
 | `GUIDELLM_THROUGHPUT_RATE` | Concurrency of the throughput stage; applies only with `GUIDELLM_PROFILES` or `GUIDELLM_CPU_PROFILES` | `8` on CPUs, `16` on GPUs |
-| `HF_HOME`, `HUGGINGFACE_HUB_CACHE` | Hugging Face cache directory | `/models`, set by the images |
+| `HF_HOME`, `HUGGINGFACE_HUB_CACHE` | Hugging Face cache directory; the harness sets both to `--models-dir` for `vllm serve`, so change `--models-dir` instead | `/models`, set by the images |
 | `TRACKER_QUIET` | Quiet output of `resource-tracker` | `true`, set by the images |
