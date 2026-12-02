@@ -30,9 +30,8 @@ types hard.
 
 The web server and the load generator run side by side in the same
 container: `wrk` sends its requests to `binserve` at `localhost:8080`, over
-the loopback interface. Loopback is a virtual network interface that the
-operating system provides for traffic between programs on the same machine,
-so the requests never reach a network card or leave the server.
+the loopback interface, so the requests never reach a network card or leave
+the server.
 
 This setup needs only the server under test, not a separate client machine,
 which reduces provisioning and benchmark costs. It also keeps network latency
@@ -49,8 +48,8 @@ are the following:
 
 - **[Shared CPUs](#results):** `binserve` and `wrk` share the same CPUs, and
   `wrk` runs up to four threads per CPU, so `rps` is not the maximum a
-  dedicated server would reach. The Navigator also publishes CPU-time-adjusted
-  scores.
+  dedicated server would reach. The Navigator also publishes extrapolated
+  scores, which correct for the client's CPU time.
 - **Large Servers:** This benchmark does not scale well on servers with 100 or
   more vCPUs because of a listener bottleneck in the single `binserve`
   process.
@@ -75,7 +74,8 @@ are the following:
   recorded. If `wrk`'s output cannot be parsed, this benchmark prints the error
   to stderr, writes the row with an `rps` of 0, and still exits with code 0, as
   if the run had succeeded. The Navigator publishes such a row only if every
-  thread count in its group returned zero.
+  row in its [group](#results) (same file size and connections per vCPU) has
+  an `rps` of 0.
 
 ## Usage
 
@@ -85,10 +85,21 @@ The image is built for AMD64 and Arm64 hosts. Run the image via Docker:
 docker run --rm --privileged ghcr.io/sparecores/benchmark-web:main
 ```
 
-The harness runs `binserve` and `wrk` at the highest scheduling priority
-(`nice -n -20`), which needs the `CAP_SYS_NICE` capability that `--privileged`
-grants. Without `--privileged`, they run at normal priority. The harness also
-raises its open-file limit to 1,048,576 before starting them.
+The default command in the [`Dockerfile`](./Dockerfile) runs the harness,
+and with it `binserve` and `wrk`, at the highest scheduling priority
+(`nice -n -20`), which needs the `CAP_SYS_NICE` capability that
+`--privileged` grants. Without `--privileged`, they run at normal priority.
+The harness also raises its open-file limit to 1,048,576 before starting
+them.
+
+With the command above, the traffic stays on loopback inside the container.
+With host networking (`--network host`), `binserve` listens on port 8080 of
+the host's loopback interface, so that port must be free. The readiness check
+in [Workload](#workload) tests only that `HEAD /1k` gets a `200 OK` answer,
+not which program sends it. If another program holds the port and answers
+that request, this benchmark measures that program instead of `binserve`. If
+the program does not answer it, this benchmark stops with
+`Couldn't start server` and exit code 1.
 
 Production (k8s-inspector) runs the container the same way, but in its own Pod
 network namespace instead of the host's: with host networking, every loopback
@@ -99,11 +110,6 @@ Pod namespace raised 1 KiB `rps` with two threads and two connections from
 135,849 (legacy VM: 116,874). The full table, with the other settings tried,
 is in the
 [k8s-inspector node profile](https://github.com/SpareCores/k8s-inspector/blob/main/docs/explanation/node-profile.md#measurement-conditions).
-Outside a Pod namespace, with host networking, `binserve` listens on port 8080
-of the host's loopback interface, so that port must be free. If it is not,
-`binserve` cannot listen on it, and this benchmark usually stops with
-`Couldn't start server` and exit code 1. Without host networking, the traffic
-stays on loopback inside the container.
 
 The container entrypoint runs this benchmark under `resource-tracker`, which
 samples resource usage during the run. The data that `resource-tracker`
@@ -115,10 +121,11 @@ server startup. A production run on an
 took 11 minutes 42 seconds
 ([run metadata](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/m5.large/0/static_web/meta.json)).
 
-The run metadata also records the tool versions in its `version` field, as one
-string, for example `binserve 0.2.1, wrk 4.2.0`. The image builds `binserve`
-from commit [`1e32f94`](https://github.com/mufeedvh/binserve/commit/1e32f94)
-and `wrk` from version [4.2.0](https://github.com/wg/wrk/releases/tag/4.2.0).
+Production records the tool versions in the `version` field of each run's
+metadata, as one string, for example `binserve 0.2.1, wrk 4.2.0`. The image
+builds `binserve` from commit
+[`1e32f94`](https://github.com/mufeedvh/binserve/commit/1e32f94) and `wrk`
+from version [4.2.0](https://github.com/wg/wrk/releases/tag/4.2.0).
 
 ### Settings
 
@@ -126,7 +133,11 @@ This benchmark reads no environment variables or command-line options. The
 file sizes, thread and connection counts, and run time are fixed in
 [`benchmark.py`](./benchmark.py); see [Workload](#workload). To change the
 thread and connection counts, limit the container's CPUs with
-`--cpuset-cpus`.
+`--cpuset-cpus`. To run the sweep on four CPUs of the host, numbered 0 to 3:
+
+```bash
+docker run --rm --privileged --cpuset-cpus 0-3 ghcr.io/sparecores/benchmark-web:main
+```
 
 ### Results
 
@@ -169,8 +180,9 @@ highest `rps`, whatever its thread count, and publishes the following five
 scores from it:
 
 - **`static_web:rps`:** `rps` in requests per second.
-- **`static_web:rps-extrapolated`:** `rps` × (CPU time of server and client /
-  CPU time of server), in requests per second.
+- **`static_web:rps-extrapolated`:** `rps` × (`server_usr` + `server_sys` +
+  `client_usr` + `client_sys`) / (`server_usr` + `server_sys`), in requests
+  per second.
 - **`static_web:throughput` and `static_web:throughput-extrapolated`:** the
   two scores above multiplied by the file size, in bytes per second.
 - **`static_web:latency`:** `latency` of the same row in seconds; lower is
@@ -208,6 +220,10 @@ Then, for each file size from the smallest to the largest, the harness runs
 - **Connections:** 1, 2, 4, 8, 16, or 32 per CPU, but at most 16 per CPU for
   the 256 KiB and 512 KiB files. A comment in `benchmark.py` says smaller files
   likely need more connections to saturate the machine.
+
+The CPU count in these items is the number of CPUs that the container may run
+on ([CPU Count](#limitations)). The Navigator divides `connections` by the
+server's vCPU count instead ([Results](#results)).
 
 Combinations with fewer connections than threads are skipped. This leaves 15
 configurations for each of the three smaller files and 12 for each of the two
