@@ -8,7 +8,7 @@ Fixes:
   (e.g. gemma-2-2b on 32 GiB servers) run again (#49)
 - `benchmark-vllm-cpu`, `benchmark-vllm-cpu-avx2`, `benchmark-vllm-gpu`: `vllm serve` uses
   the `--models-dir` cache; with a directory other than `/models`, the weights were
-  downloaded a second time to `/models`, outside the disk check and the cleanup
+  downloaded a second time to `/models`, outside the disk check and the cleanup (#53)
 
 ## November 2026
 
