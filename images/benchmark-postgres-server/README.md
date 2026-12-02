@@ -55,11 +55,12 @@ docker run --rm \
 
 Fill in the following placeholders:
 
-- `<server-host>`: the hostname or IP address of the machine that runs the
-  server container. Port 5432 of that machine must be reachable from the
-  benchmark machine. When both containers run on the same machine, use an IP
-  address of the host, such as its private IP address. Do not use `localhost`:
-  inside the benchmark container, it points to that container.
+- `<server-host>`: the hostname or IP (Internet Protocol) address of the
+  machine that runs the server container. Port 5432 of that machine must be
+  reachable from the benchmark machine. When both containers run on the same
+  machine, use an IP address of the host, such as its private IP address. Do
+  not use `localhost`: inside the benchmark container, it points to that
+  container.
 - `<password>`: the `POSTGRES_PASSWORD` value of the server container.
 - `<server-vcpus>`: the vCPU count of the server machine, as `nproc` prints it
   on that machine. The benchmark derives its concurrency points from that count.
