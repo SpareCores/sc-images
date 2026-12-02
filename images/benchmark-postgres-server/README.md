@@ -87,6 +87,10 @@ variables, such as `POSTGRES_PASSWORD`, `POSTGRES_USER`, and `PGDATA`; see the
 To change a server setting, append the server command, `postgres`, and one
 `-c <name>=<value>` pair per setting after the image name.
 
+Production passes its settings this way: `listen_addresses=*`, the settings
+that `pgtune` suggests for the server's memory and vCPU count, and a
+`max_connections` high enough for every concurrency point of the benchmark.
+
 The benchmark drops the concurrency points above the server's
 `max_connections` minus 50. Its highest default point is twice the vCPU
 count, so set `max_connections` to at least (2 × vCPU count) + 50 to keep all

@@ -123,10 +123,11 @@ container. Since
 [harness version 3.3.0](../CHANGELOG.md#nvenc-quality-matched-to-cpu-encodes-and-gpu-driver-libraries-mounted),
 the image requests them itself; earlier
 production runs on many GPU servers skipped all GPU scenarios because these
-libraries were missing.
+libraries were missing. By 30 November 2026, every production run of version
+3.3.0 on a GPU server loaded them.
 
-Production results for GPUs are therefore incomplete until those servers are
-measured again.
+Production results for GPUs remain incomplete until the servers whose earlier
+runs failed are measured again.
 
 ### Computed Media Counts
 

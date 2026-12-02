@@ -25,9 +25,10 @@ page faults, system calls, and timers, whose throughput on a VM is dominated by
 hypervisor overhead. These stressors are meant to expose differences in
 virtualization overhead across providers.
 
-The Navigator's Inspector uses the scaling mode to determine a server type's
-SCore (Spare Cores score). See
-[CPU Scaling Loop](./docs/workloads.md#cpu-scaling-loop). The
+The Navigator's Inspector runs the scaling mode, and the highest bogo ops/s
+across its worker counts becomes a server type's SCore (Spare Cores score). See
+[CPU Scaling Loop](./docs/workloads.md#cpu-scaling-loop). Each server page also
+shows the stressor suite's single-core and multi-core result per stressor. The
 [stress-ng CPU methods](https://sparecores.com/article/stress-ng-cpu-methods)
 article compares the `cpu` stressor's methods.
 
