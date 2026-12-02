@@ -54,8 +54,9 @@ application performance. The main limitations are the following:
   upstream defaults apply. The bandwidth test cases use a 512 MiB copy buffer,
   four untimed warmup copies before the timed copies, and the median of three
   iterations per measurement. The two latency test cases always use a 2 MiB
-  buffer and one timed pass, whatever the options. The image adds no warmup or
-  repetitions of its own. See also [Workload](#workload).
+  buffer and one measurement, whatever the options. The image adds no warmup or
+  repetitions of its own. Production passes `-b 256` instead on GPUs with
+  little memory (see [Usage](#usage)). See also [Workload](#workload).
 - **Host Driver:** The host provides the NVIDIA driver, so its version varies
   between runs. The image fixes only the `nvbandwidth` version and the CUDA
   Toolkit 12.6.1 it is built with.
@@ -72,10 +73,14 @@ The host needs an NVIDIA GPU, the NVIDIA driver, and the NVIDIA Container
 Toolkit.
 
 The default command prints the `nvbandwidth` report as plain text. Production
-runs `nvbandwidth -j` instead, which prints JSON:
+runs `nvbandwidth -j -b 512` instead, which prints JSON and sets the copy
+buffer to its default size of 512 MiB. Production passes `-b 256` when the
+first GPU has at most 2,048 MiB of memory, as `nvidia-smi` on the host reports
+it, or when that size is unknown and the server type has a fractional GPU
+count. To run the production command with the 512 MiB buffer:
 
 ```bash
-docker run --rm --gpus all ghcr.io/sparecores/nvbandwidth:main nvbandwidth -j
+docker run --rm --gpus all ghcr.io/sparecores/nvbandwidth:main nvbandwidth -j -b 512
 ```
 
 Arguments after the image name replace the default command, and still run
@@ -83,9 +88,9 @@ under `resource-tracker`, which samples resource usage during the run. Its
 data is not published.
 
 Production also runs the container privileged and with host networking, with a
-30-minute timeout. Production runs with `nvbandwidth` v0.8 took between 55
-seconds and \~20 minutes, with a median of \~3.5 minutes; the slowest
-was on a server with eight GPUs.
+30-minute timeout. Through November 30, 2026, successful production runs with
+`nvbandwidth` v0.8 took between 45 seconds and \~20 minutes, with a median of
+\~3 minutes; the slowest was on a server with eight GPUs.
 
 ### Settings
 
@@ -144,9 +149,9 @@ matrix.
 
 The 17 test cases between GPUs need P2P access between at least two GPUs.
 On a server with one GPU, or with GPUs that cannot access each other, they
-report `"status": "Waived"` and have no matrix. In production,
-16 of 27 runs with `nvbandwidth` v0.8 on servers with two to four GPUs waived
-all 17.
+report `"status": "Waived"` and have no matrix. Through November 30, 2026,
+most successful production runs with `nvbandwidth` v0.8 on servers with two to
+four GPUs waived all 17, and those on servers with eight GPUs waived none.
 
 For example, on an
 [`alicloud/ecs.gn5-c4g1.xlarge`](https://sparecores.com/server/alicloud/ecs.gn5-c4g1.xlarge#nvbandwidth)
@@ -240,9 +245,11 @@ measured. It checks the copied data after each copy and sets CPU affinity
 automatically.
 
 The latency test cases instead follow a chain of pointers through a 2 MiB
-buffer, so each read waits for the one before it. They time one million such
-reads in one pass, without warmup, and report the average time per read. The
-`-b`, `-i`, and `-m` options do not apply to them.
+buffer, so each read waits for the one before it. They split one million such
+reads across one kernel launch per SM, time each launch, and report the summed
+time divided by one million, that is, the average time per read. They measure
+once, without warmup, and the `-b`, `-i`, and `-m` options do not apply to
+them.
 
 ## Design History
 
