@@ -42,6 +42,9 @@ TARGET_URL = f"http://127.0.0.1:{VLLM_PORT}"
 OVERALL_TIMEOUT_SEC = 2 * 60 * 60
 # Free disk kept untouched next to a model download; the kubelet starts evicting pods below 1 % free.
 DISK_HEADROOM_GB = 20
+# Hugging Face model cache: the images set HF_HOME and HUGGINGFACE_HUB_CACHE to this path; mount a
+# volume here to keep the models on another disk.
+MODELS_DIR = "/models"
 SERVER_START_TIMEOUT_GPU_SEC = 5 * 60
 SERVER_START_TIMEOUT_CPU_SEC = 10 * 60
 WEIGHT_DOWNLOAD_TIMEOUT_SEC = 30 * 60
@@ -84,12 +87,6 @@ cli_parser.add_argument(
     nargs="+",
     default=None,
     help="HuggingFace model IDs (overrides default ladder).",
-)
-cli_parser.add_argument(
-    "--models-dir",
-    type=str,
-    default="/models",
-    help="HuggingFace hub cache directory.",
 )
 cli_parser.add_argument(
     "--benchmark-timeout-scale",
@@ -1478,7 +1475,7 @@ def check_gpu_compat(mode: str) -> None:
 
 def _metadata_cache_path(spec: ModelSpec) -> Path:
     safe = re.sub(r"[^A-Za-z0-9_.-]+", "--", spec.model_id)
-    return Path(cli_args.models_dir) / ".vllm-footprints" / f"{safe}.json"
+    return Path(MODELS_DIR) / ".vllm-footprints" / f"{safe}.json"
 
 
 def _weight_files_from_repo(model_id: str) -> tuple[list[tuple[str, int]], dict[str, Any]]:
@@ -1501,7 +1498,7 @@ def _weight_files_from_repo(model_id: str) -> tuple[list[tuple[str, int]], dict[
     config_path = hf_hub_download(
         repo_id=model_id,
         filename="config.json",
-        cache_dir=cli_args.models_dir,
+        cache_dir=MODELS_DIR,
         token=token,
     )
     config = json.loads(Path(config_path).read_text(encoding="utf-8"))
@@ -1512,7 +1509,7 @@ def _weight_files_from_repo(model_id: str) -> tuple[list[tuple[str, int]], dict[
         path = hf_hub_download(
             repo_id=model_id,
             filename=index_name,
-            cache_dir=cli_args.models_dir,
+            cache_dir=MODELS_DIR,
             token=token,
         )
         index = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -1919,12 +1916,12 @@ def model_fits(spec: ModelSpec, mode: str) -> bool:
 
 
 def model_fits_disk(spec: ModelSpec) -> bool:
-    """True when the weights fit the free space of `models_dir` with `DISK_HEADROOM_GB` to spare.
+    """True when the weights fit the free space of `MODELS_DIR` with `DISK_HEADROOM_GB` to spare.
 
     Without it a large-RAM host walks the ladder until the node disk is full and the kubelet evicts the pod.
     """
     need = model_memory_gb(spec) * 1024**3 / 1e9  # GiB to GB, the unit of `free`
-    free = disk_usage(cli_args.models_dir).free / 1e9
+    free = disk_usage(MODELS_DIR).free / 1e9
     fits = need + DISK_HEADROOM_GB <= free
     logger.info(
         "disk check %s: weights=%.1f GB free=%.1f GB headroom=%d GB fits=%s",
@@ -1953,7 +1950,7 @@ def download_weights(spec: ModelSpec, start_time: float) -> None:
     except Exception as exc:
         logger.warning("weight file list failed for %s: %s", spec.short_name, exc)
         return
-    cmd = ["hf", "download", spec.model_id, *names, "--cache-dir", cli_args.models_dir]
+    cmd = ["hf", "download", spec.model_id, *names, "--cache-dir", MODELS_DIR]
     started = monotonic()
     try:
         result = run(
@@ -1983,7 +1980,7 @@ def download_weights(spec: ModelSpec, start_time: float) -> None:
 
 def remove_model_cache(spec: ModelSpec) -> None:
     """Delete the model's Hugging Face cache folder: the next rungs need the space more than a re-download costs."""
-    folder = Path(cli_args.models_dir) / ("models--" + spec.model_id.replace("/", "--"))
+    folder = Path(MODELS_DIR) / ("models--" + spec.model_id.replace("/", "--"))
     shutil.rmtree(folder, ignore_errors=True)
     logger.info("removed model cache %s", folder)
 
@@ -2440,14 +2437,11 @@ def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) 
             )
 
     env = os.environ.copy()
-    # Point vLLM's model cache at --models-dir: the images set HUGGINGFACE_HUB_CACHE=/models, so
-    # setdefault would keep that, and the weights pre-downloaded to --models-dir would be downloaded
-    # again to /models. HF_HOME (the stored token's location) is left as is.
-    env["HF_HUB_CACHE"] = cli_args.models_dir
-    env["HUGGINGFACE_HUB_CACHE"] = cli_args.models_dir
+    env.setdefault("HF_HOME", MODELS_DIR)
+    env.setdefault("HUGGINGFACE_HUB_CACHE", MODELS_DIR)
     if mode == "cpu":
         env = cpu_server_env(env, tuning, spec=spec)
-    os.makedirs(cli_args.models_dir, exist_ok=True)
+    os.makedirs(MODELS_DIR, exist_ok=True)
     logger.info("Starting server: %s", " ".join(cmd))
     if mode == "cpu":
         logger.info(
@@ -2988,9 +2982,9 @@ def main() -> None:
         read_guidellm_version(),
     )
 
-    free_disk = disk_usage(cli_args.models_dir).free / 1e9
+    free_disk = disk_usage(MODELS_DIR).free / 1e9
     if free_disk < 1.0:
-        logger.error("Less than 1 GiB free in models_dir")
+        logger.error("Less than 1 GiB free in %s", MODELS_DIR)
         sys_exit(1)
 
     budget = compute_budget(mode) if autoconfig_enabled() else None

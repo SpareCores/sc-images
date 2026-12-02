@@ -44,20 +44,21 @@ it logs `metadata lookup failed for <model_id>`, skips the model unless
 `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is set, and continues with the next
 model.
 
-The images set `HF_HOME` and `HUGGINGFACE_HUB_CACHE` to `/models`, a Docker
-volume, so a plain run downloads the models again each time. To reuse them
-across runs, mount a host directory on it with `-v`, such as:
+The harness keeps the models it downloads in `/models`, the Hugging Face
+cache that the images set (`HF_HOME` and `HUGGINGFACE_HUB_CACHE`). To keep the
+models on another disk, mount a host directory there with `-v`, such as:
 
 ```bash
 docker run --rm --shm-size=4g -e HF_TOKEN -v "$PWD/models:/models" ghcr.io/sparecores/benchmark-vllm-cpu:main > results.jsonl 2> results.log
 ```
 
-If the `--models-dir` directory (default: `/models`) has less than 1 GB of
-free space at startup, the harness exits with code 1. This is its only disk
-check: it never deletes the models it downloads, so every model of a run, up
-to the largest one that fits, stays in that directory. Make sure it has room
-for all of them. It also caches the memory footprint it computes for each
-model in `.vllm-footprints/` under that directory.
+If `/models` has less than 1 GB of free space at startup, the harness exits
+with code 1. Before each model, it checks that the model's weights plus 20 GB
+fit in the free space of `/models`, and skips the model otherwise. After a
+model's run, it deletes that model's cache, so a run needs room for its
+largest model plus 20 GB, and the models are not kept between runs. It also
+caches the memory footprint it computes for each model in `.vllm-footprints/`
+under `/models`.
 
 ## Run Duration
 
@@ -145,7 +146,7 @@ The harness exits with one of the following codes:
 - **0:** it wrote at least one JSON line, even if it skipped models or
   workloads, or stopped early.
 - **1:** one of the following cases applies:
-  - The `--models-dir` directory has less than 1 GB of free space.
+  - `/models` has less than 1 GB of free space.
   - The `guidellm` command is missing.
   - No model could run, for example because none fits in memory.
   - No JSON line was written.
@@ -215,7 +216,6 @@ Pass the following options after the image name. See
 | Option | Meaning | Default |
 | --- | --- | --- |
 | `--models` | Hugging Face model IDs, or short names of the [default models](./workloads.md#models), to run instead of the default models, separated by spaces, such as `qwen-0.5b <owner>/<model>` | The six default models on GPUs, and the five that run on CPUs |
-| `--models-dir` | Model cache directory: the model weights and metadata that the harness downloads, and the directory of the free-space checks. The harness passes it to `vllm serve` as its Hugging Face cache (`HF_HUB_CACHE`) | `/models` |
 | `--benchmark-timeout-scale` | Whole number of 1 or more that multiplies the time limits of GuideLLM, but not the 2-hour stop; see [Time Budget](./workloads.md#time-budget) | `1` |
 | `--probe-only` | Start the probe model, wait for its health check, and exit | Off |
 | `--plan-only` | Print the host's resources and whether each model fits in memory, as JSON, without starting vLLM | Off |
@@ -225,9 +225,7 @@ Pass the following options after the image name. See
 
 A default marked "legacy" applies with `BENCHMARK_VLLM_AUTOCONFIG=0`; see
 [Legacy Settings](./workloads.md#legacy-settings). If a row lists two
-variables and both are set, the first wins, except in the `HF_HOME` and
-`HUGGINGFACE_HUB_CACHE` row: the Hugging Face libraries read those, not the
-harness. The harness does not check the GPU tensor-parallel override against
+variables and both are set, the first wins. The harness does not check the GPU tensor-parallel override against
 the GPU count or the head count of the model.
 
 | Variable | Meaning | Default |
@@ -264,5 +262,4 @@ the GPU count or the head count of the model.
 | `GUIDELLM_MAX_REQUESTS`, `GUIDELLM_MAX_REQUESTS_CPU` | Adds a request cap (`max_requests` constraint) to each GuideLLM stage; with `BENCHMARK_VLLM_AUTOCONFIG=0`, only `GUIDELLM_MAX_REQUESTS_CPU` applies on CPUs | Unset; legacy: 25 on CPUs, 120 on GPUs |
 | `GUIDELLM_PROFILES`, `GUIDELLM_CPU_PROFILES` | Any of `legacy`, `sync-throughput`, or `sync` (all three do the same) runs one synchronous and one throughput stage instead of a sweep, with autoconfig on or off; the CPU variable applies on CPUs only | Unset |
 | `GUIDELLM_THROUGHPUT_RATE` | Concurrency of the throughput stage; applies only with `GUIDELLM_PROFILES` or `GUIDELLM_CPU_PROFILES` | `8` on CPUs, `16` on GPUs |
-| `HF_HOME`, `HUGGINGFACE_HUB_CACHE` | Hugging Face cache directory; for `vllm serve`, the harness sets the cache to `--models-dir`, so change `--models-dir` instead | `/models`, set by the images |
 | `TRACKER_QUIET` | Quiet output of `resource-tracker` | `true`, set by the images |
