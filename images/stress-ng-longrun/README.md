@@ -178,9 +178,13 @@ do not show the separate effects of load time and time of day.
 
 ## Design History
 
-This image pins `stress-ng` 0.17.08 through the tag of its base image,
-`ghcr.io/colinianking/stress-ng`, in its [`Dockerfile`](./Dockerfile). The
-`stress-ng` image used 0.17.08 until its update to 0.20.01 (see the
+This image pins `stress-ng` 0.17.08: its [`Dockerfile`](./Dockerfile)
+compiles the upstream `V0.17.08` source tag, set in the `STRESSNG_TAG` build
+argument, on `debian:bookworm-slim`. It does not use the upstream
+`ghcr.io/colinianking/stress-ng` image for 0.17.08: that image is based on
+Alpine Linux, which does not use glibc, and the `resource-tracker` binary is
+linked against glibc, so it cannot start there. The `stress-ng` image used
+0.17.08 until its update to 0.20.01 (see the
 `stress-ng` [changelog](../stress-ng/CHANGELOG.md#stressor-suite-and-stress-ng-02001)).
 The completed production runs from 2024 used this version, and we keep it so
 that new runs stay comparable with them. We do not plan to update it.
