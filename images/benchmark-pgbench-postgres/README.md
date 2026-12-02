@@ -61,7 +61,8 @@ application throughput. The main limitations are:
 - **[Engine Tuning](./docs/usage.md#standalone-mode):** When `SC_DB_HOST` is
   unset, the image starts PostgreSQL locally and tunes it with `pgtune`'s rules
   (ported in [`pgtune_leopard.py`](./pgtune_leopard.py)). A remote `SC_DB_HOST`
-  target is not tuned by this benchmark. See also
+  target is not tuned, apart from the `pgbench_ro` workload settings on the
+  benchmark database. See also
   [Engine Configuration](./docs/limitations.md#engine-configuration) for why
   managed engines are left untuned.
 
@@ -116,12 +117,16 @@ for all options and defaults:
   so any value works.
 - `SC_DB_SSLMODE` sets the SSL (Secure Sockets Layer) mode for the dataset
   restore and dump connections and for the connection that drops and recreates
-  the benchmark database. It does not set the mode for `pgbench`.
+  the benchmark database. The `pgbench` tool, the `psql` setup, and the `SHOW`
+  queries use the PostgreSQL client default (`prefer`) instead. To require SSL
+  for them, pass `-e PGSSLMODE=require`.
 - `SC_DB_VCPUS` sets the database vCPU count used to derive the concurrency
   points and, in standalone mode, the local server settings. For remote
   targets, set it to the database server's vCPU count. The default is the
   client host's logical CPU count.
-- `SC_CPU_SCALE` multiplies the work in each `pgbench_ro` transaction.
+- `SC_CPU_SCALE` multiplies the work in each `pgbench_ro` transaction. It must
+  be a whole number; the harness passes it to `pgbench` as the `N` in
+  `-D scale=N`.
 - `SC_RUN_SECONDS`, `SC_WARMUP_SECONDS`, and `SC_SETTLE_SECONDS` set the
   measurement, warmup, and settle durations.
 
@@ -142,9 +147,10 @@ JSON object's main fields are the following:
   one entry.
 - Each `profile[]` entry is one concurrency measurement. The `concurrency` field
   is the client count, and `jobs` is the number of `pgbench` worker threads
-  (`-j`). For `pgbench_ro`, [`benchmark.py`](./benchmark.py) derives four fixed
-  points from the database vCPU count (`V`): `1`, `V/2` (rounded down), `V`,
-  and `2·V`. It caps worker jobs at 32. For how `pgbench_tpcb` picks its
+  (`-j`). For `pgbench_ro`, [`benchmark.py`](./benchmark.py) derives the points
+  `1`, `V/2` (rounded down), `V`, and `2·V` from the database vCPU count (`V`).
+  When `V` is below 4, some of these points coincide and are measured once. The
+  harness caps worker jobs at 32. For how `pgbench_tpcb` picks its
   client counts, see [`pgbench_tpcb`](./docs/workloads.md#pgbench_tpcb).
 - `latency_ms` contains the keys `p50`, `p95`, `p99` (50th, 95th, and 99th
   percentile latency), `avg` (the average), and `samples` (the sample count).
@@ -170,8 +176,8 @@ For more information on available workloads, see
 
 ## Design History
 
-We first compared `sysbench`, HammerDB TPROC-C (HammerDB's transaction
-processing workload), BenchBase, and `pgbench`. The experiments showed that
+We first compared `sysbench`, TPROC-C (HammerDB's transaction processing
+workload), BenchBase, and `pgbench`. The experiments showed that
 write-heavy workloads got bottlenecked by storage and WAL (Write-Ahead
 Logging).
 

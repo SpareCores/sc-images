@@ -45,8 +45,7 @@ server work; see [CPU-Heavy Transactions](#cpu-heavy-transactions).
 Data distribution is uniform rather than Zipfian. Order items reference only the
 first 5,000 of the 20,000 products. Customer, order, and order-item values are
 spread evenly with modular arithmetic, not with a power-law distribution in
-which a few customers account for most activity. See
-[Workloads](./workloads.md) for details.
+which a few customers account for most activity.
 
 ## Scope Decisions
 
@@ -71,8 +70,8 @@ The same workload must produce meaningful, comparable numbers on every server
 size, from small instances (e.g. 1 vCPU and 2 GiB of RAM) to large nodes with
 hundreds of vCPUs.
 
-HammerDB TPROC-C (HammerDB's transaction processing workload) and similar suites
-size their datasets by warehouse count, and `pgbench` by scale factor. Neither
+TPROC-C (HammerDB's transaction processing workload) and similar suites size
+their datasets by warehouse count, and `pgbench` by scale factor. Neither
 sizing scheme covers this range with one dataset.
 
 Because of this, we chose a fixed-size workload that can run on every server
@@ -91,8 +90,8 @@ vendor's configuration.
 
 For `pgbench_ro`, the harness disables PostgreSQL's JIT (Just-in-Time
 Compilation) and parallel query, and sets `work_mem` to `64MB`; see
-[Workload Settings](./usage.md#workload-settings). These settings are not
-applied to `pgbench_tpcb`.
+[Workload Settings](./usage.md#workload-settings). These database settings are
+not applied to `pgbench_tpcb`.
 
 This benchmark measures raw engine and CPU behavior, *not* JIT compilation
 variance or how parallel query scales. Those are treated as a separate testing

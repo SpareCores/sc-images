@@ -77,9 +77,7 @@ prerequisites:
 - The `SC_DB_USER` role can create databases (`CREATEDB`) and terminate other
   sessions on the benchmark database: it must be a superuser, a member of
   `pg_signal_backend`, or the role those sessions run as.
-- The benchmark database, `SC_PGBENCH_DB` (default `pgbench`), holds no data
-  that is needed. Restoring a cached dump drops and recreates it; building the
-  dataset drops and recreates its benchmark tables.
+- The benchmark database, `SC_PGBENCH_DB` (default `pgbench`), is disposable.
 - The `SC_DB_USER` role owns the benchmark database or is a superuser, so it can
   set the `pgbench_ro` [workload settings](#workload-settings).
 - The client can reach `SC_CDN_BASE_URL` over HTTPS. The image restores a cached
@@ -88,6 +86,14 @@ prerequisites:
 - `SC_DB_VCPUS` is set to the database server's vCPU count. Without it, the
   image uses the logical CPU count of the machine it runs on, so on a separate
   client machine it picks concurrency points for the wrong server size.
+
+> [!CAUTION]
+> A remote run deletes the data in the benchmark database, `SC_PGBENCH_DB`.
+> Restoring a cached dump drops and recreates the whole database; building the
+> dataset instead drops and recreates its benchmark tables.
+>
+> To keep existing data, set `SC_PGBENCH_DB` to the name of a new or disposable
+> database.
 
 To benchmark a remote server with its size recorded:
 
@@ -151,7 +157,7 @@ default duration depends on `V` as follows, excluding dataset preparation:
 | 3 | 1, 3, 6 | 19 minutes (120 + 2 × 60 + 3 × 300)s |
 | 4 or more | 1, V/2, V, 2·V | 25 minutes (120 + 3 × 60 + 4 × 300)s |
 
-For example, a production run on an AWS (Amazon Web Services)
+For example, a production run in August 2026 on an AWS (Amazon Web Services)
 [`m9g.24xlarge`](https://sparecores.com/server/aws/m9g.24xlarge) server
 with 96 vCPUs measured 1, 48, 96, and 192 clients, with 25 minutes of warmup
 and measurement
@@ -231,15 +237,15 @@ region.
 | `SC_DB_PASSWORD` | Database password. | `postgres` |
 | `SC_DB_NAME` | Admin database used for setup and settings queries. | `postgres` |
 | `SC_PGBENCH_DB` | Database used by this benchmark; its contents are dropped and recreated. | `pgbench` |
-| `SC_DB_SSLMODE` | SSL (Secure Sockets Layer) mode for the dataset restore, `pg_dump`, and the connection that drops and recreates the benchmark database. The `pgbench` tool and the setup queries do not use it. | `prefer` |
-| `SC_CPU_SCALE` | `pgbench_ro` transaction work multiplier. | `1` |
+| `SC_DB_SSLMODE` | SSL (Secure Sockets Layer) mode for the dataset restore, `pg_dump`, and the connection that drops and recreates the benchmark database. The `pgbench` tool, the `psql` setup, and the `SHOW` queries use the PostgreSQL client default (`prefer`) instead; pass `-e PGSSLMODE=require` to require SSL for them. | `prefer` |
+| `SC_CPU_SCALE` | `pgbench_ro` transaction work multiplier, passed to `pgbench` as `N` in `-D scale=N`; a whole number. | `1` |
 | `SC_SCALEFACTORS` | Comma-separated `pgbench_tpcb` scale factors. | Unset |
 | `SC_SCALEFACTOR` | `pgbench_tpcb` scale factor when `SC_SCALEFACTORS` is unset or empty. | `65` |
 | `SC_PROFILE_VUS` | Comma-separated `pgbench_ro` concurrency points. For `pgbench_tpcb`, it only sets the default `SC_PROFILE_MAX_CLIENTS`. | Derived from database vCPUs |
-| `SC_PROFILE_SEARCH` | Allow adaptive concurrency search for `pgbench_tpcb`; forced off for `pgbench_ro`. At the default scale factor, it takes effect only when `SC_PROFILE_MAX_CLIENTS` is above the highest anchor. | True for `pgbench_tpcb`; false for `pgbench_ro` |
-| `SC_PROFILE_IMPROVE_PCT` | Throughput improvement threshold for `pgbench_tpcb` search. | `5.0` |
-| `SC_PROFILE_MAX_CLIENTS` | Client-count limit for the planned profile. The `pgbench_tpcb` search can extend past it while throughput improves, up to the scale factor. Raising it above the highest anchor lets `pgbench_tpcb` search add points only when a ladder rung lies between that anchor and the scale factor. | Highest anchor |
-| `SC_PROFILE_HARD_MAX_CLIENTS` | `pgbench_tpcb` only: the highest client count search can reach, also capped by the scale factor and by `max_connections` minus 50. Has no effect on `pgbench_ro`. | Highest anchor for `pgbench_ro`; `3072` for `pgbench_tpcb` |
+| `SC_PROFILE_SEARCH` | Allow the [adaptive search](./workloads.md#pgbench_tpcb) of `pgbench_tpcb`; forced off for `pgbench_ro`. | True for `pgbench_tpcb`; false for `pgbench_ro` |
+| `SC_PROFILE_IMPROVE_PCT` | Throughput improvement threshold, in percent, for the `pgbench_tpcb` [search](./workloads.md#pgbench_tpcb). | `5.0` |
+| `SC_PROFILE_MAX_CLIENTS` | Client-count limit for the planned points. The `pgbench_tpcb` [search](./workloads.md#pgbench_tpcb) can extend past it. | Highest concurrency point for `pgbench_ro`; highest anchor for `pgbench_tpcb` |
+| `SC_PROFILE_HARD_MAX_CLIENTS` | `pgbench_tpcb` only: the highest client count the [search](./workloads.md#pgbench_tpcb) can reach. Has no effect on `pgbench_ro`. | Highest concurrency point for `pgbench_ro`; `3072` for `pgbench_tpcb` |
 | `SC_RUN_SECONDS` | Measurement duration per concurrency point. | `300` |
 | `SC_WARMUP_SECONDS` | Initial warmup duration. | `120` |
 | `SC_SETTLE_SECONDS` | Settle duration between concurrency points. | `60` |

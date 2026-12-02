@@ -25,12 +25,12 @@ which takes about 303 MiB including indexes on PostgreSQL 18:
     src="pgbench-workload-schema-output.webp"/>
 </p>
 
-The harness invokes `pgbench` with `-D scale=N` and `-f`
-[`ro_cpu_txn.sql`](../ro_cpu_txn.sql). The `-D scale=N` option multiplies most
-block widths inside the transaction (wider slices, bigger joins) without
-touching the underlying dataset, so a single fixed schema can represent a range
-of CPU intensities. Total work grows sub-linearly, because some blocks have
-fixed costs.
+The harness invokes `pgbench` with `-f` [`ro_cpu_txn.sql`](../ro_cpu_txn.sql)
+and `-D scale=N`, where `N` is `SC_CPU_SCALE` (a whole number, default: `1`).
+The `-D scale=N` option multiplies most block widths inside the transaction
+(wider slices, bigger joins) without touching the underlying dataset, so a
+single fixed schema can represent a range of CPU intensities. Total work grows
+sub-linearly, because some blocks have fixed costs.
 
 The workload uses fixed concurrency points `{1, V/2, V, 2·V}`, where `V` is the
 database vCPU count, instead of a geometric search. This choice came out of the
@@ -72,12 +72,27 @@ Council Benchmark B): mostly write-heavy and
 sensitive to disk, network, and locking. Because it is disk-limited, it is kept
 for possible later use but not run in production.
 
-The workload measures geometric anchors `{1, V/4, V/2, V}`, rounded to ladder
-rungs, where `V` is the smaller of the database vCPU count and the scale factor;
-client counts never exceed the scale factor. Its adaptive search adds points
-above the highest anchor while throughput keeps improving. At the default scale
-factor of 65, it adds points only when `SC_PROFILE_MAX_CLIENTS` is raised above
-the highest anchor.
+The workload takes its client counts from the following ladder of rungs: 1, 2,
+3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1,024,
+1,536, 2,048, and 3,072. A value between two rungs is rounded to the nearer
+rung, and a tie goes to the smaller one.
+
+For each scale factor, the workload measures the anchors `{1, V/4, V/2, V}`,
+each rounded to a rung, where `V` is the smaller of the database vCPU count and
+the scale factor. Anchors above `SC_PROFILE_MAX_CLIENTS` are dropped, and
+client counts never exceed the scale factor.
+
+Its adaptive search adds the rungs above the highest remaining anchor, up to
+`SC_PROFILE_MAX_CLIENTS` and the scale factor. The search stops at the first
+added point whose TPM falls below the previous peak × (1 +
+`SC_PROFILE_IMPROVE_PCT`/100); anchor points never stop it. While the last
+point is an added rung that clears this threshold, the search adds the next
+rung, up to the lowest of `SC_PROFILE_HARD_MAX_CLIENTS`, the scale factor, and
+`max_connections` minus 50.
+
+At the default scale factor of 65 and the default `SC_PROFILE_MAX_CLIENTS`, the
+search adds no points. Raising `SC_PROFILE_MAX_CLIENTS` adds points only when a
+rung lies between the highest anchor and the scale factor.
 
 See the
 [`pgbench` documentation](https://www.postgresql.org/docs/current/pgbench.html)
