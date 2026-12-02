@@ -1260,22 +1260,6 @@ def log_cpu_details() -> None:
     logger.info("ram_total_gb=%.2f ram_available_gb=%.2f", mem.total / 1e9, mem.available / 1e9)
 
 
-def check_cpu_isa_compat(mode: str) -> None:
-    if mode != "cpu":
-        return
-    if host_arch() != "amd64":
-        return
-    if environ.get("BENCHMARK_VLLM_ALLOW_AVX2_ONLY", "").lower() in ("1", "true", "yes"):
-        return
-    if cpu_has_avx512():
-        return
-    logger.error(
-        "amd64 host has AVX2 but not AVX-512 (avx512f). Hub vllm-openai-cpu requires "
-        "AVX-512. Use ghcr.io/sparecores/benchmark-vllm-cpu-avx2:main."
-    )
-    sys_exit(2)
-
-
 def cpu_server_env(
     base: dict[str, str],
     tuning: BenchmarkTuning | None = None,
@@ -2333,8 +2317,6 @@ def log_server_start_failure(
         hints.append(f"exit_code={server.returncode}")
     if mode == "cpu":
         hints.append("Try --privileged --shm-size=4g")
-        if host_arch() == "amd64" and not cpu_has_avx512():
-            hints.append("BENCHMARK_VLLM_ALLOW_AVX2_ONLY on AVX2-only amd64")
     for line in dict.fromkeys(causes + tail):
         hints.append(f"stderr: {line[:240]}")
     logger.error(" | ".join(hints))
@@ -2906,7 +2888,6 @@ def probe_health_timeout_sec(mode: str) -> float:
 
 def run_probe_only(mode: str) -> None:
     log_cpu_details()
-    check_cpu_isa_compat(mode)
     check_gpu_compat(mode)
     if mode == "cpu":
         log_docker_cpu_hints()
@@ -2973,7 +2954,6 @@ def main() -> None:
         run_probe_only(mode)
         return
 
-    check_cpu_isa_compat(mode)
     check_gpu_compat(mode)
     if mode == "cpu":
         log_docker_cpu_hints()

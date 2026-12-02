@@ -42,9 +42,10 @@ them:
   with CUDA (Compute Unified Device Architecture) compute capability 8.0 or
   newer
 - [`benchmark-vllm-cpu`](../images/benchmark-vllm-cpu/README.md): AMD64 CPUs
-  with AVX-512 (Advanced Vector Extensions 512), and Arm64 CPUs
+  with AVX2 (Advanced Vector Extensions 2) or AVX-512 (Advanced Vector
+  Extensions 512), and Arm64 CPUs
 - [`benchmark-vllm-cpu-avx2`](../images/benchmark-vllm-cpu-avx2/README.md):
-  AMD64 CPUs with AVX2 (Advanced Vector Extensions 2) but without AVX-512
+  AMD64 CPUs with AVX2 but without AVX-512, on vLLM built from source
 
 Each image's own page covers what differs: its base image, hardware check, and
 run command. This manual covers the shared methodology, with CPU and GPU

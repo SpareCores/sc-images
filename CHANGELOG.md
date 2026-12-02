@@ -2,6 +2,9 @@
 
 Fixes:
 
+- `benchmark-vllm-cpu`: runs on AMD64 CPUs with AVX2 but without AVX-512 instead of
+  exiting with code 2; vLLM loads its AVX2 kernels on these CPUs, at the same
+  throughput as `benchmark-vllm-cpu-avx2` (#55)
 - `benchmark-vllm-cpu`, `benchmark-vllm-cpu-avx2`, `benchmark-vllm-gpu`: model weights
   downloaded before the vLLM server starts, outside its memory and its start timeout;
   CPU runs that failed on the KV cache allocation with only a few hundred MiB missing
