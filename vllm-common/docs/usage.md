@@ -151,9 +151,6 @@ The harness exits with one of the following codes:
   - No JSON line was written.
   - On GPUs, every visible GPU has a compute capability below 8.0; see
     [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md).
-- **2:** on CPUs, the CPU is an AMD64 CPU without AVX-512, unless
-  `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` is set; see
-  [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md).
 
 Check which lines are present in stdout, and look for the following messages
 in stderr:
@@ -242,7 +239,7 @@ the GPU count or the head count of the model.
 | `BENCHMARK_VLLM_MAX_NUM_SEQS` | Passed to vLLM as `--max-num-seqs` | Computed on CPUs; unset on GPUs, so vLLM's default |
 | `BENCHMARK_VLLM_MAX_NUM_BATCHED_TOKENS` | Passed to vLLM as `--max-num-batched-tokens` | Computed on CPUs; unset on GPUs, so vLLM's default |
 | `BENCHMARK_VLLM_RAMPUP` | Ramp-up of the throughput stage in seconds | Computed |
-| `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` | On CPUs: `1`, `true`, or `yes` skips the AVX-512 check on AMD64 | Unset; `true` in `benchmark-vllm-cpu-avx2` |
+| `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` | On CPUs: `1`, `true`, or `yes` sets `avx2_only_image` to `true` in the results | Unset; `true` in `benchmark-vllm-cpu-avx2` |
 | `BENCHMARK_VLLM_CPU_TP`, `VLLM_CPU_TENSOR_PARALLEL_SIZE` | On CPUs: tensor-parallel size | The NUMA node count if it divides the model's attention heads, otherwise 1 |
 | `BENCHMARK_VLLM_CPU_DP`, `VLLM_CPU_DATA_PARALLEL_SIZE` | On CPUs: data-parallel size | Computed; see [CPU Parallelism](./workloads.md#cpu-parallelism) |
 | `VLLM_CPU_OMP_THREADS_BIND` | On CPUs: CPUs of each vLLM worker; any value other than `auto` is passed to vLLM as is | `auto`, set by the CPU images, so the harness computes it |
