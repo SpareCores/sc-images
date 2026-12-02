@@ -110,8 +110,8 @@ This benchmark runs the following workloads:
   [`run_stressng_benchmarks.py`](./run_stressng_benchmarks.py) runs 85
   stressors in seven categories, each with one worker and then one worker per
   CPU.
-- **[CPU Scaling Loop](./docs/workloads.md#cpu-scaling-loop):** The `cpu` stressor
-  with the stress-ng div16 method (16-bit integer division) runs for 10
+- **[CPU Scaling Loop](./docs/workloads.md#cpu-scaling-loop):** The `cpu`
+  stressor with the stress-ng div16 method (16-bit integer division) runs for 10
   seconds at each worker count from 1 up to the CPU count, with
   [`count.awk`](./count.awk) picking the counts.
 

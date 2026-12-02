@@ -77,7 +77,7 @@ prerequisites:
 - The `SC_DB_USER` role can create databases (`CREATEDB`) and terminate other
   sessions on the benchmark database: it must be a superuser, a member of
   `pg_signal_backend`, or the role those sessions run as.
-- The benchmark database, `SC_PGBENCH_DB` (default `pgbench`), is disposable.
+- The benchmark database, `SC_PGBENCH_DB` (default: `pgbench`), is disposable.
 - The `SC_DB_USER` role owns the benchmark database or is a superuser, so it can
   set the `pgbench_ro` [workload settings](#workload-settings).
 - The client can reach `SC_CDN_BASE_URL` over HTTPS. The image restores a cached

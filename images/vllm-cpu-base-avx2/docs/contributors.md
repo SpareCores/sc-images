@@ -144,12 +144,13 @@ the BuildKit parallelism at 2, but CI never builds this image there.
 
 ## CI Builds
 
-CI builds this image on every push to `main` ([`push.yml`](../../../.github/workflows/push.yml)),
-in the first level of the build plan that
+CI builds this image on every push to `main`
+([`push.yml`](../../../.github/workflows/push.yml)), in the first level of the
+build plan that
 [`resolve-build-plan.sh`](../../../.github/scripts/resolve-build-plan.sh)
 resolves, and then builds
-[`benchmark-vllm-cpu-avx2`](../../benchmark-vllm-cpu-avx2/README.md) on top
-of it. The build runs as follows:
+[`benchmark-vllm-cpu-avx2`](../../benchmark-vllm-cpu-avx2/README.md) on top of
+it. The build runs as follows:
 
 - **Runner:** Always the self-hosted `[self-hosted, Linux, X64, workhorse]`
   runner. The

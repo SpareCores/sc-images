@@ -89,16 +89,16 @@ bitrate. The GPU encode scenarios therefore use `-cq 22`.
 
 ### Why 5 Seconds
 
-A study on a developer workstation (Intel Core i9-14900K, 24 cores / 32
-threads, 62 GiB RAM, amd64, no NVIDIA GPU) ran every available CPU codec for
-five repetitions at 2, 5, and 10 second targets. At 5 seconds, the median coefficient of variation was 2.2%; seven of
-eight codecs were within 10% after the first three repetitions, and only H.264
-decode requested extra runs. At 2 seconds only six of eight were within 10%.
-Runs of 10 seconds were less stable because ambient host load drift dominated,
-demonstrating that a longer sample does not fix an uncontrolled machine.
-NVIDIA scenarios were discovered but skipped because the study host had no
-CUDA GPU. The `/tmp/ffmpeg-study-{2,5,10}.json` outputs were not checked into
-the repo; only the summary above was kept.
+A study on a developer workstation (Intel Core i9-14900K, 24 cores / 32 threads,
+62 GiB RAM, amd64, no NVIDIA GPU) ran every available CPU codec for five
+repetitions at 2, 5, and 10 second targets. At 5 seconds, the median coefficient
+of variation was 2.2%; seven of eight codecs were within 10% after the first
+three repetitions, and only H.264 decode requested extra runs. At 2 seconds only
+six of eight were within 10%. Runs of 10 seconds were less stable because
+ambient host load drift dominated, demonstrating that a longer sample does not
+fix an uncontrolled machine. NVIDIA scenarios were discovered but skipped
+because the study host had no CUDA GPU. The `/tmp/ffmpeg-study-{2,5,10}.json`
+outputs were not checked into the repo; only the summary above was kept.
 
 A target of 5 seconds is therefore the shortest reliable default observed
 on the test host. Large machines do not automatically need longer runs: the

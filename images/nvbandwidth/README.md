@@ -34,8 +34,8 @@ The results depend on the following properties of the host:
 
 ## Limitations
 
-This benchmark's results compare data movement on one server, not GPU compute speed or
-application performance. The main limitations are the following:
+This benchmark's results compare data movement on one server, not GPU compute
+speed or application performance. The main limitations are the following:
 
 - **Copies Only:** Every test case copies memory or measures memory access
   latency. Compute throughput, GPU memory capacity, and real workloads are not

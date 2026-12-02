@@ -21,7 +21,9 @@ which takes about 303 MiB including indexes on PostgreSQL 18:
   <img
     width="600"
     title="pgbench_ro schema"
-    alt="Entity-relationship diagram of the four pgbench_ro tables: ro_cpu_customer, ro_cpu_order, ro_cpu_order_item, and ro_cpu_product, with their columns, types, and foreign keys"
+    alt="Entity-relationship diagram of the four pgbench_ro tables:
+    ro_cpu_customer, ro_cpu_order, ro_cpu_order_item, and ro_cpu_product, with
+    their columns, types, and foreign keys"
     src="pgbench-workload-schema-output.webp"/>
 </p>
 

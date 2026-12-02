@@ -170,8 +170,9 @@ servers. See [Missing Results](./limitations.md#missing-results).
 
 The CPU scaling loop runs the `cpu` stressor with the stress-ng div16 method
 (`--cpu-method div16`) for 10 seconds at each worker count that
-[`count.awk`](../count.awk) prints, and prints bogo ops/s for each. The loop itself is a shell command in the Navigator's
-Inspector; [Production Setup](./usage.md#production-setup) shows it in full.
+[`count.awk`](../count.awk) prints, and prints bogo ops/s for each. The loop
+itself is a shell command in the Navigator's Inspector;
+[Production Setup](./usage.md#production-setup) shows it in full.
 
 The `count.awk` script takes the CPU count N and prints the following worker
 counts:

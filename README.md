@@ -25,11 +25,9 @@ For example, run `benchmark` with a script such as `openssl.sh`. The
 `-c 'stress-ng --cpu 1'`.
 
 Other images need extra parameters, such as environment variables or Docker
-options. See the production commands and parameters in
-[`inspector/tasks.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/tasks.py)
-in the `sc-inspector` repository. Where an image has docs, its main page
-lists its settings, its output, and any extra Docker options it needs;
-otherwise, see its `Dockerfile`.
+options. Where an image has docs, its main page lists its settings, its
+output, and any extra Docker options it needs; otherwise, see its
+`Dockerfile`.
 
 Some images need the following extra Docker options:
 
@@ -38,22 +36,17 @@ Some images need the following extra Docker options:
 - **Shared memory:** `--shm-size=4g` for benchmarks of the
   [vLLM family](vllm-common), which fail with Docker's default 64 MiB
   `/dev/shm`.
-- **Privileged mode:** `--privileged` for `dmidecode`, `hwinfo`, and `virtualization`,
-  and for the images that raise their priority with `nice -n -20`:
-  `benchmark`, `benchmark-passmark`, `benchmark-pgbench-postgres`,
-  `benchmark-postgres-server`, `benchmark-redis`, and `benchmark-web`. Without
-  it, the `nice` images run at normal priority.
-- **Production conditions:** k8s-inspector runs the benchmark Pods privileged,
-  with host networking (`benchmark-redis` and `benchmark-web` use their own Pod
-  network namespace instead, because the host's netfilter rules slow loopback
-  traffic), and leaves the kernel's CPU vulnerability mitigations on, as the
-  earlier VM-based inspector did. Booting with `mitigations=off` would raise
-  loopback- and syscall-heavy results by about 10-19 %, but then no result
-  would be comparable with the earlier ones. The measurements are in the
-  [k8s-inspector node profile](https://github.com/SpareCores/k8s-inspector/blob/main/docs/explanation/node-profile.md#measurement-conditions).
+- **Privileged mode:** `--privileged` for `dmidecode`, `hwinfo`, and
+  `virtualization`, and for the images that raise their priority with
+  `nice -n -20`: `benchmark`, `benchmark-passmark`,
+  `benchmark-pgbench-postgres`, `benchmark-postgres-server`, `benchmark-redis`,
+  and `benchmark-web`. Without it, the `nice` images run at normal priority.
 - **Disk access:** `--privileged --pid=host` for `benchmark-storage`. It
-  unmounts and overwrites every disk it may write to, so do not run it on a
-  machine with data you need.
+  unmounts and overwrites every disk it may write to, so run it only on a
+  machine with no data to keep.
+
+For how the Spare Cores Navigator runs these images, see
+[Under the hood](https://docs.sparecores.com/under-the-hood/).
 
 Benchmark images run their workload under
 [`resource-tracker`](https://github.com/SpareCores/resource-tracker-rs), which

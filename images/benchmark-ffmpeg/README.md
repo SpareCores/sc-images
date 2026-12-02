@@ -125,10 +125,9 @@ output.
 
 All scenarios run by default, in the following groups:
 
-- **[Audio Encoding](./docs/workloads.md#audio-encoding):** Vorbis, Opus (audio codec), AAC
-  (Advanced Audio Coding), MP3,
-  and FLAC (Free Lossless Audio Codec) encodes of one
-  music sample, on the CPU.
+- **[Audio Encoding](./docs/workloads.md#audio-encoding):** Vorbis, Opus (audio
+  codec), AAC (Advanced Audio Coding), MP3, and FLAC (Free Lossless Audio Codec)
+  encodes of one music sample, on the CPU.
 - **[CPU Video](./docs/workloads.md#cpu-video):** H.264 and H.265 encoding and
   decoding of one film clip, with one codec thread per job.
 - **[NVIDIA Video](./docs/workloads.md#nvidia-video):** The same H.264 and H.265

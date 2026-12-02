@@ -8,10 +8,9 @@ it does not measure virtualization performance.
 
 This image prints one line of JSON. When KVM can be used, the line is
 `{"kvm":true}`. When it cannot, `kvm` is `false` and `kvm_error` holds what
-`kvm-ok` printed. [Spare Cores Navigator](https://docs.sparecores.com/overview) publishes the
-`kvm` flag as its hardware virtualization attribute, `hw_virt`, on each server
-type's details page. The
-Navigator does not use `kvm_error`.
+`kvm-ok` printed. [Spare Cores Navigator](https://docs.sparecores.com/overview)
+publishes the `kvm` flag as its hardware virtualization attribute, `hw_virt`, on
+each server type's details page. The Navigator does not use `kvm_error`.
 
 ## Usage
 

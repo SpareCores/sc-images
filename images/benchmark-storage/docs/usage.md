@@ -30,8 +30,8 @@ This benchmark never remounts a filesystem after unmounting it, and the write
 tests overwrite its data.
 
 Before every write test, this benchmark checks the disks again and skips the
-test if a disk is mounted, used as swap, or held again. The `fio` tool also runs with
-`allow_mounted_write=0`, and read tests run with `fio --readonly`.
+test if a disk is mounted, used as swap, or held again. The `fio` tool also runs
+with `allow_mounted_write=0`, and read tests run with `fio --readonly`.
 
 The mount checks read the host's mount table from `/proc/1/mountinfo` and
 unmount through `nsenter` in the host's mount namespace. Both need

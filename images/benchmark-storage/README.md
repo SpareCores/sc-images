@@ -115,8 +115,8 @@ This benchmark prints one JSON document to stdout when the run ends, and a
 timestamped progress log with per-test IOPS, MiB/s, and 99th-percentile latency
 to stderr. The JSON document's main fields are the following:
 
-- `inventory` lists each disk with its model, size, and transport. The `mode` field
-  is `read_write` or `read_only`, and `mode_reason` says why.
+- `inventory` lists each disk with its model, size, and transport. The `mode`
+  field is `read_write` or `read_only`, and `mode_reason` says why.
 - `groups` lists the groups of identical disks, each with its members and the
   `representative` that runs the single-disk tests.
 - Each `benchmarks[]` entry is one test, named
@@ -141,8 +141,8 @@ group of identical disks:
   each writable disk sequentially, and later writes it randomly before the
   random-write tests.
 - **[Single-Disk Tests](./docs/workloads.md#single-disk-tests):** Run random
-  reads and writes at eight block sizes, sequential reads and writes, and 70/30 mixed
-  I/O on one representative disk.
+  reads and writes at eight block sizes, sequential reads and writes, and 70/30
+  mixed I/O on one representative disk.
 - **[Group Tests](./docs/workloads.md#group-tests):** Run random and sequential
   reads on all disks of a group at once, and writes when at least two disks are
   writable.
