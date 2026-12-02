@@ -35,8 +35,19 @@ test if a disk is mounted, used as swap, or held again. The `fio` tool also runs
 
 The mount checks read the host's mount table from `/proc/1/mountinfo` and
 unmount through `nsenter` in the host's mount namespace. Both need
-`--pid=host`. This benchmark does not check if it runs in the host's PID
-(Process Identifier) namespace.
+`--pid=host`. Without it, `/proc/1/mountinfo` is the container's own mount
+table, and disks in use on the host may look free. Before any test, this
+benchmark compares its mount namespace with that of PID (Process Identifier) 1,
+or, if it cannot read the namespaces, the two mount tables:
+
+- If they differ, it runs.
+- If they match and it detects that it runs in a container, it refuses to run
+  and prints the reason to stderr. Set `SC_STORAGE_ALLOW_NO_HOST_PID=1` to log
+  the reason as a warning and run anyway.
+- If they match and it detects no container, it runs, because outside a
+  container PID 1's mount table is the host's.
+- If it can read neither the namespaces nor the mount tables, it refuses to
+  run, even outside a container and with `SC_STORAGE_ALLOW_NO_HOST_PID=1`.
 
 Note that `SC_STORAGE_UMOUNT=0` does not protect the disks that step 2 marks
 `read_write`: this benchmark always writes to them. There is no setting for a
@@ -48,8 +59,9 @@ Production runs the container with the following settings:
 
 - `--privileged`, `--pid=host`, and host networking
 - a timeout of 1 hour
-- after the benchmarks that have a set priority, because this benchmark may
-  unmount and overwrite free disks
+- no task priority, which the Inspector treats as the lowest, so this
+  benchmark runs after every benchmark that sets one, because it may unmount
+  and overwrite free disks
 - Resource Tracker settings, so the tracker that wraps this benchmark
   [streams](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
   the run's resource usage to the
@@ -200,10 +212,11 @@ The `health` field has one entry per disk, with the following fields:
 - `before` and `after`: snapshots of `smartctl -x` and, for NVMe drives,
   `nvme smart-log`, each with `taken_at`
 - `nvme_id_ctrl` and `nvme_id_ns`: the NVMe controller and namespace
-  identification, before the run
+  identification, before the run, for NVMe drives only
 - `delta`: for NVMe drives, the change in counters over the run, such as
   `bytes_read`, `bytes_written`, `media_errors`, and `controller_busy_time`,
-  plus `percent_used_after`, `avail_spare_after`, and `critical_warning_after`
+  plus `percent_used_after`, `avail_spare_after`, and `critical_warning_after`;
+  `null` for other disks and when a health log fails
 
 Health data is best effort. Virtual disks often refuse these queries; a failed
 query is recorded as `{"error": "..."}` and does not fail the run.
@@ -238,6 +251,8 @@ the following reasons:
 | `SC_STORAGE_BUDGET_S` | Target for the estimated total test time in seconds. | `2400` |
 | `SC_STORAGE_UMOUNT` | `0` keeps every mounted disk read-only instead of unmounting it. | `1` |
 | `SC_STORAGE_PURGE` | `0` skips the discard before the fill. | `1` |
+| `SC_STORAGE_ALLOW_NO_HOST_PID` | `1` runs with a warning instead of refusing to run in a container without `--pid=host`; see [Disk Safety](#disk-safety). | `0` |
 
 An empty value uses the default. The `SC_STORAGE_UMOUNT` and `SC_STORAGE_PURGE`
-settings are off only when set to exactly `0`.
+settings are off only when set to exactly `0`, and
+`SC_STORAGE_ALLOW_NO_HOST_PID` is on only when set to exactly `1`.

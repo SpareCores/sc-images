@@ -82,8 +82,10 @@ docker run --rm --privileged --pid=host ghcr.io/sparecores/benchmark-storage:mai
 Both flags are required. `--privileged` gives the container raw access to the
 host's disks. `--pid=host` lets it read the host's mount table from
 `/proc/1/mountinfo` and unmount filesystems in the host's mount namespace, which
-the disk safety checks depend on. The image does not check if it runs in the
-host's PID (Process Identifier) namespace.
+the disk safety checks depend on. When this benchmark detects that it runs in a
+container without the host's PID (Process Identifier) namespace, it refuses to
+run and prints the reason to stderr. See
+[Disk Safety](./docs/usage.md#disk-safety) for how the check works.
 
 See [Production Setup](./docs/usage.md#production-setup) for how production runs
 differ.

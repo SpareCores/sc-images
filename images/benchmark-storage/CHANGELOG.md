@@ -1,5 +1,14 @@
 # Changelog
 
+## Host PID Namespace Check
+
+This benchmark now refuses to run when it detects that it runs in a container
+without the host's PID namespace (`--pid=host`). In such a container,
+`/proc/1/mountinfo` is the container's own mount table, so disks in use on the
+host may look free. `SC_STORAGE_ALLOW_NO_HOST_PID=1` turns the refusal into a
+warning. Before this change, the image did not check if it runs in the host's
+PID namespace.
+
 ## Renamed to `benchmark-storage`
 
 The image was renamed from `storage-benchmark` to `benchmark-storage`.
