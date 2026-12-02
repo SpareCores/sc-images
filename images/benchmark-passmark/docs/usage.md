@@ -56,6 +56,9 @@ For example, on [`aws/a1.2xlarge`](https://sparecores.com/server/aws/a1.2xlarge)
 is \~1418
 ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/a1.2xlarge/0/passmark/stdout)).
 
+<!-- embed -->
+[PassMark CPU of a1.2xlarge](https://sparecores.com/embed/server/aws/a1.2xlarge/passmark_cpu)
+
 ## Environment Variables
 
 This benchmark reads no environment variables.
