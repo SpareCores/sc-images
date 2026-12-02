@@ -23,11 +23,11 @@ disk is almost always network-attached block storage, provisioned independently
 of the server type and entirely up to the user, so its speed says little about
 the server type.
 
-Deploying volumes with high-enough IOPS to never bottleneck across the more than
-5,000 server types that
-[Spare Cores Navigator](https://docs.sparecores.com/overview) tracks would also
-be prohibitively expensive. Because of this, we exclude disk speed from the
-measurement and score the database engine's CPU and memory performance.
+Deploying volumes with high-enough IOPS to never bottleneck across every server
+type that [Spare Cores Navigator](https://docs.sparecores.com/overview) tracks
+would also be prohibitively expensive. Because of this, we exclude disk speed
+from the measurement and score the database engine's CPU and memory
+performance.
 
 ### Network Performance
 
@@ -143,10 +143,24 @@ this benchmark it generates no WAL (Write-Ahead Logging) records.
 
 ### CPU-Heavy Transactions
 
-Each transaction takes about 70 to 100 ms of server work per connection. With 1
-to 5 ms of RTT against roughly 100 ms of server work, network time stays a small
-fraction of each transaction and cannot dominate. Experiments showed that
+In production runs at one client, a transaction takes roughly 200 to 600 ms on
+most server types, with a median of about 400 ms, and over 1 s on small
+shared-core types. Against 1 to 5 ms of RTT, network time stays a small fraction
+of each transaction and cannot dominate. Experiments showed that
 lightweight read-only transactions are sensitive to network delay, so the
 default workload uses a heavier cached transaction; see
 [Latency and Pipelining](../CHANGELOG.md#latency-and-pipelining) for the
 results.
+
+### A Single 5-Minute Sample
+
+Each concurrency point is measured once, for 5 minutes by default
+(`SC_RUN_SECONDS`). In tests, longer windows moved mean throughput by less than
+2% and did not reduce run-to-run variation, which comes from load, the OS, and
+noisy neighbors rather than from too short an average.
+
+Repeated runs on the same server type varied by a CV (Coefficient of Variation)
+of about 0.5-4%, so treat smaller differences between server types as noise.
+These figures come from BenchBase's Wikipedia workload and `pgbench -S`, not
+from `pgbench_ro`; see
+[Measurement Duration](../CHANGELOG.md#measurement-duration) for the results.

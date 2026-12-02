@@ -75,20 +75,24 @@ application throughput. The main limitations are:
 ## Usage
 
 Run the image via Docker. Without `SC_DB_HOST`, it starts a local PostgreSQL 18
-server in the container (standalone mode):
+server in the container (standalone mode), which needs the `seccomp` and
+`nofile` options for `io_uring`; without them, the server does not start:
 
 ```bash
-docker run --rm ghcr.io/sparecores/benchmark-pgbench-postgres:main
+docker run --rm \
+  --security-opt seccomp=unconfined \
+  --ulimit nofile=1048576 \
+  --ulimit memlock=-1 \
+  ghcr.io/sparecores/benchmark-pgbench-postgres:main
 ```
 
 Do not limit memory with `--memory`: the local server is tuned for the host's
 full memory. See [Standalone Mode](./docs/usage.md#standalone-mode).
 
-Production runs the container privileged, which lets the harness start
-`postgres` at a higher priority (`nice -n -20`); with a plain `docker run`,
-`postgres` runs at normal priority. See
-[Production Setup](./docs/usage.md#production-setup) before comparing scores
-with the Navigator's.
+Add `--privileged` to let the harness start `postgres` at a higher priority
+(`nice -n -20`); without it, `postgres` runs at normal priority. See
+[Docker Options](./docs/usage.md#docker-options) before comparing scores with
+the Navigator's.
 
 Set `SC_DB_HOST` to benchmark a remote PostgreSQL server instead, such as a
 managed instance or the
@@ -102,8 +106,7 @@ Network) to download the dataset; the run fails if the CDN is unreachable.
 
 A default run takes about 25 minutes on servers with 4 or more vCPUs: a 2-minute
 warmup, three 1-minute settle periods, and 5 minutes of measurement at each of
-four client counts. See [Run Duration](./docs/usage.md#run-duration) for the
-steps and how to change them.
+four client counts. The [settings](#settings) below change these durations.
 
 ### Settings
 
@@ -134,7 +137,9 @@ for all options and defaults:
 
 The process prints nothing until the run ends, then prints one JSON object to
 stdout; a default run can stay silent for about 25 minutes. Errors go to
-stderr. In standalone mode, the PostgreSQL server log is written to
+stderr. The container exits with the benchmark's exit code, `0` on success; an
+interrupted run (`docker stop`, Ctrl+C) also exits with `0`, with no JSON
+output. In standalone mode, the PostgreSQL server log is written to
 `/tmp/pg-server.log` inside the container. To keep it after the run, drop
 `--rm`, then copy it out with `docker cp <container>:/tmp/pg-server.log .`. The
 JSON object's main fields are the following:

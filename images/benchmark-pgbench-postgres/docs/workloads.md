@@ -39,6 +39,11 @@ database vCPU count, instead of a geometric search. This choice came out of the
 [latency and pipelining experiments](../CHANGELOG.md#latency-and-pipelining).
 The code that sets them is [`benchmark.py`](../benchmark.py).
 
+`SC_PROFILE_VUS` replaces these points. Points above the server's
+`max_connections` minus 50 are dropped, which can matter for a remote server
+with a low connection limit: the `max_connections_client_cap` output field
+shows the cap, and the summary `profile_vus` lists the points that remain.
+
 The transaction is intentionally a single SQL (Structured Query Language)
 statement whose eight blocks each touch a different PostgreSQL subsystem:
 

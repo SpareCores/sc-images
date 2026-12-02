@@ -1,15 +1,19 @@
 # Usage
 
 How to run this benchmark in standalone and remote mode, its workload settings,
-how production runs it, and its environment variables.
+the Docker options it needs, and its environment variables.
 
 ## Standalone Mode
 
 Leave `SC_DB_HOST` empty to automatically start a local PostgreSQL server inside
-the Docker container:
+the Docker container, with the [Docker options](#docker-options) it needs:
 
 ```bash
-docker run --rm ghcr.io/sparecores/benchmark-pgbench-postgres:main
+docker run --rm \
+  --security-opt seccomp=unconfined \
+  --ulimit nofile=1048576 \
+  --ulimit memlock=-1 \
+  ghcr.io/sparecores/benchmark-pgbench-postgres:main
 ```
 
 **Note:** Docker `--memory`, `--cpus`, and `--cpuset-cpus` limits do not change
@@ -129,102 +133,33 @@ They apply to every `pgbench` session and override the server-level values,
 including the standalone `pgtune` settings. The `pgbench_tpcb` workload changes
 no settings.
 
-## Run Duration
+## Docker Options
 
-A run prepares the dataset, then measures throughput at a series of concurrency
-points in the following steps:
+Standalone mode, which starts the local server, needs or recommends the
+following `docker run` options; a remote run needs none of them:
 
-1. Restore the dataset from a cached dump on the CDN, or build it if no dump
-   exists for it.
-2. Warm up once for `SC_WARMUP_SECONDS` (default: 120s) at the first concurrency
-   point. Before each later point, run a settle period of `SC_SETTLE_SECONDS`
-   (default: 60s) at that point's client count. Neither is measured. With
-   `SC_WARMUP_ONCE=false`, every point gets the full warmup.
-3. Measure each concurrency point for `SC_RUN_SECONDS` (default: 300s), sampling
-   1% of transaction latencies.
-4. Report the highest TPM (Transactions Per Minute) of all concurrency points
-   (and scale factors) as the score.
+- `--security-opt seccomp=unconfined`: required. The local server uses
+  `io_uring` (`io_method`), which Docker's default seccomp profile blocks.
+- `--ulimit nofile=1048576`: required, also for `io_uring`. Without it, the
+  server fails to start with too many open files.
+- `--ulimit memlock=-1`: recommended. It lifts the locked-memory limit for huge
+  pages and `io_uring`. The server also started without it in a local test.
+- `--privileged`: recommended. It lets the harness start `postgres` at a higher
+  priority (`nice -n -20`); without it, the server runs at normal priority.
 
-For `pgbench_ro`, [`benchmark.py`](../benchmark.py) sets the concurrency points
-to `{1, V/2, V, 2·V}`, where `V` is `SC_DB_VCPUS` and `V/2` is rounded down.
-On small servers, some of these points coincide and are measured once, so the
-default duration depends on `V` as follows, excluding dataset preparation:
+Without the required options, the server never starts. After 120 seconds, the
+run fails with `TimeoutError: local postgres did not become ready`, followed by
+the last connection error. The server's own error is only in
+`/tmp/pg-server.log` inside the container.
 
-| `V` | Concurrency points | Duration |
-| --- | --- | --- |
-| 1 | 1, 2 | 13 minutes (120 + 60 + 2 × 300)s |
-| 2 | 1, 2, 4 | 19 minutes (120 + 2 × 60 + 3 × 300)s |
-| 3 | 1, 3, 6 | 19 minutes (120 + 2 × 60 + 3 × 300)s |
-| 4 or more | 1, V/2, V, 2·V | 25 minutes (120 + 3 × 60 + 4 × 300)s |
+In the Navigator, IaaS (Infrastructure as a Service) runs place the client and
+database on the same server. DBaaS runs use a separate client VM that reaches
+the database over private VPC (Virtual Private Cloud) addresses. On AWS, both
+are in the same availability zone; other vendors may place them in different
+zones of the same region.
 
-For example, a production run in August 2026 on an AWS (Amazon Web Services)
-[`m9g.24xlarge`](https://sparecores.com/server/aws/m9g.24xlarge) server
-with 96 vCPUs measured 1, 48, 96, and 192 clients, with 25 minutes of warmup
-and measurement
-([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/m9g.24xlarge/0/pgbench_postgres_ro_durable/stdout)).
-Preparing the dataset and starting the server add to the total run time.
-
-The following also change the number of concurrency points, and so the
-duration:
-
-- `SC_PROFILE_VUS` replaces the default concurrency points for `pgbench_ro`.
-- Points above the server's `max_connections` minus 50 are dropped, which can
-  shorten runs against a remote server with a low connection limit. The
-  `max_connections_client_cap` output field shows the cap, and the summary
-  `profile_vus` lists the points that remain.
-- `pgbench_tpcb` prepares and measures each scale factor in `SC_SCALEFACTORS` in
-  turn, with a settle period before every point after the first warmup.
-
-Each `pgbench` call times out after its duration plus 600 seconds. Each dataset
-build or restore command times out after 4 hours; the optional dump upload has
-no timeout.
-
-### Why 5 Minutes
-
-This is deliberately not a long-running benchmark. We tested 5-, 10-, 15-, and
-30-minute measurement windows with five interleaved trials each, using
-BenchBase's Wikipedia workload on three GCP (Google Cloud Platform) server types
-and `pgbench -S` on a fourth.
-
-Longer windows moved mean throughput by less than 2% and did not reduce
-run-to-run variation, which comes from load, OS, and noisy-neighbor effects
-rather than from too short an average. See
-[Measurement Duration](../CHANGELOG.md#measurement-duration) for the results.
-
-As a result, each score is a single 5-minute sample. Repeated runs on the same
-server type varied by a CV (Coefficient of Variation) of about 0.5-4% in these
-tests, so treat smaller differences between server types as noise. These
-figures come from runs of BenchBase's Wikipedia workload and `pgbench -S`, not
-from `pgbench_ro`.
-
-## Production Setup
-
-The [Inspector](https://docs.sparecores.com/overview#how-it-works) of
-[Spare Cores Navigator](https://docs.sparecores.com/overview) runs this image
-with the following setup. A plain `docker run` differs from it as noted below.
-
-### Container Settings
-
-Production runs apply no `sysctl` or other host OS tweaks. The container runs
-privileged with the following settings:
-
-- host networking
-- `seccomp=unconfined`
-- high `nofile` and unlimited `memlock` ulimits (unlocking huge pages and
-  `io_uring`)
-
-In standalone mode, the harness itself starts `postgres` under `nice -n -20`.
-The higher priority takes effect only when the container has `CAP_SYS_NICE`, as
-under `--privileged`; with a plain `docker run`, the server runs at normal
-priority.
-
-### Topology
-
-IaaS (Infrastructure as a Service) runs place the client and database on the
-same node. DBaaS runs use a separate client VM that always reaches the database
-over private VPC (Virtual Private Cloud) addresses. On AWS, both are in the same
-availability zone; other vendors may place them in different zones of the same
-region.
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Spare Cores Navigator runs the images.
 
 ## Environment Variables
 
