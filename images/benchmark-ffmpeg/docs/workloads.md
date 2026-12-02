@@ -105,9 +105,8 @@ the following steps:
 2. The harness records the start time, then closes the pipe. Closing it
    ends every worker's wait at the same moment, and each worker starts its
    `ffmpeg` command. The start time comes from a monotonic clock, which only
-   moves forward and is not changed by system time adjustments such as NTP
-   (Network Time Protocol) corrections, so the measured wall time cannot
-   jump.
+   moves forward and is not affected by discontinuous jumps in the system
+   time, so the measured wall time cannot jump.
 3. It records each worker's exit time and exit code. The wall time is the time
    from the release to the last exit, so process startup and teardown are
    included.

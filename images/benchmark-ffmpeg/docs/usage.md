@@ -141,9 +141,10 @@ measured every CPU and audio scenario at 1, 32, and 64 workers and took about
 10 minutes
 ([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/main/data/aws/m9g.16xlarge/0/ffmpeg)).
 
-Across 372 production runs of harness version 3.2.1, run time ranged from about
-3 minutes on servers with 2 vCPUs to about 17 minutes on GPU servers, with a
-median of about 9.5 minutes.
+Across the production runs that finished by 2026-11-30, with harness versions
+3.2.1 and 3.3.0, run time ranged from about 3 minutes on servers with 2 vCPUs
+to about 17 minutes on servers whose GPU scenarios ran, with a median of about
+10 minutes.
 
 ### Repetition Length
 
@@ -187,7 +188,7 @@ a plain `docker run` does instead:
 | ------- | ---------- | ------------------ |
 | Privileges and networking | Privileged, with host networking | Neither |
 | `--shm-size` | Not set | Not set |
-| GPUs | Requested for the container, equivalent to `--gpus all`; the run is retried without GPUs if that fails | None, unless you pass `--gpus all` |
+| GPUs | Requested for the container, equivalent to `--gpus all`; the run is retried without GPUs if that fails | None, unless `--gpus all` is passed |
 | Task timeout | 2 hours | 2 hours, the harness default |
 | Minimum memory | Servers with less than 1 GiB of memory are skipped | Not enforced by the image |
 
