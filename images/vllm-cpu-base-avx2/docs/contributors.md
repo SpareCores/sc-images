@@ -66,16 +66,17 @@ and the hook continues.
 ## Dockerfile Patches
 
 The `tune-vllm-cpu-dockerfile.sh` script makes the following changes to the
-upstream `Dockerfile`, and fails the build when one of them cannot be
-applied:
+upstream `Dockerfile`:
 
 - Adds `.git` to the `.dockerignore` file of the build context.
 - Sets `SETUPTOOLS_SCM_PRETEND_VERSION` to the vLLM version, and prints the
   resulting `ENV` line.
-- Sets `ARG max_jobs` and `ENV CARGO_BUILD_JOBS` to 32, the values the formula
-  gives a builder with 64 GiB of RAM. Upstream, `CARGO_BUILD_JOBS` is 4. Fixed
-  values keep the `Dockerfile` text and its layer cache keys the same on every
-  runner.
+- Sets `ARG max_jobs` and `ENV CARGO_BUILD_JOBS` to 32, the reference values
+  `REFERENCE_MAX_JOBS` and `REFERENCE_CARGO_JOBS` of
+  `compute-build-parallelism.sh`, not the output of the formula in
+  [Compile Parallelism](#compile-parallelism). Upstream, `CARGO_BUILD_JOBS`
+  is 4. Fixed values keep the `Dockerfile` text and its layer cache keys the
+  same on every runner.
 - Makes the `RUN` steps of `setup.py bdist_wheel`, `build_rust.sh`, and
   `triton-cpu` read the runtime parallelism from the `vllm_parallelism`
   secret, whose content is not part of the layer cache key.
@@ -88,6 +89,24 @@ applied:
   line remains.
 - Adds the compiler cache to the `vllm-build` and `rust-build` stages; see
   [Compiler Cache](#compiler-cache).
+
+After patching, the script fails, and the hook with it, in the following
+cases only:
+
+- One of the `sccache` blocks that the script expects is missing.
+- An existing `build_rust.sh` or `triton-cpu` `RUN` step does not read the
+  `vllm_parallelism` secret.
+- The `triton-cpu` `RUN` step lacks the submodule update.
+- The patched file has no `SETUPTOOLS_SCM_PRETEND_VERSION` line.
+- An unpinned `ubuntu:22.04` `FROM` line remains.
+
+The script does not check the other patches. When the upstream text does not
+match, it skips the following without an error: the `ARG max_jobs` and
+`ENV CARGO_BUILD_JOBS` changes, the change of the `sccache` download to
+version 0.15.0, and the two `sccache` install `RUN` steps. The check for the
+`sccache` blocks does not catch a missing install `RUN` step, because the
+`sccache-wrapper` script of the vLLM build also contains the
+`/usr/bin/sccache` path that the check looks for.
 
 ## Compile Parallelism
 
@@ -287,5 +306,7 @@ This image takes its vLLM version from `vllm-common/VLLM_VERSION`, like the
 other vLLM images; see the
 [Version Changes](../../../vllm-common/docs/contributors.md#version-changes)
 of the vLLM benchmarks. The hook clones the tag `v<VLLM_VERSION>` from the
-[vLLM repository](https://github.com/vllm-project/vllm), and the build fails
-when a patch no longer applies to the new `Dockerfile`.
+[vLLM repository](https://github.com/vllm-project/vllm). When a patch no
+longer applies to the new `Dockerfile`, the hook fails only if one of the
+checks in [Dockerfile Patches](#dockerfile-patches) catches it; the script
+skips the other patches without an error.
