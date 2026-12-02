@@ -32,11 +32,12 @@ measure disk or network performance. For disk performance, see the
 ### Run Length
 
 Each stressor runs once, for 5 seconds (15 seconds for `stream`), with no
-warm-up and no repetitions. A full run took about 15 minutes at the median in
-production. A single short run does not show variance between runs or effects
-that build up over time, such as CPU-credit throttling on shared-core server
-types. The [`stress-ng-longrun`](../../stress-ng-longrun/README.md) image
-covers sustained load in an experimental 24-hour run.
+warm-up and no repetitions. Up to November 2026, a full run took about 15
+minutes at the median in production. A single short run does not show variance
+between runs or effects that build up over time, such as CPU-credit throttling
+on shared-core server types. The
+[`stress-ng-longrun`](../../stress-ng-longrun/README.md) image covers sustained
+load in an experimental 24-hour run.
 
 ### Worker Count
 

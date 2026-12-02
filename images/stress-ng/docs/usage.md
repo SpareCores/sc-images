@@ -52,16 +52,17 @@ Both tasks run on every server type that the Inspector benchmarks.
 
 ## Run Duration
 
-The stressor suite took the following times in production:
+Up to November 2026, the stressor suite took the following times in
+production:
 
 - about 7 minutes at the shortest, on a server with 1 vCPU
 - about 15 minutes at the median
 - about 66 minutes at the longest
 
-The CPU scaling loop took the following times in production with
-`stress-ng` 0.20.01:
+Up to November 2026, the CPU scaling loop took the following times in
+production with `stress-ng` 0.20.01:
 
-- about 19 seconds at the shortest
+- about 16 seconds at the shortest
 - about 2.8 minutes at the median
 - about 50 minutes at the longest
 

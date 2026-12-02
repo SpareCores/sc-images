@@ -73,8 +73,8 @@ Production also runs the command under `nice -n -20`, which needs
 `--privileged`. See [Production Setup](./docs/usage.md#production-setup) for
 the production commands, including the CPU scaling loop.
 
-The stressor suite took about 7 to 66 minutes in production, about 15 minutes
-at the median. See [Run Duration](./docs/usage.md#run-duration).
+Up to November 2026, the stressor suite took about 7 to 66 minutes in
+production, about 15 minutes at the median. See [Run Duration](./docs/usage.md#run-duration).
 
 ### Settings
 
