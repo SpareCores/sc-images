@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-11-05: Family manual
+## November 5, 2026: Family manual
 
 `README.md` became the manual of the vLLM benchmarks, with
 `docs/workloads.md`, `docs/usage.md`, and `docs/contributors.md`, which

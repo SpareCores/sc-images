@@ -75,8 +75,8 @@ The image enforces none of these limits.
 
 ### Run Duration
 
-In production runs up to 2026-11-30, the median run of each task took the
-following time:
+In production runs up to November 30, 2026, the median run of each task took
+the following time:
 
 | Script | Production task | Median duration (minutes) |
 | --- | --- | --- |

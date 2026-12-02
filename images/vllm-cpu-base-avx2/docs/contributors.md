@@ -82,11 +82,10 @@ upstream `Dockerfile`:
   secret, whose content is not part of the layer cache key.
 - Adds `git submodule update --init --recursive` after the `triton-cpu`
   checkout, because an empty `third_party/sleef` folder breaks the vLLM build.
-- Pins both `ubuntu:22.04` stages, `base-common` and `rust-build`, to the
-  digest
+- Pins both `ubuntu:22.04` stages, `base-common` and `rust-build`, to the digest
   `sha256:79676deb51ebb02885b0b9d33788e78a37cf1045ad79d1bb04c6a222c3556b3d`
-  (resolved on 2026-08-21), and fails when an unpinned `ubuntu:22.04` `FROM`
-  line remains.
+  (resolved on August 21, 2026), and fails when an unpinned `ubuntu:22.04`
+  `FROM` line remains.
 - Adds the compiler cache to the `vllm-build` and `rust-build` stages; see
   [Compiler Cache](#compiler-cache).
 

@@ -93,7 +93,7 @@ It uses `--privileged` and `--network host` and runs the loop under
 one and stops a run that lasts longer than 26 hours. Full production runs took
 about 24 hours. Production retries failed runs, so a server type's latest
 result can be a failed or partial run. For example, the latest `cax11`
-attempts (2026-09-29 and 2026-10-23) ended early.
+attempts (September 29 and October 23, 2026) ended early.
 
 Production runs this benchmark on only the following server types:
 
