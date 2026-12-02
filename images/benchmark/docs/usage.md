@@ -68,22 +68,22 @@ Production runs every task on every server type except the following:
 
 - `geekbench`: servers with more than 32 vCPUs or less than 2.1 GiB of memory
 - `compression_text` (`compress.py`): servers with less than 1 GiB of memory
-- `bw_mem`: the OVH `a10-180` and `l4-360` server types, where it crashes or
-  hangs
+- `bw_mem`: the OVH `a10-180` and `l4-360` server types, where we experienced
+  performance issues running it
 
 The image enforces none of these limits.
 
 ### Run Duration
 
-The median production run, across \~3400-3800 runs per task, takes
-the following time:
+In production runs up to 2026-11-30, the median run of each task took the
+following time:
 
 | Script | Production task | Median duration (minutes) |
 | --- | --- | --- |
 | `openssl.sh` | `openssl` | \~3.8 |
 | `bw_mem.sh` | `bw_mem` | \~4.0 |
-| `geekbench.sh` | `geekbench` | \~5.8 |
-| `compress.py` | `compression_text` | \~10.7 |
+| `geekbench.sh` | `geekbench` | \~5.9 |
+| `compress.py` | `compression_text` | \~11.4 |
 
 ## Environment Variables
 

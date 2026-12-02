@@ -93,7 +93,7 @@ The `geekbench.sh` script does not upload results to the Geekbench Browser: it
 captures Geekbench's upload on a local HTTPS server inside the container. See
 [Upload Capture](./docs/geekbench.md#upload-capture) for how the capture works.
 
-In production, the median run takes the following time:
+In production runs up to 2026-11-30, the median run took the following time:
 
 - `openssl.sh`: \~4 minutes
 - `bw_mem.sh`: \~4 minutes

@@ -10,8 +10,8 @@ instead of uploading them to the Geekbench Browser.
 docker run --rm --privileged ghcr.io/sparecores/benchmark:main geekbench.sh
 ```
 
-In production, the median run takes \~5.8 minutes. See
-[Run Duration](./usage.md#run-duration) for how it was measured, and
+In production runs up to 2026-11-30, the median run took \~5.9 minutes.
+See [Run Duration](./usage.md#run-duration) for how it was measured, and
 [Production Setup](./usage.md#production-setup) for how production runs differ
 from a plain `docker run`.
 
