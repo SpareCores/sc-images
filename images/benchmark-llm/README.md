@@ -17,8 +17,8 @@ repetitions and their average.
 empirical performance measurements for more than 5,000 cloud server types,
 including LLM inference speed from this benchmark: one score in tokens per
 second for each server type, model, task, and token count. In the
-[Navigator's Web UI](https://sparecores.com/servers), you can order the server
-list by one of these scores, and each server's details page charts all of
+[Navigator's Web UI](https://sparecores.com/servers), the server list can be
+ordered by one of these scores, and each server's details page charts all of
 them, for example
 [for `m7i.2xlarge`](https://sparecores.com/server/aws/m7i.2xlarge#llm_prompt_chart).
 
@@ -70,10 +70,13 @@ docker run --rm ghcr.io/sparecores/benchmark-llm:main > results.jsonl
 ```
 
 The image downloads the models from Hugging Face while it runs, so it needs
-network access and up to \~58 GB of free disk space for all six models. It
-caches them in `/models`, a Docker volume. See
+network access. Before each download, it skips the model if the free space in
+`/models` is less than (file size × 1.1) + 20 GiB; the largest default model
+is \~42 GB. It deletes each model after measuring it and, when it exits, every
+`.gguf` and `.part` file in `/models`, so the next run downloads the models
+again. See
 [Model Downloads and Disk Space](./docs/usage.md#model-downloads-and-disk-space)
-to reuse downloaded models.
+for details.
 
 To run on NVIDIA GPUs, the host needs the NVIDIA driver and the
 NVIDIA Container Toolkit. Pass the GPUs to the container. Only the AMD64
@@ -92,12 +95,12 @@ layers.
 Production runs the container privileged, with host networking, and with
 the GPUs passed on GPU servers. A plain `docker run` uses neither privileged
 mode nor host networking. See [Production Setup](./docs/usage.md#production-setup)
-before you compare your results with the Navigator's.
+before comparing results with the Navigator's.
 
-Sample production runs took about 18 to 32 minutes. Run time depends on
-the download speed, on the server's speed, and on how many models and token
-counts fit in their timeouts. See [Run Duration](./docs/usage.md#run-duration)
-for the timeouts.
+As of November 2026, sample production runs took about 18 to 31 minutes. Run
+time depends on the download speed, on the server's speed, and on how many
+models and token counts fit in their timeouts. See
+[Run Duration](./docs/usage.md#run-duration) for the timeouts.
 
 ### Settings
 
@@ -108,7 +111,8 @@ defaults:
 - `--model-urls` replaces the default model list with URLs of GGUF (GGML
   Universal File) model files, separated by spaces and ordered from smallest to
   largest.
-- `--models-dir` sets the download and cache directory (default: `/models`).
+- `--models-dir` sets the download directory (default: `/models`). At exit,
+  this benchmark deletes every `.gguf` and `.part` file in it.
 - `--benchmark-timeout-scale` multiplies every per-scenario timeout by an
   integer (default: 1).
 - `--download-timeout` sets the maximum wait for each model download
@@ -198,7 +202,8 @@ this benchmark gave up the 70B model's download at
 25.7 MiB/s
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c9g.48xlarge/0/llm/stderr)).
 See the [LLM inference speed](https://sparecores.com/article/llm-inference-speed)
-article for the methodology and results in more detail.
+article for the methodology and results in more detail. The
+[Changelog](./CHANGELOG.md) lists later changes to the image.
 
 ## References
 

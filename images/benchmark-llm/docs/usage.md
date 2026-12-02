@@ -55,20 +55,18 @@ background while the benchmark measures models that have already finished
 downloading. Each file is first saved as `<file>.part` and renamed when the
 download completes.
 
-The `/models` folder is a Docker volume, so a plain run downloads the models
-again each time. To reuse them across runs, mount a host directory on it:
+The `/models` folder is a Docker volume. This benchmark deletes each model
+file after measuring it and, when it exits, every `.gguf` and `.part` file in
+`--models-dir`. This includes files that were there before the run and files
+not in `--model-urls`, so the next run downloads the models again, and a host
+directory mounted on `/models` loses any `.gguf` files in it.
 
-```bash
-docker run --rm -v "$PWD/models:/models" ghcr.io/sparecores/benchmark-llm:main > results.jsonl
-```
-
-Together, the six default models take \~58 GB, the largest \~42 GB. Before each
-download, this benchmark reads the file size from Hugging Face and skips the
-model if the free space is less than the file size plus 10%. The check reads
-the free space of the container's root filesystem (`/`), not of
-`--models-dir`, so with a separately mounted models directory, it does not
-reflect that directory's free space. Check the free space of the mounted
-directory yourself.
+The six default models range from \~100 MB to \~42 GB. Before each download,
+this benchmark reads the file size from Hugging Face and skips the model if the
+free space of `--models-dir` is less than (file size × 1.1) + 20 GiB. The check
+runs once per model, when the background download reaches it, while earlier
+models can still be on disk waiting for their measurements. A skipped model is
+not retried, even if later deletions free enough space.
 
 The `--download-timeout` option (default: 900s) limits the wait for each
 model. Once at least one download has finished, this benchmark also estimates
@@ -78,16 +76,17 @@ when the wait ends, this benchmark stops the downloads and exits with code 0,
 skipping that model and all larger ones. The check runs only after all
 earlier models have been measured, so their results are complete.
 
-On `SIGINT` or `SIGTERM`, this benchmark deletes the incomplete `.part` files
-and exits with code 128 plus the signal number.
+When `benchmark.py` receives `SIGINT` or `SIGTERM`, it deletes the incomplete
+`.part` files and exits with code 128 plus the signal number. On that exit, it
+also deletes every `.gguf` file in `--models-dir`.
 
 ## Run Duration
 
 Run time depends on the download speed, on the server's speed, and on how many
 models and token counts fit in their timeouts; see
-[Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops). Sample
-production runs on AWS (Amazon Web Services) took the following times. Each
-server type links to its LLM scores in
+[Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops). As of
+November 2026, sample production runs on AWS (Amazon Web Services) took the
+following times. Each server type links to its LLM scores in
 [Spare Cores Navigator](https://docs.sparecores.com/overview), and each run to
 its production output:
 
@@ -101,7 +100,7 @@ its production output:
   31 min
   ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/m7i.2xlarge/0/llm/meta.json))
 - [`g4dn.xlarge`](https://sparecores.com/server/aws/g4dn.xlarge#llm_prompt_chart)
-  with an NVIDIA GPU: 32 min
+  with an NVIDIA GPU: 30 min
   ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/g4dn.xlarge/0/llm/meta.json))
 
 To give slower servers more time, raise `--benchmark-timeout-scale`, which
@@ -146,7 +145,7 @@ output fields.
 | Option | Meaning | Default |
 | --- | --- | --- |
 | `--model-urls` | URLs of GGUF (GGML Universal File) model files to download and measure, in order, separated by spaces after one flag. Order them from smallest to largest: a model that fails its first measurement stops the run. | The six [default models](./workloads.md#models) |
-| `--models-dir` | Directory to download and cache the models in. | `/models` |
+| `--models-dir` | Directory to download the models to. Every `.gguf` and `.part` file in it is deleted at exit. | `/models` |
 | `--benchmark-timeout-scale` | Integer that multiplies every measurement's timeout. | `1` |
 | `--download-timeout` | Maximum wait for each model download in seconds. This benchmark also gives up a model when its remaining download, at the average speed of the earlier downloads, would take longer. | `900` |
 | `--version` | Print the llama.cpp commit hash and exit; `unknown` if it cannot be read. | Off |
