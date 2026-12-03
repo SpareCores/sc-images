@@ -59,6 +59,17 @@ is \~1418
 <!-- embed -->
 [PassMark CPU of a1.2xlarge](https://sparecores.com/embed/server/aws/a1.2xlarge/passmark_cpu)
 
+## Docker Options
+
+The image recommends the following `docker run` option:
+
+- `--privileged` (or `--cap-add=SYS_NICE`): the harness starts PassMark with
+  `nice -n -20`, the highest scheduling priority. Without the option, `nice`
+  prints `cannot set niceness` and PassMark runs at normal priority.
+
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Navigator runs the images.
+
 ## Environment Variables
 
 This benchmark reads no environment variables.
