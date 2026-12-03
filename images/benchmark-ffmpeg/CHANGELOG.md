@@ -1,5 +1,20 @@
 # Changelog
 
+## Run Duration Moved From the Usage Docs
+
+In December 2026, the production run times moved here from the usage docs.
+
+A production run on an AWS (Amazon Web Services)
+[`m9g.16xlarge`](https://sparecores.com/server/aws/m9g.16xlarge) with 64 vCPUs
+and no GPUs measured every CPU and audio scenario at 1, 32, and 64 workers and
+took about 10 minutes
+([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/main/data/aws/m9g.16xlarge/0/ffmpeg)).
+
+Across the production runs that finished by November 30, 2026, with harness
+versions 3.2.1 and 3.3.0, run time ranged from about 3 minutes on servers with 2
+vCPUs to about 17 minutes on servers whose GPU scenarios ran, with a median of
+about 10 minutes.
+
 ## NVENC Quality Matched to CPU Encodes and GPU Driver Libraries Mounted
 
 Harness version 3.3.0 changes the GPU encode scenarios and the image's GPU

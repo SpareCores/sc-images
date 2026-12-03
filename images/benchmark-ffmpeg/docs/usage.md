@@ -1,7 +1,7 @@
 # Usage
 
-How to run the FFmpeg image on CPUs and GPUs, how long a run takes, how
-production runs it, and its environment variables.
+How to run the FFmpeg image on CPUs and GPUs, how long a run takes, the Docker
+options it uses, and its environment variables.
 
 ## CPU Run
 
@@ -133,18 +133,7 @@ run past it count as failed. The whole run stops after
 started by then are reported as skipped with `overall_timeout`.
 
 Total run time therefore depends on the number of scenarios that run and the
-worker counts each one measures. A production run on an AWS
-(Amazon Web Services)
-[`m9g.16xlarge`](https://sparecores.com/server/aws/m9g.16xlarge)
-with 64 vCPUs and no GPUs
-measured every CPU and audio scenario at 1, 32, and 64 workers and took about
-10 minutes
-([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/main/data/aws/m9g.16xlarge/0/ffmpeg)).
-
-Across the production runs that finished by November 30, 2026, with harness
-versions 3.2.1 and 3.3.0, run time ranged from about 3 minutes on servers with 2
-vCPUs to about 17 minutes on servers whose GPU scenarios ran, with a median of
-about 10 minutes.
+worker counts each one measures.
 
 ### Repetition Length
 
@@ -176,29 +165,24 @@ docker run --rm \
 
 The results of such a run are not comparable with default runs.
 
-## Production Setup
+## Docker Options
 
-The [Inspector](https://docs.sparecores.com/overview#how-it-works) of Spare
-Cores Navigator runs this image on every server type except those on the
-[`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
-blocklist, with the settings in the following table. The last column shows what
-a plain `docker run` does instead:
+The CPU and audio scenarios need no `docker run` options. The following
+options add or change scenarios:
 
-| Setting | Production | Plain `docker run` |
-| ------- | ---------- | ------------------ |
-| Privileges and networking | Privileged, with host networking | Neither |
-| `--shm-size` | Not set | Not set |
-| GPUs | Requested for the container, equivalent to `--gpus all`; the run is retried without GPUs if that fails | None, unless `--gpus all` is passed |
-| Task timeout | 2 hours | 2 hours, the harness default |
-| Minimum memory | Servers with less than 1 GiB of memory are skipped | Not enforced by the image |
+- `--gpus all`: optional. It passes the host's GPUs to the container; without
+  it, the four GPU scenarios are skipped with `no_cuda_gpu_detected`. See
+  [GPU Run](#gpu-run) for the host requirements.
+- `--shm-size`: optional. When `/dev/shm` has at least 512 MiB free, such as
+  with `--shm-size=1g`, the harness copies the test media there instead of to
+  `/tmp`.
 
-This benchmark does not need privileged mode or host networking. With no
-`--shm-size` set, `/dev/shm` keeps Docker's 64 MiB default and the test media is
-copied to `/tmp`, in production and in a plain run.
+The resource limits in
+[Container Resource Limits](#container-resource-limits) lower the worker
+counts. The benchmark does not need `--privileged` or host networking.
 
-We investigate failed production runs, manually or semi-automatically, and
-then run them again. Until then, a server type's latest result in
-`sc-inspector-data` can be a failed or partial run.
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Spare Cores Navigator runs the images.
 
 ## Environment Variables
 
