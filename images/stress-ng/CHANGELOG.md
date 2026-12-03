@@ -1,5 +1,23 @@
 # Changelog
 
+## Run Duration Moved From the Usage Docs
+
+In December 2026, the production run times moved here from the usage docs.
+
+Up to November 2026, the stressor suite took the following times in
+production:
+
+- about 7 minutes at the shortest, on a server with 1 vCPU
+- about 15 minutes at the median
+- about 66 minutes at the longest
+
+Up to November 2026, the CPU scaling loop took the following times in
+production with `stress-ng` 0.20.01:
+
+- about 16 seconds at the shortest
+- about 2.8 minutes at the median
+- about 50 minutes at the longest
+
 ## All Stressors Run on All CPUs
 
 Every stressor of the stressor suite now runs with one worker and then with one

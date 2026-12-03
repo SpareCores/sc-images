@@ -1,7 +1,7 @@
 # Usage
 
-How to run the stress-ng image, how production runs it, how long a run takes,
-its output, and its environment variables.
+How to run the stress-ng image, the `docker run` options it recommends, its
+output, and its environment variables.
 
 ## Running the Image
 
@@ -13,58 +13,34 @@ docker run --rm ghcr.io/sparecores/stress-ng:main \
   -c 'python3 /usr/local/bin/run_stressng_benchmarks.py' > stress-ng.json
 ```
 
-The stressor suite needs no environment variables. For a quick check, the
-following command runs the first five stressors for 2 seconds each:
+The stressor suite needs no environment variables. It runs every stressor
+with one worker, then with one worker per vCPU (all vCPUs available to the
+container).
+
+The CPU scaling loop runs the `cpu` stressor at each worker count that
+[`count.awk`](../count.awk) prints for the vCPU count:
 
 ```bash
-docker run --rm -e STRESSNG_QUICK=1 -e STRESSNG_LIMIT=5 \
-  ghcr.io/sparecores/stress-ng:main \
-  -c 'python3 /usr/local/bin/run_stressng_benchmarks.py'
+docker run --rm --cap-add=SYS_NICE ghcr.io/sparecores/stress-ng:main \
+  -c 'for ncpu in $(awk -f /usr/local/bin/count.awk $(nproc)); do echo -n "$ncpu,"; nice -n -20 stress-ng --metrics --cpu $ncpu --cpu-method div16 -t 10 | egrep "metrc.*cpu" | awk "{print \$9}"; done'
 ```
 
 The image includes `stress-ng` itself, so `-c` also accepts any `stress-ng`
 command, such as `-c 'stress-ng --cpu 1 -t 10 --metrics'`.
 
-## Production Setup
+## Docker Options
 
-The Navigator's Inspector runs this image in two production tasks, each with
-`--privileged` and `--network host`, and with the command under
-`nice -n -20`. The `nice -n -20` command needs `--privileged`; a plain run,
-without `nice`, runs at normal priority. The image itself does not set a
-priority.
+The image runs without extra `docker run` options. It recommends the following
+option:
 
-The stressor suite runs as follows:
+- `--cap-add=SYS_NICE` (or `--privileged`): lets a command run under
+  `nice -n -20`, as in the CPU scaling loop above, for the highest priority.
+  Without it, `nice` prints `nice: cannot set niceness: Permission denied` to
+  stderr and the command runs at normal priority. The exit code is not
+  affected. The image itself does not set a priority.
 
-```bash
-docker run --rm --privileged --network host ghcr.io/sparecores/stress-ng:main \
-  -c 'nice -n -20 python3 /usr/local/bin/run_stressng_benchmarks.py'
-```
-
-The CPU scaling loop runs the `cpu` stressor at each worker count that
-[`count.awk`](../count.awk) prints for the CPU count:
-
-```bash
-docker run --rm --privileged --network host ghcr.io/sparecores/stress-ng:main \
-  -c 'for ncpu in $(awk -f /usr/local/bin/count.awk $(nproc)); do echo -n "$ncpu,"; nice -n -20 stress-ng --metrics --cpu $ncpu --cpu-method div16 -t 10 | egrep "metrc.*cpu" | awk "{print \$9}"; done'
-```
-
-Both tasks run on every server type that the Inspector benchmarks.
-
-## Run Duration
-
-Up to November 2026, the stressor suite took the following times in
-production:
-
-- about 7 minutes at the shortest, on a server with 1 vCPU
-- about 15 minutes at the median
-- about 66 minutes at the longest
-
-Up to November 2026, the CPU scaling loop took the following times in
-production with `stress-ng` 0.20.01:
-
-- about 16 seconds at the shortest
-- about 2.8 minutes at the median
-- about 50 minutes at the longest
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Navigator runs the images.
 
 ## Output
 
@@ -80,12 +56,9 @@ indented with two spaces. It has the following fields:
 | `stressors.<name>."<N>"` | object or `null` | Result with N workers, where N is `meta.physical_cpus`; present only when N is greater than 1 |
 | `stressors.<name>.<workers>.bogo_ops_per_sec` | float | Throughput in stress-ng bogo ops/s (bogus operations per second), in real time, the total across all workers |
 | `categories.<category>` | list of strings | The stressors of each category that `stress-ng --stressors` lists, in category order |
-| `meta.timeout_sec_per_stressor` | integer | Seconds per stressor run: `5`, or `2` with `STRESSNG_QUICK=1`; does not reflect the 15s of `stream` |
-| `meta.physical_cpus` | integer | Worker count of the multi-worker runs: the number of logical CPUs available to the container |
-| `meta.stressor_count` | integer | Number of stressors run, after `STRESSNG_LIMIT` |
-
-The `categories` field is not shortened by `STRESSNG_LIMIT`, so it can list
-stressors that did not run.
+| `meta.timeout_sec_per_stressor` | integer | Seconds per stressor run: `5`; does not reflect the 15s of `stream` |
+| `meta.physical_cpus` | integer | Worker count of the multi-worker runs: all vCPUs available to the container |
+| `meta.stressor_count` | integer | Number of stressors run |
 
 The following is an excerpt from a production run on a server with 2 vCPUs:
 
@@ -99,9 +72,11 @@ full document, see a run on a Hetzner Cloud
 [`ccx13`](https://sparecores.com/server/hcloud/ccx13)
 ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/hcloud/ccx13/0/stressng_benchmarks/stdout)).
 
-The script exits with code 0 even when some stressors fail. If `stress-ng`
-cannot list its stressors, it prints `{"error": "could not get stressor list"}`
-to stderr and exits with code 1.
+The container exits with the benchmark's exit code, `0` on success. The script
+exits with code 0 even when some stressors fail. If `stress-ng` cannot list its
+stressors, it prints `{"error": "could not get stressor list"}` to stderr and
+exits with code 1. An interrupted run (`docker stop`, Ctrl+C) exits `0` with
+partial or no output.
 
 ### CPU Scaling Loop
 
@@ -121,6 +96,4 @@ For a production example, see a run on a Hetzner Cloud
 
 | Variable | Meaning | Default |
 | -------- | ------- | ------- |
-| `STRESSNG_QUICK` | `1` runs each stressor for 2s instead of 5s; `stream` still runs for 15s. Any other value keeps 5s. | unset |
-| `STRESSNG_LIMIT` | Runs only the first N stressors in alphabetical order. A value that is not an integer is ignored. | unset (all stressors) |
 | `TRACKER_QUIET` | Set in the image to quiet `resource-tracker`. | `true` |

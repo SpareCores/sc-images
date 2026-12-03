@@ -32,8 +32,7 @@ measure disk or network performance. For disk performance, see the
 ### Run Length
 
 Each stressor runs once, for 5 seconds (15 seconds for `stream`), with no
-warm-up and no repetitions. Up to November 2026, a full run took about 15
-minutes at the median in production. A single short run does not show variance
+warm-up and no repetitions. A single short run does not show variance
 between runs or effects that build up over time, such as CPU-credit throttling
 on shared-core server types. The
 [`stress-ng-longrun`](../../stress-ng-longrun/README.md) image covers sustained
@@ -41,8 +40,8 @@ load in an experimental 24-hour run.
 
 ### Worker Count
 
-The multi-worker run uses one worker per logical CPU available to the
-container, not one per physical core. The script would use the physical core
+The multi-worker run uses one worker per vCPU, that is, all vCPUs available to
+the container, not one per physical core. The script would use the physical core
 count only if the `psutil` Python package were installed, and the image does
 not install it. On a server with SMT (Simultaneous Multithreading), the
 worker count therefore includes both threads of each core, even though the
