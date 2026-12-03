@@ -653,6 +653,15 @@ class SplitRunTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"BENCHMARK_VLLM_PER_RUN_BUDGET_SEC": "77"}):
             self.assertEqual(b.compute_budget("cpu").per_run_sec, 77)
 
+    def test_keep_models_skips_the_disk_check(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"BENCHMARK_VLLM_KEEP_MODELS": "1"}),
+            mock.patch.object(b, "disk_usage", return_value=mock.Mock(free=1)),
+        ):
+            self.assertTrue(b.model_fits_disk(SMOL))
+        with mock.patch.object(b, "disk_usage", return_value=mock.Mock(free=1)):
+            self.assertFalse(b.model_fits_disk(SMOL))
+
     def test_keep_models_skips_download_and_removal(self) -> None:
         with (
             mock.patch.dict(os.environ, {"BENCHMARK_VLLM_KEEP_MODELS": "1"}),

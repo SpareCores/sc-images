@@ -1915,6 +1915,8 @@ def model_fits_disk(spec: ModelSpec) -> bool:
 
     Without it a large-RAM host walks the ladder until the node disk is full and the kubelet evicts the pod.
     """
+    if keep_models():
+        return True  # the fetcher owns the disk: it checked the space and the files are already there
     need = model_memory_gb(spec) * 1024**3 / 1e9  # GiB to GB, the unit of `free`
     free = disk_usage(cli_args.models_dir).free / 1e9
     fits = need + DISK_HEADROOM_GB <= free
