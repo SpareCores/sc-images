@@ -16,7 +16,7 @@ on ephemeral servers.
 ## Purpose
 
 [Spare Cores Navigator](https://docs.sparecores.com/overview) publishes
-empirical performance measurements for over 5,000 cloud server types, such as
+empirical performance measurements for cloud server types, such as
 [raw CPU speed](../stress-ng/README.md),
 [memory bandwidth](../benchmark/docs/bw-mem.md), and
 [LLM inference speed](../benchmark-llm/README.md). This benchmark adds storage
@@ -87,12 +87,10 @@ container without the host's PID (Process Identifier) namespace, it refuses to
 run and prints the reason to stderr. See
 [Disk Safety](./docs/usage.md#disk-safety) for how the check works.
 
-See [Production Setup](./docs/usage.md#production-setup) for how production runs
-differ.
+See [Docker Options](./docs/usage.md#docker-options) for what each option does.
 
-A run took about 21-22 minutes on the first production servers. This benchmark
-shortens or drops tests when its estimate exceeds 2,400 seconds. See
-[Run Duration](./docs/usage.md#run-duration) for how the time is spent.
+This benchmark shortens or drops tests when its estimate exceeds 2,400 seconds.
+See [Run Duration](./docs/usage.md#run-duration) for how the time is spent.
 
 ### Settings
 
@@ -129,6 +127,10 @@ to stderr. The JSON document's main fields are the following:
 - `preconditioning` holds the fill and random-write steps. The `filled_fraction`
   field shows how much of each disk the fill wrote.
 - `skipped` lists every test that did not run, with the reason.
+
+The container exits with the benchmark's exit code, `0` on success. If the
+benchmark refuses to run, the exit code is non-zero. An interrupted run
+(`docker stop`, Ctrl+C) exits `0` with partial or no output.
 
 See [Output](./docs/usage.md#output) for every field and its unit.
 

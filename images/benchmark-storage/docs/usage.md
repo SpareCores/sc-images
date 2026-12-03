@@ -1,14 +1,16 @@
 # Usage
 
-How to run the Storage image safely, how production runs it, how long a run
-takes, its output, and its environment variables.
+How to run the Storage image safely, which Docker options it needs, how long
+a run takes, its output, and its environment variables.
 
 ## Disk Safety
 
 This benchmark decides for each disk whether it may write to it. Disks it may
 write to (`read_write`) are filled and overwritten, and discarded first if they
 support it. Their previous data is lost. Run it only on ephemeral servers,
-never on production or similar systems.
+never on production or similar systems. The image does not check whether it
+runs on an ephemeral server, and does not tell bundled disks apart from other
+disks.
 
 [`benchmark.py`](../benchmark.py) checks each disk in the following order:
 
@@ -53,40 +55,21 @@ Note that `SC_STORAGE_UMOUNT=0` does not protect the disks that step 2 marks
 `read_write`: this benchmark always writes to them. There is no setting for a
 read-only run.
 
-## Production Setup
+## Docker Options
 
-Production runs the container with the following settings:
+The image needs the following `docker run` options:
 
-- `--privileged`, `--pid=host`, and host networking
-- a timeout of 1 hour
-- no task priority, which the Inspector treats as the lowest, so this
-  benchmark runs after every benchmark that sets one, because it may unmount
-  and overwrite free disks
-- Resource Tracker settings, so the tracker that wraps this benchmark
-  [streams](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
-  the run's resource usage to the
-  [Spare Cores Sentinel](https://sentinel.sparecores.com/) platform
+- `--privileged`: gives the container raw access to the host's disks. Without
+  it, the container cannot read or write them.
+- `--pid=host`: lets the container read the host's mount table and unmount
+  filesystems in the host's mount namespace. Without it, the benchmark refuses
+  to run and exits with a non-zero code, unless you set
+  `SC_STORAGE_ALLOW_NO_HOST_PID=1`. See [Disk Safety](#disk-safety).
 
-A plain `docker run` with `--privileged --pid=host` runs the same tests, but
-without host networking and without the Resource Tracker settings.
-
-Production runs this benchmark on ephemeral servers, on every server type with
-bundled storage: the
-[`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
-file in `sc-crawler` skips only server types without it. The image does not
-check whether it runs on an ephemeral server, and does not tell bundled disks
-apart from other disks.
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Navigator runs the images.
 
 ## Run Duration
-
-A run took about 21 minutes on GCP (Google Cloud Platform)
-[`c4a-standard-16-lssd`](https://sparecores.com/server/gcp/c4a-standard-16-lssd)
-([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/main/data/gcp/c4a-standard-16-lssd/0/storage)),
-with four local NVMe (Non-Volatile Memory Express) drives, and about 22
-minutes on OVHcloud
-[`i1-90`](https://sparecores.com/server/ovh/i1-90)
-([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/main/data/ovh/i1-90/0/storage)),
-with two NVMe drives.
 
 The following settings make up most of the time:
 
@@ -112,11 +95,11 @@ and the estimate.
 
 ## Output
 
-This benchmark prints one JSON document to stdout. It always exits with code 0
-once the run completes; a failed test records its error in its own `error`
-field. Progress goes to stderr, one timestamped line per step, with per-test
-IOPS (Input/Output Operations Per Second), MiB/s, and 99th-percentile latency
-in microseconds.
+This benchmark prints one JSON document to stdout. The container exits with the
+benchmark's exit code, `0` on success. A failed test records its error in its
+own `error` field and does not change the exit code. Progress goes to stderr,
+one timestamped line per step, with per-test IOPS (Input/Output Operations Per
+Second), MiB/s, and 99th-percentile latency in microseconds.
 
 ### Top-Level Fields
 

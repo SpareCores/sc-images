@@ -1,5 +1,18 @@
 # Changelog
 
+## Run Duration Moved From the Usage Docs
+
+In December 2026, the production run times moved here from the usage docs.
+
+A run took about 21 minutes on GCP (Google Cloud Platform)
+[`c4a-standard-16-lssd`](https://sparecores.com/server/gcp/c4a-standard-16-lssd)
+([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/main/data/gcp/c4a-standard-16-lssd/0/storage)),
+with four local NVMe (Non-Volatile Memory Express) drives, and about 22
+minutes on OVHcloud
+[`i1-90`](https://sparecores.com/server/ovh/i1-90)
+([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/main/data/ovh/i1-90/0/storage)),
+with two NVMe drives.
+
 ## Host PID Namespace Check
 
 This benchmark now refuses to run when it detects that it runs in a container
