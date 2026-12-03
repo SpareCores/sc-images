@@ -26,34 +26,22 @@ needs `--privileged`. This image keeps the `/bin/bash` default command of
 `ubuntu:24.04`, so pass the script path,
 [`/usr/local/bin/check_virt.sh`](./check_virt.sh), after the image name. The
 script reads no environment variables, options, or arguments.
-[Production runs](#production-setup) take a few seconds.
 
 This image is built for AMD64 and Arm64, and runs the check as root. Unlike
 the [benchmark images](../../README.md#benchmarks), it
 does not run the check under `resource-tracker`, because the check uses almost
 no resources.
 
-### Production Setup
+### Docker Options
 
-The Navigator's [Inspector](https://github.com/SpareCores/sc-inspector) runs
-the same script with `--privileged`. Its production runs differ from the
-command above in the following ways:
+The image needs the following `docker run` option:
 
-- **Docker Options:** Production runs the container detached and with host
-  networking (`--network host`). The command above uses Docker's default
-  network.
-- **Timeout:** Production stops the check after 5 minutes. A plain
-  `docker run` sets no time limit.
-- **Servers:** Production runs the check on every server type, except those
-  on the blocklist in
-  [`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
-  in [`sc-crawler`](https://github.com/SpareCores/sc-crawler).
+- `--privileged`: gives the container access to the host's `/dev/kvm`.
+  Without the option, `/dev/kvm` does not exist in the container, so `kvm-ok`
+  reports that and `kvm` is `false`, even on a server that supports KVM.
 
-The production settings are in the `virtualization` task of
-[`inspector/tasks.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/tasks.py)
-in [`sc-inspector`](https://github.com/SpareCores/sc-inspector), with the
-default Docker options of
-[`inspector/lib.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/lib.py).
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Navigator runs the images.
 
 ### Output
 

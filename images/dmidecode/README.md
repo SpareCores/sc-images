@@ -67,34 +67,15 @@ run in the
 [`sc-inspector-data`](https://github.com/SpareCores/sc-inspector-data)
 repository has recorded version 3.5.
 
-### Production Setup
+### Docker Options
 
-The Navigator's Inspector runs the same command as the
-[first example](#usage) above, `dmidecode` with no options. Its runs differ
-from the commands above in the following ways:
+The image needs the following `docker run` option:
 
-- **Docker Options:** Production runs the container detached, with
-  `--privileged` and host networking (`--network host`). The commands above
-  use Docker's default network.
-- **Timeout:** Production stops the container if it still runs 5 minutes
-  after it starts. A plain `docker run` sets no time limit. From when the
-  Inspector picks up a run (including the image pull), the median successful
-  production run took \~10 seconds, and 95% of successful runs finished
-  within \~27 seconds.
-- **Version and Parsing:** Production records the output of
-  `dmidecode --version` as the version of each run, and parses the text into
-  JSON, as [Output](#output) describes. A plain `docker run` prints the text
-  only.
-- **Servers:** Production runs `dmidecode` on every server type, except those
-  on the blocklist in
-  [`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
-  in [`sc-crawler`](https://github.com/SpareCores/sc-crawler).
+- `--privileged`: lets `dmidecode` read the host's SMBIOS tables, which it
+  takes from sysfs. Without the option, `dmidecode` cannot read the tables.
 
-The production settings are in the `dmidecode` task of
-[`inspector/tasks.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/tasks.py)
-in [`sc-inspector`](https://github.com/SpareCores/sc-inspector), with the
-default Docker options of
-[`inspector/lib.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/lib.py).
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Navigator runs the images.
 
 ### Output
 
