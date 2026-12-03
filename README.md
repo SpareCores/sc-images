@@ -70,7 +70,7 @@ read its output.
 | [`benchmark-pgbench-postgres`](images/benchmark-pgbench-postgres) | Measures PostgreSQL read-only transaction speed and latency with pgbench, on a local or remote server. | [Docs](https://docs.sparecores.com/images/benchmark-pgbench-postgres/) |
 | [`benchmark-redis`](images/benchmark-redis) | Measures Redis throughput and latency with memtier_benchmark, one server and client pair per CPU. | [Docs](https://docs.sparecores.com/images/benchmark-redis/) |
 | [`benchmark-storage`](images/benchmark-storage) | Measures raw disk speed and latency with fio, for single disks and groups of identical disks. | [Docs](https://docs.sparecores.com/images/benchmark-storage/) |
-| [`benchmark-vllm-cpu`](images/benchmark-vllm-cpu) | Measures LLM serving speed and latency with vLLM on Arm64 CPUs and on AMD64 CPUs with AVX-512. | [Docs](https://docs.sparecores.com/images/benchmark-vllm-cpu/) |
+| [`benchmark-vllm-cpu`](images/benchmark-vllm-cpu) | Measures LLM serving speed and latency with vLLM on Arm64 CPUs and on AMD64 CPUs with AVX2 or AVX-512. | [Docs](https://docs.sparecores.com/images/benchmark-vllm-cpu/) |
 | [`benchmark-vllm-cpu-avx2`](images/benchmark-vllm-cpu-avx2) | Measures LLM serving speed and latency with vLLM on AMD64 CPUs with AVX2 but without AVX-512. | [Docs](https://docs.sparecores.com/images/benchmark-vllm-cpu-avx2/) |
 | [`benchmark-vllm-gpu`](images/benchmark-vllm-gpu) | Measures LLM serving speed and latency with vLLM on NVIDIA GPUs. | [Docs](https://docs.sparecores.com/images/benchmark-vllm-gpu/) |
 | [`benchmark-web`](images/benchmark-web) | Static web server benchmark, serving files with binserve and measuring throughput and latency with wrk. | [Docs](https://docs.sparecores.com/images/benchmark-web/) |
