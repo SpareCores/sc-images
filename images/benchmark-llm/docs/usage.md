@@ -1,7 +1,8 @@
 # Usage
 
 How to run the llama.cpp image on CPUs and GPUs, the disk space its models
-need, how long a run takes, how production runs it, and its options.
+need, how long a run takes, the `docker run` options it needs, and its
+options.
 
 ## CPU Run
 
@@ -84,57 +85,24 @@ also deletes every `.gguf` file in `--models-dir`.
 
 Run time depends on the download speed, on the server's speed, and on how many
 models and token counts fit in their timeouts; see
-[Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops). As of
-November 2026, sample production runs on AWS (Amazon Web Services) took the
-following times. Each server type links to its LLM scores in
-[Spare Cores Navigator](https://docs.sparecores.com/overview), and each run to
-its production output:
-
-- [`c7g.large`](https://sparecores.com/server/aws/c7g.large#llm_prompt_chart):
-  18 min, stopped at the 7B model
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c7g.large/0/llm/meta.json))
-- [`c9g.48xlarge`](https://sparecores.com/server/aws/c9g.48xlarge#llm_prompt_chart):
-  26 min, stopped at the 70B model's download
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c9g.48xlarge/0/llm/meta.json))
-- [`m7i.2xlarge`](https://sparecores.com/server/aws/m7i.2xlarge#llm_prompt_chart):
-  31 min
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/m7i.2xlarge/0/llm/meta.json))
-- [`g4dn.xlarge`](https://sparecores.com/server/aws/g4dn.xlarge#llm_prompt_chart)
-  with an NVIDIA GPU: 30 min
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/g4dn.xlarge/0/llm/meta.json))
+[Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops).
 
 To give slower servers more time, raise `--benchmark-timeout-scale`, which
 multiplies every measurement's timeout without changing the `llama-bench`
 options. Such a run can then measure models and token counts that a default
 run skips.
 
-## Production Setup
+## Docker Options
 
-The Navigator's Inspector
-([`sc-inspector`](https://github.com/SpareCores/sc-inspector)) runs this image
-on every server type except those on the
-[`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
-blocklist, with the following settings:
+The image recommends the following `docker run` option:
 
-| Setting | Production | Plain `docker run` |
-| --- | --- | --- |
-| Privileges | Privileged | Not privileged |
-| Networking | Host networking | Docker's default bridge network |
-| GPUs | All GPUs, as with `--gpus all`. If that run fails or times out, it is retried without GPUs. | None, unless `--gpus` is passed |
-| Overall timeout | 1.5 hours | None, only per-measurement and download timeouts |
-| Memory minimum | Skips servers with less than 1 GiB | None |
-| Options | None, so the default models and timeouts | As passed |
+- `--gpus all`: passes the NVIDIA GPUs to the container, which also needs the
+  NVIDIA driver and the NVIDIA Container Toolkit on the host. Without the
+  option, the CUDA build cannot start, so this benchmark falls back to the CPU
+  build, even on a server with GPUs.
 
-To reproduce the container settings above, run the following command on a
-server with GPUs. Omit `--gpus all` on a server without GPUs:
-
-```bash
-docker run --rm --privileged --network host --gpus all ghcr.io/sparecores/benchmark-llm:main > results.jsonl
-```
-
-We investigate failed production runs, manually or semi-automatically, and
-then run them again. Until then, a server type's latest result in
-`sc-inspector-data` can be a failed or partial run.
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Navigator runs the images.
 
 ## Options
 

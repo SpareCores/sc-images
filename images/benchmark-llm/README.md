@@ -14,9 +14,9 @@ repetitions and their average.
 ## Purpose
 
 [Spare Cores Navigator](https://docs.sparecores.com/overview) publishes
-empirical performance measurements for more than 5,000 cloud server types,
-including LLM inference speed from this benchmark: one score in tokens per
-second for each server type, model, task, and token count. In the
+empirical performance measurements for cloud server types, including LLM
+inference speed from this benchmark: one score in tokens per second for each
+server type, model, task, and token count. In the
 [Navigator's Web UI](https://sparecores.com/servers), the server list can be
 ordered by one of these scores, and each server's details page charts all of
 them, for example
@@ -92,13 +92,10 @@ CPU build. The fallback does not replace the host requirements above. See
 [GPU Run](./docs/usage.md#gpu-run) for how it picks the build and the GPU
 layers.
 
-Production runs the container privileged, with host networking, and with
-the GPUs passed on GPU servers. A plain `docker run` uses neither privileged
-mode nor host networking. See [Production Setup](./docs/usage.md#production-setup)
-before comparing results with the Navigator's.
+See [Docker Options](./docs/usage.md#docker-options) for the `docker run`
+option the image recommends.
 
-As of November 2026, sample production runs took about 18 to 31 minutes. Run
-time depends on the download speed, on the server's speed, and on how many
+Run time depends on the download speed, on the server's speed, and on how many
 models and token counts fit in their timeouts. See
 [Run Duration](./docs/usage.md#run-duration) for the timeouts.
 
@@ -148,10 +145,11 @@ tokens at 7.71 tokens/s
 <!-- embed -->
 [LLM Prompt Processing of m7i.2xlarge](https://sparecores.com/embed/server/aws/m7i.2xlarge/llm_prompt)
 
-The process exits with code 0 even when it skipped models or token counts, so
-check which lines are present, and the reasons logged to stderr. On `SIGINT` or
-`SIGTERM`, it exits with code 128 plus the signal number. Resource usage is
-recorded with `resource-tracker`, which
+The container exits with the benchmark's exit code, `0` on success. The
+benchmark exits with code 0 even when it skipped models or token counts, so
+check which lines are present, and the reasons logged to stderr. An interrupted
+run (`docker stop`, Ctrl+C) exits `0` with partial or no output. Resource usage
+is recorded with `resource-tracker`, which
 [streams it](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
 to the
 [Spare Cores Sentinel](https://sentinel.sparecores.com/) monitoring platform

@@ -46,7 +46,7 @@ Architecture) build of llama.cpp, and falls back to the CPU build if it cannot
 start, for example on a non-NVIDIA GPU or with NVIDIA driver issues. Production
 also retries a failed GPU run without GPUs. See
 [GPU Run](./usage.md#gpu-run) and
-[Production Setup](./usage.md#production-setup).
+[Docker Options](./usage.md#docker-options).
 
 The Navigator publishes the score measured on a server type, without marking
 whether it came from the GPU or the CPU. Each output line records it in
