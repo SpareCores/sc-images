@@ -102,7 +102,7 @@ The following options run part of the harness only:
   on stdout for the controller's setup step: `env` holds
   `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC`, the per-run budget computed for the full
   model list, and `skip` maps the model ids that cannot run on the host
-  (insufficient memory or disk space) to the reason.
+  (unsupported host type or insufficient memory) to the reason.
 
 ## Output Fields
 

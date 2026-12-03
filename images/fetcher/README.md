@@ -10,8 +10,14 @@ while earlier tasks run, and the benchmark images need no download code. It runs
 Everything lives on the node's models directory (`/models`, or `MODELS_DIR`), in `.fetch/`:
 
 - An artifact is `{"id": "<[a-z0-9_]+>", "url": "<https url>"}`, downloaded to
-  `/models/<basename of the url>`, or `{"id": ..., "hf": "<org/repo>"}` with an optional
+  `/models/<last path segment of the url>`, or `{"id": ..., "hf": "<org/repo>"}` with an optional
   `"revision"`, downloaded with `hf download` into the Hugging Face cache layout under `/models`.
+  A URL with a query string or fragment is refused (`.failed`). An HF artifact downloads only
+  the files that vLLM deploys, by default `*.safetensors`, `*.json`, `*.model`, `*.txt` and
+  `tokenizer*` (override with an `"include"` list of patterns); its size is the sum of those files.
+- `FETCH_ATTEMPT` (environment variable) identifies the run attempt. When it differs from
+  `.fetch/attempt`, the fetcher deletes the queue, release and `.failed` files of the earlier attempt
+  and writes the new id. At every start it drops the `.ready` markers whose files are gone.
 - `FETCH_QUEUE` (environment variable) is the controller's ordered JSON list of
   `{"seq": N, "holder": "<subtask key>", "artifact": {...}}`. At start, the fetcher writes
   each entry as `queue/<seq:06d>-<id>--<holder>.json` unless it exists. Anyone with access to
@@ -19,14 +25,17 @@ Everything lives on the node's models directory (`/models`, or `MODELS_DIR`), in
   queue before every download, so it takes files in name order, including the late ones.
 - A finished artifact gets `<id>.ready` (`{"id", "path", "bytes", "seconds", "mb_s"}`), a
   failed one `<id>.failed` (`{"id", "error"}`). An artifact with a marker is not downloaded
-  again. URL downloads go to `<target>.part` and are renamed when complete.
+  again. URL downloads go to `<target>.part` and are renamed when complete. A download has
+  3 attempts, with 5 s and 30 s waits, and a 60 s network timeout.
 - A holder that no longer needs an artifact creates `<id>--<holder>.release`. When every
-  holder queued for the id has released it, the fetcher deletes the artifact's files, its
-  markers, and its queue and release files.
+  holder queued for the id has released it, the fetcher deletes the `.ready` marker, then the
+  artifact's files. The queue and release files stay, so a restarted container does not
+  download the artifact again.
 - A download starts only when the free space of the models directory is at least
-  1.1 times the artifact's size (HTTP `Content-Length`, or the sum of the repository's file sizes)
-  plus 2 GiB, or 2 GiB when the size is unknown. Otherwise the fetcher checks again every 10
-  seconds, as releases free space.
+  1.1 times the artifact's size (HTTP `Content-Length`, or the Hugging Face API) plus 20 GiB,
+  or 20 GiB when the size is unknown. Otherwise the fetcher checks again every 10 seconds, as
+  releases free space. When the artifact would not fit even after every ready artifact is
+  deleted, it writes `.failed` with the error `insufficient disk` and goes on.
 
 ## Run
 

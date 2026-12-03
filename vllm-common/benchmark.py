@@ -1910,13 +1910,6 @@ def keep_models() -> bool:
     return environ.get("BENCHMARK_VLLM_KEEP_MODELS") == "1"
 
 
-def model_cached(spec: ModelSpec) -> bool:
-    """True when the model's Hugging Face cache folder holds a finished download."""
-    folder = Path(cli_args.models_dir) / ("models--" + spec.model_id.replace("/", "--"))
-    has_files = any((folder / "snapshots").glob("*/*"))
-    return has_files and not any((folder / "blobs").glob("*.incomplete"))
-
-
 def model_fits_disk(spec: ModelSpec) -> bool:
     """True when the weights fit the free space of `models_dir` with `DISK_HEADROOM_GB` to spare.
 
@@ -1944,7 +1937,7 @@ def download_weights(spec: ModelSpec, start_time: float) -> None:
     cost 1-2 GiB and the KV cache allocation failed. It also keeps the download out of
     the server's start timeout. On any failure vLLM downloads the files itself, as before.
     """
-    if keep_models() or model_cached(spec):
+    if keep_models():
         return
     remaining = OVERALL_TIMEOUT_SEC - (monotonic() - start_time)
     if remaining <= 0:
@@ -2063,7 +2056,8 @@ def probe_model_spec() -> ModelSpec:
     return DEFAULT_MODELS[0]
 
 
-def models_to_run(mode: str) -> list[ModelSpec]:
+def requested_models() -> list[ModelSpec]:
+    """The models of `--models`, or all default models, whatever the host type."""
     if cli_args.models:
         by_id = {s.model_id: s for s in DEFAULT_MODELS}
         by_short = {s.short_name: s for s in DEFAULT_MODELS}
@@ -2078,7 +2072,13 @@ def models_to_run(mode: str) -> list[ModelSpec]:
                     ModelSpec(os.path.basename(m.rstrip("/")), m, max(0.135, len(m) / 20))
                 )
         return out
-    return [spec for spec in DEFAULT_MODELS if model_supported_on_mode(spec, mode)]
+    return DEFAULT_MODELS
+
+
+def models_to_run(mode: str) -> list[ModelSpec]:
+    if cli_args.models:
+        return requested_models()
+    return [spec for spec in requested_models() if model_supported_on_mode(spec, mode)]
 
 
 def workloads_for_mode(mode: str) -> list[WorkloadSpec]:
@@ -2930,18 +2930,16 @@ def run_probe_only(mode: str) -> None:
 def setup_result(mode: str) -> dict[str, Any]:
     """Result of the `--probe-only --plan-only` setup step, read by the controller from stdout.
 
-    `skip` maps the vLLM model ids that cannot run on this host to the reason; `env` goes to the
+    `skip` maps the vLLM model ids that cannot run on this host to the reason (the fetcher owns the disk space); `env` goes to the
     benchmark containers: the per-run budget of the full model list, so a model run alone is tuned
     like in a run of all models.
     """
     skip: dict[str, str] = {}
-    for spec in models_to_run(mode):
+    for spec in requested_models():
         if not model_supported_on_mode(spec, mode):
             skip[spec.model_id] = "not supported on this host type"
         elif not model_fits(spec, mode):
             skip[spec.model_id] = "insufficient memory"
-        elif not model_fits_disk(spec):
-            skip[spec.model_id] = "insufficient disk space"
     env = {}
     if autoconfig_enabled():
         env["BENCHMARK_VLLM_PER_RUN_BUDGET_SEC"] = str(compute_budget(mode).per_run_sec)
@@ -3038,7 +3036,7 @@ def main() -> None:
         if not model_fits(spec, mode):
             logger.info("Skipping %s — insufficient memory", spec.short_name)
             continue
-        if not model_cached(spec) and not model_fits_disk(spec):
+        if not model_fits_disk(spec):
             logger.info("Skipping %s — insufficient disk space", spec.short_name)
             continue
         attempted += 1
