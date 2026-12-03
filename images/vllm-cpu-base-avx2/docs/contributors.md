@@ -17,7 +17,6 @@ following:
 | `DOCKERFILE` | `vllm-common/.vllm-src/docker/Dockerfile.cpu` | The patched upstream CPU `Dockerfile` |
 | `TARGET` | `vllm-openai` | The upstream serving stage |
 | `PLATFORMS` | `amd64` | Only AMD64 is built |
-| `BUILD_ARGS` | `VLLM_CPU_AVX2=true` | Passed as a build argument; the upstream `Dockerfile` of vLLM 0.27.1 declares no such argument, so it has no effect |
 | `ZRAM` | `true` | Compressed swap on the build runner; see [CI Builds](#ci-builds) |
 | `SCCACHE` | `true` | Compiler cache in S3; see [Compiler Cache](#compiler-cache) |
 | `CATEGORY` | `base` | Image category label |
@@ -274,7 +273,6 @@ The hook leaves the source tree owned by root when passwordless `sudo` is
 available. Outside CI, the build gets only the build arguments given with
 `--build-arg`. A local build needs none of the build arguments that CI passes:
 
-- `VLLM_CPU_AVX2=true` has no effect.
 - `max_jobs=32` is already the default of the patched `Dockerfile`.
 - The hook writes compiler cache arguments only with `SCCACHE_ENABLED=true`.
 

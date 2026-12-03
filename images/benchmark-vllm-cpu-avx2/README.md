@@ -18,14 +18,15 @@ image and the data type that the model ran in; see [Results](#results).
 
 ## Purpose
 
-The [`benchmark-vllm-cpu`](../benchmark-vllm-cpu/README.md) image is built on
-the [official vLLM CPU server image](https://hub.docker.com/r/vllm/vllm-openai-cpu)
-from Docker Hub, whose AMD64 build needs AVX-512. On an AMD64 CPU without
-AVX-512, `benchmark-vllm-cpu` exits with code 2 and names this image in its
-error message.
-
-This image runs the same measurements on vLLM built from source for AVX2, so
-that server types with these CPUs can get vLLM results too. See the manual's
+This image runs the same measurements as
+[`benchmark-vllm-cpu`](../benchmark-vllm-cpu/README.md), on vLLM built from
+source instead of the
+[official vLLM CPU server image](https://hub.docker.com/r/vllm/vllm-openai-cpu)
+from Docker Hub. Both builds ship the AVX2 variant of the vLLM CPU extension,
+and `benchmark-vllm-cpu` runs on AMD64 CPUs without AVX-512 too, at the same
+throughput as this image within run-to-run noise. Production still tries this
+image after `benchmark-vllm-cpu`; see [Production Setup](#production-setup).
+See the manual's
 [Purpose](../../vllm-common/README.md#purpose) for how the vLLM benchmarks
 relate to the LLM inference speed that Spare Cores Navigator publishes.
 
@@ -35,10 +36,10 @@ The results of this image share the
 [limitations](../../vllm-common/README.md#limitations) of the vLLM benchmarks
 on CPUs. Note the following limitations of this image in addition:
 
-- **[No CPU Feature Check](#requirements-and-versions):** This image skips the
-  harness's AVX-512 check and does not check for AVX2 either. Production tries
-  this image on every AMD64 server type where the two earlier vLLM images
-  fail their probes, without checking the CPU flags first. See also
+- **[No CPU Feature Check](#requirements-and-versions):** This image does not
+  check for AVX2. Production tries this image on every AMD64 server type where
+  the two earlier vLLM images fail their probes, without checking the CPU
+  flags first. See also
   [Production Setup](#production-setup).
 - **[Data Type and Memory](#data-type):** On CPUs without AVX-512, the models
   run in float32 by default. The memory check counts the weights of a
@@ -78,7 +79,7 @@ and its base are published for AMD64 only. This image and `benchmark-vllm-cpu`
 take the vLLM version from the same pin, 0.27.1.
 
 The [`Dockerfile`](./Dockerfile) sets `BENCHMARK_VLLM_ALLOW_AVX2_ONLY=true`,
-which skips the harness's AVX-512 check on AMD64.
+which marks the results of this image; see [Results](#results).
 
 This image does not check for AVX2 itself. To check a host before a
 run, look for the `avx2` flag in `/proc/cpuinfo`; the following command prints
@@ -115,11 +116,7 @@ CPU runs. The following fields read differently in this image:
   CPUs without AVX-512.
 
 The process exits with the codes of the manual's
-[Exit Codes](../../vllm-common/docs/usage.md#exit-codes). With its default
-settings, this image does not exit with code 2, the code of
-`benchmark-vllm-cpu` on CPUs without AVX-512, because it skips that check. Any
-`BENCHMARK_VLLM_ALLOW_AVX2_ONLY` value other than `1`, `true`, or `yes`, such
-as `-e BENCHMARK_VLLM_ALLOW_AVX2_ONLY=0`, turns the check back on.
+[Exit Codes](../../vllm-common/docs/usage.md#exit-codes).
 
 ### Production Setup
 
