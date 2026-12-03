@@ -18,10 +18,9 @@ output is the unchanged `nvbandwidth` report.
 empirical performance measurements, such as
 [raw CPU speed](../stress-ng/README.md),
 [memory bandwidth](../benchmark/docs/bw-mem.md), and
-[LLM inference speed](../benchmark-llm/README.md),
-for more than 5,000 cloud server types. This benchmark adds measured raw GPU
-performance: how fast
-data moves between the CPU and the GPUs of a server type, and between its
+[LLM inference speed](../benchmark-llm/README.md)
+for cloud server types. This benchmark adds measured raw GPU performance: how
+fast data moves between the CPU and the GPUs of a server type, and between its
 GPUs.
 
 The results depend on the following properties of the host:
@@ -55,8 +54,7 @@ speed or application performance. The main limitations are the following:
   four untimed warmup copies before the timed copies, and the median of three
   iterations per measurement. The two latency test cases always use a 2 MiB
   buffer and one measurement, whatever the options. The image adds no warmup or
-  repetitions of its own. Production passes `-b 256` instead on GPUs with
-  little memory (see [Usage](#usage)). See also [Workload](#workload).
+  repetitions of its own. See also [Workload](#workload).
 - **Host Driver:** The host provides the NVIDIA driver, so its version varies
   between runs. The image fixes only the `nvbandwidth` version and the CUDA
   Toolkit 12.6.1 it is built with.
@@ -72,25 +70,26 @@ docker run --rm --gpus all ghcr.io/sparecores/nvbandwidth:main
 The host needs an NVIDIA GPU, the NVIDIA driver, and the NVIDIA Container
 Toolkit.
 
-The default command prints the `nvbandwidth` report as plain text. Production
-runs `nvbandwidth -j -b 512` instead, which prints JSON and sets the copy
-buffer to its default size of 512 MiB. Production passes `-b 256` when the
-first GPU has at most 2,048 MiB of memory, as `nvidia-smi` on the host reports
-it, or when that size is unknown and the server type has a fractional GPU
-count. To run the production command with the 512 MiB buffer:
+The default command prints the `nvbandwidth` report as plain text. To print
+JSON instead, pass `nvbandwidth -j` after the image name:
 
 ```bash
-docker run --rm --gpus all ghcr.io/sparecores/nvbandwidth:main nvbandwidth -j -b 512
+docker run --rm --gpus all ghcr.io/sparecores/nvbandwidth:main nvbandwidth -j
 ```
 
 Arguments after the image name replace the default command, and still run
 under `resource-tracker`, which samples resource usage during the run. Its
 data is not published.
 
-Production also runs the container privileged and with host networking, with a
-30-minute timeout. Through November 30, 2026, successful production runs with
-`nvbandwidth` v0.8 took between 45 seconds and \~20 minutes, with a median of
-\~3 minutes; the slowest was on a server with eight GPUs.
+### Docker Options
+
+The image needs the following `docker run` option:
+
+- `--gpus all`: passes the host's GPUs to the container. Without the option,
+  the container sees no GPU, so `nvbandwidth` cannot run its test cases.
+
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Navigator runs the images.
 
 ### Settings
 
@@ -168,6 +167,9 @@ check, `nvbandwidth` adds an `error` field to the JSON, prints it with the test
 cases that ran before the error, and exits with code 1. The test case that was
 running keeps `"status": "Running"`. A failed data check also prints
 `Invalid value when checking the pattern at ...` before the JSON.
+
+The container exits with the benchmark's exit code, `0` on success. An
+interrupted run (`docker stop`, Ctrl+C) exits `0` with partial or no output.
 
 The Navigator stores the following metrics from each run, computed only from
 test cases with `"status": "Passed"`, and skips runs with an `error` field.
