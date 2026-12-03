@@ -17,9 +17,9 @@ hardware compare the two.
 ## Purpose
 
 [Spare Cores Navigator](https://docs.sparecores.com/overview) publishes
-empirical performance measurements for more than 5,000 cloud server types. We
-needed an RDBMS (Relational Database Management System) benchmark that measures
-database throughput and latency directly rather than relying on proxies. The
+empirical performance measurements for cloud server types. We needed an RDBMS
+(Relational Database Management System) benchmark that measures database
+throughput and latency directly rather than relying on proxies. The
 [Measuring PostgreSQL Performance at Scale](https://sparecores.com/article/benchmark-pgbench-postgres)
 article introduces it.
 
