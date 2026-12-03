@@ -207,3 +207,5 @@ This image's [Glossary](./docs/references.md) defines the terms of its own
 tool, such as DMI type. The
 [Spare Cores Glossary](https://docs.sparecores.com/glossary) defines common
 terms, such as SMBIOS, SMBIOS structure, and `dmidecode`.
+
+See the [changelog](./CHANGELOG.md) for the changes to this image.

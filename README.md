@@ -35,11 +35,14 @@ Some images need the following extra Docker options:
 - **Shared memory:** `--shm-size=4g` for benchmarks of the
   [vLLM family](vllm-common), which fail with Docker's default 64 MiB
   `/dev/shm`.
-- **Privileged mode:** `--privileged` for `dmidecode`, `hwinfo`, and
-  `virtualization`, and for the images that raise their priority with
+- **Hardware access:** `--privileged` for `dmidecode`, `hwinfo`, and
+  `virtualization`.
+- **Priority:** `--privileged` for the images that raise their priority with
   `nice -n -20`: `benchmark`, `benchmark-passmark`,
   `benchmark-pgbench-postgres`, `benchmark-postgres-server`, `benchmark-redis`,
-  and `benchmark-web`. Without it, the `nice` images run at normal priority.
+  and `benchmark-web`. Without it, these images run at normal priority. Each
+  image's Docker options say whether `--cap-add=SYS_NICE`, which grants far
+  less, is enough.
 - **Disk access:** `--privileged --pid=host` for `benchmark-storage`. It
   unmounts and overwrites every disk it may write to, so run it only on a
   machine with no data to keep.

@@ -134,3 +134,5 @@ April 2024 release. Production records no tool version for this check.
 This image's [Glossary](./docs/references.md) defines its tool, `kvm-ok`.
 The [Spare Cores Glossary](https://docs.sparecores.com/glossary) defines
 common terms, such as KVM, `/dev/kvm`, and `modprobe`.
+
+See the [changelog](./CHANGELOG.md) for the changes to this image.

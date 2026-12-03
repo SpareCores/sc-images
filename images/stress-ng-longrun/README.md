@@ -179,6 +179,8 @@ linked against glibc, so it cannot start there. The `stress-ng` image used
 The completed production runs from 2024 used this version, and we keep it so
 that new runs stay comparable with them. We do not plan to update it.
 
+See the [changelog](./CHANGELOG.md) for the changes to this benchmark.
+
 ## References
 
 The terms on this page are defined in the following places:

@@ -261,6 +261,8 @@ image first shipped `nvbandwidth` v0.5 and moved to v0.8 in 2026. Production
 records the version of each run, and many server types measured before the
 update still have v0.5 results.
 
+See the [changelog](./CHANGELOG.md) for the changes to this benchmark.
+
 ## References
 
 This image's [Glossary](./docs/references.md) defines its own terms.

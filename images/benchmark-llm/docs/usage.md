@@ -79,7 +79,8 @@ earlier models have been measured, so their results are complete.
 
 When `benchmark.py` receives `SIGINT` or `SIGTERM`, it deletes the incomplete
 `.part` files and exits with code 128 plus the signal number. On that exit, it
-also deletes every `.gguf` file in `--models-dir`.
+also deletes every `.gguf` file in `--models-dir`. The container itself still
+exits with code 0; see [Results](../README.md#results).
 
 ## Run Duration
 

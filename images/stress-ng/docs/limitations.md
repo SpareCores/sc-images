@@ -11,7 +11,9 @@ Bogo ops/s (bogus operations per second) results are *not* comparable
 across stressors. Each stress-ng stressor counts how many times it completes
 its own unit of work per second, and defines that unit differently. Compare
 a stressor only with itself, on the same `stress-ng` version. The image pins
-`stress-ng` 0.20.01 through the tag of its base image.
+`stress-ng` 0.20.01 through the tag of its base image. Results measured with
+different `stress-ng` versions are tagged with their version, and a rerun of
+all servers on 0.20.01 is planned.
 
 ### A Single Score
 
@@ -59,6 +61,7 @@ The following stressors are `null` in some or all production runs:
 - `tsc`, `usersyscall`, and `x86syscall` are x86-only. On Arm servers,
   `stress-ng` still lists them, so they run and return `null`.
 - `l1cache`, `vm`, `zlib`, and `cpu` were `null` in a few production runs.
+- `vdso` and `atomic` may report `null` on some builds or architectures.
 
 Because these stressors are still listed, `meta.stressor_count` counts them.
 Check each entry for `null` instead of relying on the count.

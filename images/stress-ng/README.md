@@ -26,7 +26,8 @@ hypervisor overhead. These stressors are meant to expose differences in
 virtualization overhead across providers.
 
 The Navigator's Inspector runs the scaling mode, and the highest bogo ops/s
-across its worker counts becomes a server type's SCore (Spare Cores score). See
+across its worker counts becomes a server type's SCore (Spare Cores score), its
+raw multi-core CPU speed. See
 [CPU Scaling Loop](./docs/workloads.md#cpu-scaling-loop). Each server page also
 shows the stressor suite's single-core and multi-core result per stressor. The
 [stress-ng CPU methods](https://sparecores.com/article/stress-ng-cpu-methods)

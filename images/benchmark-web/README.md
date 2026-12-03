@@ -248,3 +248,5 @@ of `wrk`, which give the CPU columns of the row.
 
 Common terms, such as `binserve`, `wrk`, and HTTP, are defined in the
 [Spare Cores Glossary](https://docs.sparecores.com/glossary).
+
+See the [changelog](./CHANGELOG.md) for the changes to this image.

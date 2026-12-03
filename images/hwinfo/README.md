@@ -60,27 +60,26 @@ image name. To print the CPU details as JSON, matching the
 `lscpu` production task:
 
 ```shell
-docker run --rm --privileged --network host ghcr.io/sparecores/hwinfo:main \
+docker run --rm --privileged ghcr.io/sparecores/hwinfo:main \
   bash -c 'lscpu -JB | jq'
 ```
 
 To print the hardware tree as JSON, as the `lshw` production task does:
 
 ```shell
-docker run --rm --privileged --network host ghcr.io/sparecores/hwinfo:main \
+docker run --rm --privileged ghcr.io/sparecores/hwinfo:main \
   lshw -json
 ```
 
 To print the hwloc topology as XML, as the `lstopo` production task does:
 
 ```shell
-docker run --rm --privileged --network host ghcr.io/sparecores/hwinfo:main \
+docker run --rm --privileged ghcr.io/sparecores/hwinfo:main \
   lstopo --of xml
 ```
 
-These commands use the same Docker options as production. This image reads no
-environment variables or configuration files of its own, and runs each command
-as root in `/`.
+This image reads no environment variables or configuration files of its own,
+and runs each command as root in `/`.
 
 This image is built for AMD64 and Arm64. Unlike the
 [benchmark images](../../README.md#benchmarks), it
@@ -160,3 +159,5 @@ This image's [Glossary](./docs/references.md) defines the terms of its own
 tools, such as `lshw`, hwloc, and LIKWID. The
 [Spare Cores Glossary](https://docs.sparecores.com/glossary) defines common
 terms, such as `lscpu`, `lsblk`, and util-linux.
+
+See the [changelog](./CHANGELOG.md) for the changes to this image.

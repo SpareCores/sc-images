@@ -59,8 +59,8 @@ read-only run.
 
 The image needs the following `docker run` options:
 
-- `--privileged`: gives the container raw access to the host's disks. Without
-  it, the container cannot read or write them.
+- `--privileged`: gives the container raw access to the host's disks, which
+  the tests, `blkdiscard`, and `smartctl` need.
 - `--pid=host`: lets the container read the host's mount table and unmount
   filesystems in the host's mount namespace. Without it, the benchmark refuses
   to run and exits with a non-zero code, unless you set

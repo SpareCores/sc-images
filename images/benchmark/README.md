@@ -161,6 +161,8 @@ affecting the scores:
 Production still runs the `x86_64` build with the Pro license, and the Arm
 preview build without a license.
 
+See the [changelog](./CHANGELOG.md) for the changes to this benchmark.
+
 ## References
 
 This image's [Glossary](./docs/references.md) defines its own terms.

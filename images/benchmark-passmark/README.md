@@ -129,6 +129,8 @@ directory.
 
 This image's [Glossary](./docs/references.md) defines its own terms.
 
+See the [changelog](./CHANGELOG.md) for the changes to this image.
+
 ## Contributing
 
 See the [contributor guide](./docs/contributors.md) for building the image.

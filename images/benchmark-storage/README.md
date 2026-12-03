@@ -54,8 +54,8 @@ limitations:
   image tests every real block device it finds, including any volume attached on
   demand.
 - **[Partial Preconditioning](./docs/limitations.md#partial-fill):** The
-  sequential fill is capped at 300s in total, which filled 26-33% of each NVMe
-  (Non-Volatile Memory Express) drive on the first production servers.
+  sequential fill is capped at 300s in total, so drives that take longer to
+  write are only partly filled, which inflates random-write results.
 - **[Disks in Use Are Read-Only](./docs/limitations.md#read-only-disks):** The
   boot disk and other disks in use get read tests only, on whatever data they
   already hold.
