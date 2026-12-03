@@ -77,6 +77,7 @@ docker run --rm --privileged ghcr.io/sparecores/stress-ng-longrun:main \
 
 In `bash` and other `sh`-compatible shells, the backslashes keep the host shell
 from expanding the `$` signs; the shell in the container evaluates them.
+
 ### Docker Options
 
 The image recommends the following `docker run` option:

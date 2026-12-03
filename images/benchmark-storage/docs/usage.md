@@ -32,8 +32,9 @@ This benchmark never remounts a filesystem after unmounting it, and the write
 tests overwrite its data.
 
 Before every write test, this benchmark checks the disks again and skips the
-test if a disk is mounted, used as swap, or held again. The `fio` tool also runs
-with `allow_mounted_write=0`, and read tests run with `fio --readonly`.
+test if a disk is mounted, used as swap, or held by another device. The `fio`
+tool also runs with `allow_mounted_write=0`, and read tests run with
+`fio --readonly`.
 
 The mount checks read the host's mount table from `/proc/1/mountinfo` and
 unmount through `nsenter` in the host's mount namespace. Both need
@@ -51,7 +52,7 @@ or, if it cannot read the namespaces, the two mount tables:
 - If it can read neither the namespaces nor the mount tables, it refuses to
   run, even outside a container and with `SC_STORAGE_ALLOW_NO_HOST_PID=1`.
 
-Note that `SC_STORAGE_UMOUNT=0` does not protect the disks that step 2 marks
+`SC_STORAGE_UMOUNT=0` does not protect the disks that step 2 marks
 `read_write`: this benchmark always writes to them. There is no setting for a
 read-only run.
 
@@ -90,7 +91,7 @@ of `fio` overhead per test. If the estimate exceeds `SC_STORAGE_BUDGET_S`
 
 Dropped tests are listed in `skipped` with the reason `time budget`. The
 estimate leaves out the discard and the health snapshots, so a run can take
-longer than the estimate. The `config` field records the runtimes actually used
+longer than the estimate. The `config` field records the runtimes used
 and the estimate.
 
 ## Output
@@ -217,7 +218,7 @@ the following reasons:
 - `time budget`: dropped to fit the time budget
 - `fill failed`: every later test on a disk whose fill failed
 - `<disk> is in use again`: a write test on a disk that was mounted, used as
-  swap, or held again
+  swap, or held by another device again
 
 ## Environment Variables
 

@@ -122,10 +122,11 @@ tools and configurations, aided by the [benchANT](https://benchant.com) team.
 
 ### Memory-Fit, Small Dataset
 
-The benchmark uses a dataset of about 303 MiB. On servers
-with less than 2 GiB of RAM, the dataset does not fit in memory, and disk reads
-can add overhead. Production therefore runs this benchmark only on servers with
-at least 2 GiB of RAM, as reported by the vendor.
+The benchmark uses a dataset of about 303 MiB. On servers with less than
+2 GiB of RAM, `shared_buffers`, which is set to about a quarter of the RAM, is
+smaller than the dataset, and disk reads can add overhead. Production therefore
+runs this benchmark only on servers with at least 2 GiB of RAM, as reported by
+the vendor.
 
 There, the dataset is meant to stay in memory (`shared_buffers` plus the OS
 page cache), so that the disk is not read again after warmup. Because the

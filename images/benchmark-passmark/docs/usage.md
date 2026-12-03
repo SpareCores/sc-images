@@ -1,6 +1,7 @@
 # Usage
 
-The results that the PassMark image prints.
+The results that the PassMark image prints, the Docker options it needs, and
+its environment variables.
 
 ## Results
 
