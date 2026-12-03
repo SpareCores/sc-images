@@ -27,9 +27,7 @@ serve. The container
 [entrypoint](https://github.com/vllm-project/vllm/blob/v0.27.1/docker/Dockerfile.cpu#L307)
 is `vllm serve`, so the arguments after the image name go to `vllm serve`.
 
-The image does not check which instruction sets the host CPU supports. The
-vLLM benchmarks test an AMD64 host for AVX-512 in their harness, which this
-image does not include, and `benchmark-vllm-cpu-avx2` skips that test.
+The image does not check which instruction sets the host CPU supports.
 
 This image sets no Docker options for ports, shared memory, or the model
 cache. The vLLM benchmarks need `--shm-size=4g`, because they fail with
@@ -66,10 +64,10 @@ and [Compiler Cache](./docs/contributors.md#compiler-cache) for the details.
 On AMD64, the vLLM 0.27.1 build compiles three variants of the vLLM CPU
 extension: one for AVX-512 with AMX (Advanced Matrix Extensions), one for
 AVX-512, and one for AVX2
-([`cpu_extension.cmake`](https://github.com/vllm-project/vllm/blob/v0.27.1/cmake/cpu_extension.cmake#L131-L152)).
-The [`BUILD_ARGS`](./BUILD_ARGS) file passes `VLLM_CPU_AVX2=true` to the
-build, but the upstream `Dockerfile` of vLLM 0.27.1 declares no such build
-argument, so the setting does not change the build.
+([`cpu_extension.cmake`](https://github.com/vllm-project/vllm/blob/v0.27.1/cmake/cpu_extension.cmake#L131-L152)),
+the same as the Docker Hub build that
+[`benchmark-vllm-cpu`](../benchmark-vllm-cpu/README.md) uses. vLLM loads the
+best variant that the CPU supports at startup.
 
 We do not plan to change the pinned version, because results with another
 version would not be comparable; see
