@@ -82,15 +82,34 @@ are the following:
 The image is built for AMD64 and Arm64 hosts. Run the image via Docker:
 
 ```bash
-docker run --rm --privileged ghcr.io/sparecores/benchmark-web:main
+docker run --rm --privileged --ulimit nofile=1048576 ghcr.io/sparecores/benchmark-web:main
 ```
 
-The default command in the [`Dockerfile`](./Dockerfile) runs the harness,
-and with it `binserve` and `wrk`, at the highest scheduling priority
-(`nice -n -20`), which needs the `CAP_SYS_NICE` capability that
-`--privileged` grants. Without `--privileged`, they run at normal priority.
-The harness also raises its open-file limit to 1,048,576 before starting
-them.
+The container entrypoint runs this benchmark under `resource-tracker`, which
+samples resource usage during the run. The data that `resource-tracker`
+collects is not published.
+
+Measurement takes about 12 minutes: 69 configurations of 10 seconds each, plus
+server startup.
+
+The image builds `binserve` from commit
+[`1e32f94`](https://github.com/mufeedvh/binserve/commit/1e32f94) and `wrk`
+from version [4.2.0](https://github.com/wg/wrk/releases/tag/4.2.0).
+
+### Docker Options
+
+The image needs or recommends the following `docker run` options:
+
+- `--privileged` (or `--cap-add=SYS_NICE`): The default command in the
+  [`Dockerfile`](./Dockerfile) runs the harness, and with it `binserve` and
+  `wrk`, at the highest scheduling priority (`nice -n -20`), which needs the
+  `CAP_SYS_NICE` capability. Without it, `nice` prints
+  `nice: cannot set niceness: Permission denied` to stderr and the benchmark
+  runs at normal priority.
+- `--ulimit nofile=1048576`: The harness raises its open-file limit to
+  1,048,576 at startup and does not catch a failure. Without this option, a
+  plain `docker run` stops with `ValueError: not allowed to raise maximum limit`
+  before it prints any output, and the container exits with code 1.
 
 With the command above, the traffic stays on loopback inside the container.
 With host networking (`--network host`), `binserve` listens on port 8080 of
@@ -101,31 +120,13 @@ that request, this benchmark measures that program instead of `binserve`. If
 the program does not answer it, this benchmark stops with
 `Couldn't start server` and exit code 1.
 
-Production (k8s-inspector) runs the container the same way, but in its own Pod
-network namespace instead of the host's: with host networking, every loopback
-packet passes the host's netfilter rules (kube-proxy, conntrack, and similar),
-which slows this benchmark. On an Azure `Standard_D2ds_v5` with 2 vCPUs, the
-Pod namespace raised 1 KiB `rps` with two threads and two connections from
-77,186 to 103,235 (legacy VM: 84,206) and with 32 connections from 106,296 to
-135,849 (legacy VM: 116,874). The full table, with the other settings tried,
-is in the
-[k8s-inspector node profile](https://github.com/SpareCores/k8s-inspector/blob/main/docs/explanation/node-profile.md#measurement-conditions).
+Keep Docker's default network mode, as in the command above: with
+`--network host`, every loopback packet passes the host's netfilter rules
+(kube-proxy, VPN, and similar), which can lower the request rate by 20 to 30%
+at low connection counts.
 
-The container entrypoint runs this benchmark under `resource-tracker`, which
-samples resource usage during the run. The data that `resource-tracker`
-collects is not published.
-
-Measurement takes about 12 minutes: 69 configurations of 10 seconds each, plus
-server startup. A production run on an
-[`aws/m5.large`](https://sparecores.com/server/aws/m5.large)
-took 11 minutes 42 seconds
-([run metadata](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/m5.large/0/static_web/meta.json)).
-
-Production records the tool versions in the `version` field of each run's
-metadata, as one string, for example `binserve 0.2.1, wrk 4.2.0`. The image
-builds `binserve` from commit
-[`1e32f94`](https://github.com/mufeedvh/binserve/commit/1e32f94) and `wrk`
-from version [4.2.0](https://github.com/wg/wrk/releases/tag/4.2.0).
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Navigator runs the images.
 
 ### Settings
 
@@ -136,7 +137,7 @@ thread and connection counts, limit the container's CPUs with
 `--cpuset-cpus`. To run the sweep on four CPUs of the host, numbered 0 to 3:
 
 ```bash
-docker run --rm --privileged --cpuset-cpus 0-3 ghcr.io/sparecores/benchmark-web:main
+docker run --rm --privileged --ulimit nofile=1048576 --cpuset-cpus 0-3 ghcr.io/sparecores/benchmark-web:main
 ```
 
 ### Results
@@ -162,6 +163,12 @@ The columns mean the following:
   `binserve` used during the configuration.
 - `client_usr` and `client_sys` are the user and system CPU seconds that
   `wrk` used during the configuration.
+
+The container exits with the benchmark's exit code: `0` after the sweep, even
+if `wrk`'s output could not be parsed (see [Error Checks](#limitations)), and
+`1` if the benchmark stops at startup (`Couldn't start server`, or the
+open-file limit cannot be raised; see [Docker Options](#docker-options)). An
+interrupted run (`docker stop`, Ctrl+C) exits `0` with partial or no output.
 
 For example, on an
 [`aws/m5.large`](https://sparecores.com/server/aws/m5.large) (2 vCPUs),
