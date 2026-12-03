@@ -634,5 +634,57 @@ class DiskLadderTests(unittest.TestCase):
         start.assert_not_called()
 
 
+class SplitRunTest(unittest.TestCase):
+    """Behaviour of one model per process: setup result, fixed budget, files owned by the fetcher."""
+
+    def test_setup_result_skips_by_model_id_and_fixes_the_budget(self) -> None:
+        with (
+            mock.patch.object(b, "requested_models", return_value=[SMOL, GEMMA]),
+            mock.patch.object(b, "model_supported_on_mode", return_value=True),
+            mock.patch.object(b, "model_fits", side_effect=lambda spec, mode: spec is SMOL),
+            mock.patch.object(b, "autoconfig_enabled", return_value=True),
+            mock.patch.object(b, "compute_budget", return_value=chat_budget()),
+        ):
+            result = b.setup_result("cpu")
+        self.assertEqual(result["skip"], {GEMMA.model_id: "insufficient memory"})
+        self.assertEqual(result["env"], {"BENCHMARK_VLLM_PER_RUN_BUDGET_SEC": "240"})
+
+    def test_budget_env_overrides_the_computed_budget(self) -> None:
+        with mock.patch.dict(os.environ, {"BENCHMARK_VLLM_PER_RUN_BUDGET_SEC": "77"}):
+            self.assertEqual(b.compute_budget("cpu").per_run_sec, 77)
+
+    def test_keep_models_skips_the_disk_check(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"BENCHMARK_VLLM_KEEP_MODELS": "1"}),
+            mock.patch.object(b, "disk_usage", return_value=mock.Mock(free=1)),
+        ):
+            self.assertTrue(b.model_fits_disk(SMOL))
+        with mock.patch.object(b, "disk_usage", return_value=mock.Mock(free=1)):
+            self.assertFalse(b.model_fits_disk(SMOL))
+
+    def test_keep_models_skips_download_and_removal(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"BENCHMARK_VLLM_KEEP_MODELS": "1"}),
+            mock.patch.object(b, "_weight_files_from_repo") as listing,
+            mock.patch.object(b.shutil, "rmtree") as rmtree,
+        ):
+            b.download_weights(SMOL, b.monotonic())
+            b.remove_model_cache(SMOL)
+        listing.assert_not_called()
+        rmtree.assert_not_called()
+
+    def test_setup_skips_models_unsupported_on_the_host_type(self) -> None:
+        with (
+            mock.patch.object(b.cli_args, "models", None),
+            mock.patch.object(b, "model_fits", return_value=True),
+            mock.patch.object(b, "autoconfig_enabled", return_value=False),
+        ):
+            result = b.setup_result("cpu")
+        unsupported = {s.model_id for s in b.DEFAULT_MODELS if not b.model_supported_on_mode(s, "cpu")}
+        self.assertTrue(unsupported)
+        self.assertEqual(set(result["skip"]), unsupported)
+        self.assertEqual(result["env"], {})
+
+
 if __name__ == "__main__":
     unittest.main()
