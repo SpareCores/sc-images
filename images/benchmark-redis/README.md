@@ -58,22 +58,6 @@ To run this benchmark with its fixed settings:
 docker run --rm --privileged ghcr.io/sparecores/benchmark-redis:main
 ```
 
-The image's default command, `nice -n -20 python /usr/local/bin/benchmark.py`
-([`Dockerfile`](./Dockerfile)), runs the harness at the highest scheduling
-priority, and the Redis servers and clients inherit it. Raising the priority
-needs the `CAP_SYS_NICE` capability, which `--privileged` grants. A run that
-replaces the default command loses this priority.
-
-Production (k8s-inspector) runs the container the same way, but in its own Pod
-network namespace instead of the host's: with host networking, every loopback
-packet passes the host's netfilter rules (kube-proxy, conntrack, and similar),
-which slows this benchmark. The traffic itself stays on loopback inside the
-container. On an Azure `Standard_D2ds_v5` (2 vCPUs), the Pod namespace raised
-`SET` `rps` from 93,266 to 122,206 at pipeline depth 1 (legacy VM: 117,537),
-with no gain at pipeline depth 512. The full table, with the other settings
-tried, is in the
-[k8s-inspector node profile](https://github.com/SpareCores/k8s-inspector/blob/main/docs/explanation/node-profile.md#measurement-conditions).
-
 The container entrypoint runs this benchmark under `resource-tracker`, which
 samples resource usage during the run. Its data is not published.
 
@@ -81,6 +65,26 @@ Measurement takes 60 seconds (six configurations of 10 seconds each), plus
 server startup and a flush of all servers before each configuration. The
 harness prints no progress lines, and without a TTY (a `docker run` without
 `-t`), the CSV rows can appear only when the run ends.
+
+### Docker Options
+
+The image recommends the following `docker run` option:
+
+- `--privileged` (or `--cap-add=SYS_NICE`): the default command,
+  `nice -n -20 python /usr/local/bin/benchmark.py`
+  ([`Dockerfile`](./Dockerfile)), runs the harness at the highest scheduling
+  priority, and the Redis servers and clients inherit it. Without the option,
+  `nice` prints a permission warning and the benchmark runs at normal
+  priority. A run that replaces the default command also loses this priority.
+
+Keep Docker's default network mode, so the container has its own network
+namespace. The traffic stays on loopback inside the container, but with
+`--network host` every loopback packet passes the host's netfilter rules
+(kube-proxy, VPN, and similar), which can lower the `SET` request rate by 20 to
+30% at low pipeline depths.
+
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Navigator runs the images.
 
 ### Settings
 
@@ -95,6 +99,11 @@ number of server and client pairs, limit the container's CPUs with
 This benchmark prints a comma-separated table to stdout: a header row with
 quoted column names, then one row per pipeline depth. This benchmark writes
 nothing else besides Redis data under `/data` in the container.
+
+The container exits with the benchmark's exit code, `0` on success. The harness
+does not check `memtier_benchmark` exit codes (see
+[Limitations](#limitations)), so a failed client does not change it. An
+interrupted run (`docker stop`, Ctrl+C) exits `0` with partial or no output.
 
 ```text
 "operation","threads","pipeline","rps","latency","server_usr","server_sys","client_usr","client_sys"
