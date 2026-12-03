@@ -19,7 +19,7 @@ empirical performance measurements, such as
 [raw CPU speed](../stress-ng/README.md),
 [memory bandwidth](../benchmark/docs/bw-mem.md), and
 [LLM inference speed](../benchmark-llm/README.md)
-for cloud server types. This benchmark adds measured raw GPU performance: how
+for cloud server types. This benchmark adds raw GPU performance: how
 fast data moves between the CPU and the GPUs of a server type, and between its
 GPUs.
 
@@ -53,8 +53,8 @@ speed or application performance. The main limitations are the following:
   upstream defaults apply. The bandwidth test cases use a 512 MiB copy buffer,
   four untimed warmup copies before the timed copies, and the median of three
   iterations per measurement. The two latency test cases always use a 2 MiB
-  buffer and one measurement, whatever the options. The image adds no warmup or
-  repetitions of its own. See also [Workload](#workload).
+  buffer and one measurement, regardless of the options. The image adds no
+  warmup or repetitions of its own. See also [Workload](#workload).
 - **Host Driver:** The host provides the NVIDIA driver, so its version varies
   between runs. The image fixes only the `nvbandwidth` version and the CUDA
   Toolkit 12.6.1 it is built with.
@@ -85,8 +85,9 @@ data is not published.
 
 The image needs the following `docker run` option:
 
-- `--gpus all`: passes the host's GPUs to the container. Without the option,
-  the container sees no GPU, so `nvbandwidth` cannot run its test cases.
+- `--gpus all`: passes the host's GPUs to the container. The container needs
+  this option to see a GPU, and `nvbandwidth` needs a GPU to run its test
+  cases.
 
 See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
 Navigator runs the images.
@@ -147,10 +148,11 @@ directions. Their `sum` and `bandwidth_description` cover only the last, total
 matrix.
 
 The 17 test cases between GPUs need P2P access between at least two GPUs.
-On a server with one GPU, or with GPUs that cannot access each other, they
-report `"status": "Waived"` and have no matrix. Through November 30, 2026,
-most successful production runs with `nvbandwidth` v0.8 on servers with two to
-four GPUs waived all 17, and those on servers with eight GPUs waived none.
+On a server with one GPU, or with GPUs that cannot access each other, the 17
+test cases report `"status": "Waived"` and have no matrix. Through November 30,
+2026, most successful production runs with `nvbandwidth` v0.8 on servers with
+two to four GPUs waived all 17, and those on servers with eight GPUs waived
+none.
 
 For example, on an
 [`alicloud/ecs.gn5-c4g1.xlarge`](https://sparecores.com/server/alicloud/ecs.gn5-c4g1.xlarge#nvbandwidth)
@@ -168,8 +170,8 @@ cases that ran before the error, and exits with code 1. The test case that was
 running keeps `"status": "Running"`. A failed data check also prints
 `Invalid value when checking the pattern at ...` before the JSON.
 
-The container exits with the benchmark's exit code, `0` on success. An
-interrupted run (`docker stop`, Ctrl+C) exits `0` with partial or no output.
+The container returns the benchmark's exit code (`0` on success). An
+interrupted run (`docker stop`, Ctrl+C) returns `0` with partial or no output.
 
 The Navigator stores the following metrics from each run, computed only from
 test cases with `"status": "Passed"`, and skips runs with an `error` field.
@@ -246,12 +248,11 @@ all copies before releasing them, so the time spent queuing them is not
 measured. It checks the copied data after each copy and sets CPU affinity
 automatically.
 
-The latency test cases instead follow a chain of pointers through a 2 MiB
-buffer, so each read waits for the one before it. They split one million such
-reads across one kernel launch per SM, time each launch, and report the summed
-time divided by one million, that is, the average time per read. They measure
-once, without warmup, and the `-b`, `-i`, and `-m` options do not apply to
-them.
+The latency test cases follow a chain of pointers through a 2 MiB buffer, so
+each read waits for the previous one. Each test case splits one million reads
+across one kernel launch per SM, times each launch, and reports total launch
+time divided by one million as average latency per read. Latency tests run once
+without warmup; the `-b`, `-i`, and `-m` options do not apply to them.
 
 ## Design History
 
@@ -261,7 +262,7 @@ image first shipped `nvbandwidth` v0.5 and moved to v0.8 in 2026. Production
 records the version of each run, and many server types measured before the
 update still have v0.5 results.
 
-See the [changelog](./CHANGELOG.md) for the changes to this benchmark.
+See this image's [changelog](./CHANGELOG.md) for its history.
 
 ## References
 

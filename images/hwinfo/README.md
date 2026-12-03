@@ -94,8 +94,8 @@ The image recommends the following `docker run` option:
   hardware details.
 
 The Navigator has `lsblk`, `lsblk_discard`, `lsblk_topo`, and `lstopo` results
-for fewer server types than `lshw` and `lscpu` results: production runs these
-four commands only on servers that another task has started.
+for fewer server types than it has `lshw` and `lscpu` results for: production
+runs these four commands only on servers that another task has started.
 
 See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
 Navigator runs the images.
@@ -160,4 +160,4 @@ tools, such as `lshw`, hwloc, and LIKWID. The
 [Spare Cores Glossary](https://docs.sparecores.com/glossary) defines common
 terms, such as `lscpu`, `lsblk`, and util-linux.
 
-See the [changelog](./CHANGELOG.md) for the changes to this image.
+See this image's [changelog](./CHANGELOG.md) for its history.

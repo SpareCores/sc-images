@@ -10,10 +10,9 @@ its design constraints.
 Bogo ops/s (bogus operations per second) results are *not* comparable
 across stressors. Each stress-ng stressor counts how many times it completes
 its own unit of work per second, and defines that unit differently. Compare
-a stressor only with itself, on the same `stress-ng` version. The image pins
-`stress-ng` 0.20.01 through the tag of its base image. Results measured with
-different `stress-ng` versions are tagged with their version, and a rerun of
-all servers on 0.20.01 is planned.
+a stressor only with itself, on the same `stress-ng` version. The image's base
+image tag pins `stress-ng` 0.20.01. Results from other versions are labeled
+with that version, and a rerun of all servers on 0.20.01 is planned.
 
 ### A Single Score
 
@@ -42,12 +41,11 @@ load in an experimental 24-hour run.
 
 ### Worker Count
 
-The multi-worker run uses one worker per vCPU, that is, all vCPUs available to
-the container, not one per physical core. The script would use the physical core
-count only if the `psutil` Python package were installed, and the image does
-not install it. On a server with SMT (Simultaneous Multithreading), the
-worker count therefore includes both threads of each core, even though the
-output field is named `physical_cpus`.
+The multi-worker run uses one worker per vCPU: all vCPUs available to the
+container, not one per physical core. The image does not install the `psutil`
+Python package, so the script cannot count physical cores. On a server with SMT
+(Simultaneous Multithreading), the worker count includes both threads of each
+core, even though the output field is named `physical_cpus`.
 
 ## Design Constraints
 

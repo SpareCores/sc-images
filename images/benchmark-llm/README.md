@@ -72,9 +72,9 @@ docker run --rm ghcr.io/sparecores/benchmark-llm:main > results.jsonl
 The image downloads the models from Hugging Face while it runs, so it needs
 network access. Before each download, it skips the model if the free space in
 `/models` is less than (file size × 1.1) + 20 GiB; the largest default model
-is \~42 GB. It deletes each model after measuring it and, when it exits, every
-`.gguf` and `.part` file in `/models`, so the next run downloads the models
-again. See
+is \~42 GB. It deletes each model after measuring it. At exit, it also deletes
+every `.gguf` and `.part` file in `/models`, so the next run downloads the
+models again. See
 [Model Downloads and Disk Space](./docs/usage.md#model-downloads-and-disk-space)
 for details.
 
@@ -89,14 +89,14 @@ docker run --rm --gpus all ghcr.io/sparecores/benchmark-llm:main > results.jsonl
 If the CUDA build cannot start inside the container, for example on a
 non-NVIDIA GPU or with NVIDIA driver issues, this benchmark falls back to the
 CPU build. The fallback does not replace the host requirements above. See
-[GPU Run](./docs/usage.md#gpu-run) for how it picks the build and the GPU
-layers.
+[GPU Run](./docs/usage.md#gpu-run) for how the build is chosen and how GPU
+layers work.
 
-See [Docker Options](./docs/usage.md#docker-options) for the `docker run`
-option the image recommends.
+See [Docker Options](./docs/usage.md#docker-options) for the recommended
+`docker run` option.
 
 Run time depends on the download speed, on the server's speed, and on how many
-models and token counts fit in their timeouts. See
+models and token counts fit within the timeouts. See
 [Run Duration](./docs/usage.md#run-duration) for the timeouts.
 
 ### Settings
@@ -108,7 +108,7 @@ defaults:
 - `--model-urls` replaces the default model list with URLs of GGUF (GGML
   Universal File) model files, separated by spaces and ordered from smallest to
   largest.
-- `--models-dir` sets the download directory (default: `/models`). At exit,
+- `--models-dir` sets the download directory (default: `/models`). On exit,
   this benchmark deletes every `.gguf` and `.part` file in it.
 - `--benchmark-timeout-scale` multiplies every per-scenario timeout by an
   integer (default: 1).
@@ -153,7 +153,7 @@ is recorded with `resource-tracker`, which
 [streams it](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
 to the
 [Spare Cores Sentinel](https://sentinel.sparecores.com/) monitoring platform
-for the team's own use. It is not published.
+for the team's own use. The resource usage is not published.
 
 ## Workloads
 

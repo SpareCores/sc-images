@@ -87,7 +87,7 @@ The `openssl.sh` and `bw_mem.sh` scripts run their tools at high priority with
 `nice -n -20`, which requires `--privileged`. Production also runs
 `compress.py` and `geekbench.sh` at high priority. See
 [Docker Options](./docs/usage.md#docker-options) before comparing results with
-the Navigator's.
+those published by the Navigator.
 
 The `geekbench.sh` script does not upload results to the Geekbench Browser: it
 captures Geekbench's upload on a local HTTPS server inside the container. See
@@ -121,9 +121,9 @@ Each script prints its results to stdout in its own format:
 
 Each link leads to the fields and units of that format.
 
-The container exits with the script's exit code, `0` on success. An interrupted
-run (`docker stop`, Ctrl+C) exits `0` with partial or no output. The
-`geekbench.sh` exit code comes from a filter, not Geekbench; see
+The container returns the script's exit code (`0` on success). An interrupted
+run (`docker stop`, Ctrl+C) leaves partial or no output and returns code `0`.
+The `geekbench.sh` exit code comes from a filter, not Geekbench; see
 [Upload Capture](./docs/geekbench.md#upload-capture).
 
 ## Workloads
@@ -161,7 +161,7 @@ affecting the scores:
 Production still runs the `x86_64` build with the Pro license, and the Arm
 preview build without a license.
 
-See the [changelog](./CHANGELOG.md) for the changes to this benchmark.
+See this image's [changelog](./CHANGELOG.md) for its history.
 
 ## References
 

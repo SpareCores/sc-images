@@ -20,7 +20,7 @@ connection sends more requests at once.
 
 Because each Redis server shares its CPU with its `memtier_benchmark` client,
 this benchmark records the CPU time of the servers and the clients separately,
-so the servers' share of the work can be told apart from the clients' share. See
+so the CPU time of the servers can be told apart from that of the clients. See
 [Results](#results) for how the Navigator uses these CPU times.
 
 ## Limitations
@@ -46,9 +46,9 @@ of a production Redis deployment. The main limitations are the following:
 - **Error Checks:** The harness does not check `memtier_benchmark` exit codes,
   and it continues even if some servers do not answer the flush before a
   configuration. A client that prints no result adds nothing to `rps` and
-  lowers `latency`: it adds nothing to the latency sum but still counts in the
-  average. The output holds no per-client values or client count, so such a
-  client cannot be seen in it.
+  lowers `latency`: it contributes no latency but still counts in the average.
+  The output holds no per-client values or client count, so such a client
+  cannot be seen in it.
 
 ## Usage
 
@@ -59,12 +59,12 @@ docker run --rm --privileged ghcr.io/sparecores/benchmark-redis:main
 ```
 
 The container entrypoint runs this benchmark under `resource-tracker`, which
-samples resource usage during the run. Its data is not published.
+samples resource usage during the run. The collected data is not published.
 
 Measurement takes 60 seconds (six configurations of 10 seconds each), plus
 server startup and a flush of all servers before each configuration. The
-harness prints no progress lines, and without a TTY (a `docker run` without
-`-t`), the CSV rows can appear only when the run ends.
+harness prints no progress lines. When the container has no TTY (a
+`docker run` without `-t`), the CSV rows can appear only when the run ends.
 
 ### Docker Options
 
@@ -73,7 +73,7 @@ The image recommends the following `docker run` option:
 - `--privileged` (or `--cap-add=SYS_NICE`): the default command,
   `nice -n -20 python /usr/local/bin/benchmark.py`
   ([`Dockerfile`](./Dockerfile)), runs the harness at the highest scheduling
-  priority, and the Redis servers and clients inherit it. Without the option,
+  priority, and the Redis servers and clients inherit it. Without it,
   `nice` prints a permission warning and the benchmark runs at normal
   priority. A run that replaces the default command also loses this priority.
 
@@ -83,8 +83,8 @@ namespace. The traffic stays on loopback inside the container, but with
 (kube-proxy, VPN, and similar), which can lower the `SET` request rate by 20 to
 30% at low pipeline depths.
 
-See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
-Navigator runs the images.
+To learn how the Navigator runs the images, see
+[Under the hood](https://docs.sparecores.com/under-the-hood/).
 
 ### Settings
 
@@ -97,13 +97,14 @@ number of server and client pairs, limit the container's CPUs with
 ### Results
 
 This benchmark prints a comma-separated table to stdout: a header row with
-quoted column names, then one row per pipeline depth. This benchmark writes
-nothing else besides Redis data under `/data` in the container.
+quoted column names, then one row per pipeline depth. Apart from this table, it
+writes only Redis data under `/data` in the container.
 
 The container exits with the benchmark's exit code, `0` on success. The harness
 does not check `memtier_benchmark` exit codes (see
-[Limitations](#limitations)), so a failed client does not change it. An
-interrupted run (`docker stop`, Ctrl+C) exits `0` with partial or no output.
+[Limitations](#limitations)), so a failed client does not change the exit
+code. An interrupted run (`docker stop`, Ctrl+C) exits `0` with partial or no
+output.
 
 ```text
 "operation","threads","pipeline","rps","latency","server_usr","server_sys","client_usr","client_sys"
@@ -126,8 +127,8 @@ The columns mean the following:
 
 For example, on an
 [`aws/m5.large`](https://sparecores.com/server/aws/m5.large) (2 vCPUs), `rps`
-rises from 69,962 at pipeline depth 1 to 685,686 at pipeline depth 512, while
-`latency` rises from 1.43 ms to 74.36 ms
+increases from 69,962 at pipeline depth 1 to 685,686 at pipeline depth 512.
+Average `latency` also increases from 1.43 ms to 74.36 ms
 ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/m5.large/0/redis/stdout)).
 
 <!-- embed -->
@@ -140,9 +141,9 @@ The Navigator publishes the following three scores for each pipeline depth:
   `server_sys` + `client_usr` + `client_sys`) / (`server_usr` +
   `server_sys`)), in operations per second.
 - **Redis latency:** `latency` in milliseconds; lower is better. The Navigator
-  records it during the same run as Redis server+client speed, and does not
-  recommend comparing servers by latency alone, only as a filter on the
-  throughput scores.
+  records it during the same run as Redis server+client speed, and recommends
+  using it only as a filter on the throughput scores, not to compare servers by
+  latency alone.
 
 Each score carries a note with the server and client CPU seconds. Production
 records the Redis version from `redis-server -v`. The `memtier_benchmark` tool

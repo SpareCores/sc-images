@@ -103,10 +103,10 @@ stress-ng: metrc: [9]                           (secs)    (secs)    (secs)   (re
 stress-ng: metrc: [9] cpu               15177      5.00      9.91      0.00      3035.31        1531.58        99.09          1192
 ```
 
-The container exits with the exit code of the command passed with `-c`, `0` on
-success. The loop above ignores failed stress-ng samples and exits with the
-status of its last `sleep`. An interrupted run (`docker stop`, Ctrl+C) exits
-`0` with partial or no output.
+The container returns the exit code of the command passed with `-c` (`0` on
+success). The loop above ignores failed stress-ng samples, so its status comes
+from the last `sleep`. An interrupted run (`docker stop`, Ctrl+C) returns `0`
+with partial or no output.
 
 Each sample also writes one stress-ng YAML report to stderr. The report's
 `system-info` section describes the run and system, including the
@@ -172,14 +172,14 @@ This image pins `stress-ng` 0.17.08: its [`Dockerfile`](./Dockerfile)
 compiles the upstream `V0.17.08` source tag, set in the `STRESSNG_TAG` build
 argument, on `debian:bookworm-slim`. It does not use the upstream
 `ghcr.io/colinianking/stress-ng` image for 0.17.08: that image is based on
-Alpine Linux, which does not use glibc, and the `resource-tracker` binary is
-linked against glibc, so it cannot start there. The `stress-ng` image used
+Alpine Linux, which does not use glibc. The `resource-tracker` binary is linked
+against glibc, so it cannot start there. The `stress-ng` image used
 0.17.08 until its update to 0.20.01 (see the
 `stress-ng` [changelog](../stress-ng/CHANGELOG.md#stressor-suite-and-stress-ng-02001)).
 The completed production runs from 2024 used this version, and we keep it so
 that new runs stay comparable with them. We do not plan to update it.
 
-See the [changelog](./CHANGELOG.md) for the changes to this benchmark.
+See this image's [changelog](./CHANGELOG.md) for its history.
 
 ## References
 

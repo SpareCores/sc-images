@@ -10,8 +10,8 @@ instead of uploading them to the Geekbench Browser.
 docker run --rm --privileged ghcr.io/sparecores/benchmark:main geekbench.sh
 ```
 
-See [Docker Options](./usage.md#docker-options) for the priority production
-runs the script at.
+See [Docker Options](./usage.md#docker-options) for the priority at which
+production runs the script.
 
 ## Workload
 

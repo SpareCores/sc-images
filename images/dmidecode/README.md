@@ -71,8 +71,8 @@ repository has recorded version 3.5.
 
 The image needs the following `docker run` option:
 
-- `--privileged`: lets `dmidecode` read the host's SMBIOS tables, which it
-  takes from sysfs. Without the option, `dmidecode` cannot read the tables.
+- `--privileged`: lets `dmidecode` read the host's SMBIOS tables from sysfs.
+  Without the option, `dmidecode` cannot read them.
 
 See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
 Navigator runs the images.
@@ -208,4 +208,4 @@ tool, such as DMI type. The
 [Spare Cores Glossary](https://docs.sparecores.com/glossary) defines common
 terms, such as SMBIOS, SMBIOS structure, and `dmidecode`.
 
-See the [changelog](./CHANGELOG.md) for the changes to this image.
+See this image's [changelog](./CHANGELOG.md) for its history.

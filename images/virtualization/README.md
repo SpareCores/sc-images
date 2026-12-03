@@ -37,7 +37,7 @@ no resources.
 The image needs the following `docker run` option:
 
 - `--privileged`: gives the container access to the host's `/dev/kvm`.
-  Without the option, `/dev/kvm` does not exist in the container, so `kvm-ok`
+  Without it, `/dev/kvm` does not exist in the container, so `kvm-ok`
   reports that and `kvm` is `false`, even on a server that supports KVM.
 
 See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
@@ -135,4 +135,4 @@ This image's [Glossary](./docs/references.md) defines its tool, `kvm-ok`.
 The [Spare Cores Glossary](https://docs.sparecores.com/glossary) defines
 common terms, such as KVM, `/dev/kvm`, and `modprobe`.
 
-See the [changelog](./CHANGELOG.md) for the changes to this image.
+See this image's [changelog](./CHANGELOG.md) for its history.

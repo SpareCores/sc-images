@@ -12,7 +12,8 @@ The image can run on the same node as the database or on a separate machine.
 This benchmark reports throughput in TPM (Transactions Per Minute) and latency
 at several client counts. Together, they show peak performance and how it
 scales with load. Runs against self-managed and managed PostgreSQL on the same
-hardware compare the two.
+hardware compare the two deployment models; see the
+[early results on AWS Graviton](https://sparecores.com/article/pgbench-early-results-graviton#benchmark-results).
 
 ## Purpose
 
@@ -21,13 +22,13 @@ empirical performance measurements for cloud server types. We needed an RDBMS
 (Relational Database Management System) benchmark that measures database
 throughput and latency directly rather than relying on proxies. The
 [Measuring PostgreSQL Performance at Scale](https://sparecores.com/article/benchmark-pgbench-postgres)
-article introduces it.
+article introduces this benchmark.
 
-The Navigator previously relied on stand-ins:
+The Navigator previously used proxies:
 [PassMark database operations](../benchmark-passmark/README.md), which do not
 scale to 32 or more vCPUs; [Redis](../benchmark-redis/README.md), which is not
 relational; and raw CPU speed and
-[memory bandwidth](../benchmark/docs/bw-mem.md), which are useful proxies but
+[memory bandwidth](../benchmark/docs/bw-mem.md), which are useful stand-ins but
 not database workloads.
 
 The main design goal is one methodology that scales across server sizes, from
@@ -69,17 +70,17 @@ application throughput. The main limitations are:
   [Engine Configuration](./docs/limitations.md#engine-configuration) for why
   managed engines are left untuned.
 
-  **Note:** Only the PostgreSQL major version is fixed: minor versions may vary
-  between builds of the image and on DBaaS providers that do not support
-  pinning. See
-  [Minor Engine Versions](./docs/limitations.md#minor-engine-versions) for
-  details.
+**Note:** Only the PostgreSQL major version is fixed; minor versions may vary
+between builds of the image and on DBaaS providers that do not support
+pinning. See
+[Minor Engine Versions](./docs/limitations.md#minor-engine-versions) for
+details.
 
 ## Usage
 
 Run the image via Docker. Without `SC_DB_HOST`, it starts a local PostgreSQL 18
-server in the container (standalone mode), which needs the `seccomp` and
-`nofile` options for `io_uring`; without them, the server does not start:
+server in the container (standalone mode). The server needs the `seccomp` and
+`nofile` options for `io_uring`, and it fails to start otherwise:
 
 ```bash
 docker run --rm \
@@ -92,10 +93,10 @@ docker run --rm \
 Do not limit memory with `--memory`: the local server is tuned for the host's
 full memory. See [Standalone Mode](./docs/usage.md#standalone-mode).
 
-Add `--privileged` to let the harness start `postgres` at a higher priority
+Use `--privileged` to let the harness start `postgres` at a higher priority
 (`nice -n -20`); without it, `postgres` runs at normal priority. See
 [Docker Options](./docs/usage.md#docker-options) before comparing scores with
-the Navigator's.
+the Navigator's production results.
 
 Set `SC_DB_HOST` to benchmark a remote PostgreSQL server instead, such as a
 managed instance or the
@@ -140,9 +141,9 @@ for all options and defaults:
 
 The process prints nothing until the run ends, then prints one JSON object to
 stdout; a default run can stay silent for about 25 minutes. Errors go to
-stderr. The container exits with the benchmark's exit code, `0` on success; an
-interrupted run (`docker stop`, Ctrl+C) also exits with `0`, with no JSON
-output. In standalone mode, the PostgreSQL server log is written to
+stderr. The container returns the benchmark's exit code (`0` on success). An
+interrupted run (`docker stop`, Ctrl+C) also returns `0` with no JSON output.
+In standalone mode, the PostgreSQL server log is written to
 `/tmp/pg-server.log` inside the container. To keep it after the run, drop
 `--rm`, then copy it out with `docker cp <container>:/tmp/pg-server.log .`. The
 JSON object's main fields are the following:
@@ -157,7 +158,7 @@ JSON object's main fields are the following:
   is the client count, and `jobs` is the number of `pgbench` worker threads
   (`-j`). For `pgbench_ro`, [`benchmark.py`](./benchmark.py) derives the points
   `1`, `V/2` (rounded down), `V`, and `2·V` from the database vCPU count (`V`).
-  When `V` is below 4, some of these points coincide and are measured once. The
+  If `V` is below 4, some of these points coincide and are measured once. The
   harness caps worker jobs at 32. For how `pgbench_tpcb` picks its
   client counts, see [`pgbench_tpcb`](./docs/workloads.md#pgbench_tpcb).
 - `latency_ms` contains the keys `p50`, `p95`, `p99` (50th, 95th, and 99th
@@ -177,7 +178,8 @@ The image supports the following workloads with different transaction patterns:
   without resizing the schema.
 - **[`pgbench_tpcb`](./docs/workloads.md#pgbench_tpcb):** Runs
   `pgbench`'s built-in `tpcb-like` transaction mix against a schema initialized
-  at one or more scale factors. It is disk-limited and not used in production.
+  at one or more scale factors. This workload is disk-limited and not used in
+  production.
 
 For more information on available workloads, see
 [Workloads](./docs/workloads.md).
@@ -185,16 +187,15 @@ For more information on available workloads, see
 ## Design History
 
 We first compared `sysbench`, TPROC-C (HammerDB's transaction processing
-workload), BenchBase, and `pgbench`. The experiments showed that
-write-heavy workloads got bottlenecked by storage and WAL (Write-Ahead
-Logging).
+workload), BenchBase, and `pgbench`. The experiments showed that storage and
+WAL (Write-Ahead Logging) limited the write-heavy workloads.
 
 On `tmpfs`, write-heavy OLTP (Online Transaction Processing) results improved
-by about 10-25% or more, showing how much disk behavior could influence a
+by about 10-25% or more. This showed how much disk behavior could influence a
 score. But `tmpfs` was unavailable for DBaaS, and sizing by warehouse count
 (TPROC-C's dataset-size unit) or scale factor could not cover the range from 1
-vCPU to hundreds. The `pgbench` tool looked promising as a simpler, more
-scalable basis for a cross-provider benchmark.
+vCPU to hundreds. We chose `pgbench` as a simpler, more scalable basis for a
+cross-provider benchmark.
 
 Early `pgbench -S` runs were dominated by network latency, and profiling found
 that the first custom transaction over-weighted regex work. A set of 21

@@ -5,8 +5,7 @@
 In December 2026, the production run times moved here from the usage docs.
 
 As of November 2026, sample production runs on AWS (Amazon Web Services) took
-about 18 to 31 minutes, with the following times. Each server type links to
-its LLM scores in
+about 18 to 31 minutes. Each server type links to its LLM scores in
 [Spare Cores Navigator](https://docs.sparecores.com/overview), and each run to
 its production output:
 
@@ -25,10 +24,10 @@ its production output:
 
 ## Model Deletion and Disk Check
 
-This benchmark now deletes each model after measuring it and, when it exits,
-every `.gguf` and `.part` file in `--models-dir`, so that the benchmarks that
-run after it have the disk space. Its disk check now reads the free space of
-`--models-dir` and adds 20 GiB of headroom.
+This benchmark now deletes each model after measuring it. When it exits, it
+also deletes every `.gguf` and `.part` file in `--models-dir`, so that the
+benchmarks that run after it have the disk space. Its disk check now reads the
+free space of `--models-dir` and adds 20 GiB of headroom.
 
 Before this change, the models stayed in `--models-dir`, so a host directory
 mounted on `/models` let later runs reuse them. The disk check read the free

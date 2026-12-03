@@ -1,7 +1,7 @@
 # Usage
 
-How to run each script of the Legacy Benchmarks image, the Docker option it
-needs, and its environment variables.
+This page explains how to run each script in the Legacy Benchmarks image and
+describes the Docker option it needs and its environment variables.
 
 ## Running a Script
 
@@ -49,12 +49,12 @@ are not published.
 The image recommends the following `docker run` option:
 
 - `--privileged` (or `--cap-add=SYS_NICE`): `openssl.sh` and `bw_mem.sh` run
-  their tools under `nice -n -20`. Without the option, `nice` cannot raise the
+  their tools under `nice -n -20`. Without it, `nice` cannot raise the
   priority, so they run at normal priority, and `bw_mem.sh` can print the
   `nice` warning inside a result line; see [Output](./bw-mem.md#output).
 
-Production also runs `compress.py` and `geekbench.sh` under `nice -n -20`; to
-match it, prefix their command with `nice -n -20`.
+Production also runs `compress.py` and `geekbench.sh` under `nice -n -20`. To
+match production, prefix each command with `nice -n -20`.
 
 See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
 Navigator runs the images.

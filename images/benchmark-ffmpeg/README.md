@@ -57,8 +57,8 @@ docker run --rm ghcr.io/sparecores/benchmark-ffmpeg:main > results.json
 
 The image contains its test media, so it needs no network access at run time.
 
-To include the NVIDIA GPU scenarios, pass the GPUs to the container. This needs
-the NVIDIA driver and the NVIDIA Container Toolkit on the host:
+To include the NVIDIA GPU scenarios, pass the GPUs to the container. This
+requires the NVIDIA driver and the NVIDIA Container Toolkit on the host:
 
 ```bash
 docker run --rm --gpus all ghcr.io/sparecores/benchmark-ffmpeg:main > results.json
@@ -69,7 +69,7 @@ See [GPU Run](./docs/usage.md#gpu-run) for the GPU requirements.
 The benchmark needs no other `docker run` options; see
 [Docker Options](./docs/usage.md#docker-options).
 
-Run time grows with each worker count measured, and with GPU scenarios. See
+Each measured worker count and each GPU scenario adds to the run time. See
 [Run Duration](./docs/usage.md#run-duration) for the steps and timeouts.
 
 ### Settings
@@ -112,11 +112,11 @@ stderr. The main fields of the JSON line are the following:
 
 The container exits with the benchmark's exit code, `0` on success. If
 `benchmark.py` itself fails, the process exits with code 1 and prints a JSON
-object with an `error` field; if `ffmpeg` is not on the container's `PATH`, it
-exits with code 1 and prints no JSON. An interrupted run (`docker stop`,
-Ctrl+C) exits with `0` and prints no JSON. Exit code 0 does not mean that every
-scenario ran: check `skipped`, `skip_reason`, and `failed_workers` in the
-output.
+object with an `error` field. If `ffmpeg` is not on the container's `PATH`, the
+process also exits with code 1, but prints no JSON. An interrupted run
+(`docker stop`, Ctrl+C) exits with `0` and prints no JSON. Exit code 0 does not
+mean that every scenario ran: check `skipped`, `skip_reason`, and
+`failed_workers` in the output.
 
 ## Workloads
 

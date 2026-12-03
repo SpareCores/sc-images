@@ -58,4 +58,4 @@ The script prints a size only when `bw_mem` exits with code 0 and at least
 one line of its output, stdout or stderr, is two numbers. Any other size is
 skipped without an error, so a run can have fewer than 33 lines. The printed
 line joins all output lines, so an extra line, such as a warning from `nice`,
-appears in the same line as the result.
+appears on the same line as the result.

@@ -54,8 +54,8 @@ limitations:
   image tests every real block device it finds, including any volume attached on
   demand.
 - **[Partial Preconditioning](./docs/limitations.md#partial-fill):** The
-  sequential fill is capped at 300s in total, so drives that take longer to
-  write are only partly filled, which inflates random-write results.
+  sequential fill is capped at 300s total. Drives that take longer to fill are
+  only partly filled, which inflates random-write results.
 - **[Disks in Use Are Read-Only](./docs/limitations.md#read-only-disks):** The
   boot disk and other disks in use get read tests only, on whatever data they
   already hold.
@@ -87,9 +87,11 @@ container without the host's PID (Process Identifier) namespace, it refuses to
 run and prints the reason to stderr. See
 [Disk Safety](./docs/usage.md#disk-safety) for how the check works.
 
-See [Docker Options](./docs/usage.md#docker-options) for what each option does.
+See [Docker Options](./docs/usage.md#docker-options) to learn what each option
+does.
 
-This benchmark shortens or drops tests when its estimate exceeds 2,400 seconds.
+This benchmark shortens or drops tests when the estimated test time exceeds
+2,400 seconds.
 See [Run Duration](./docs/usage.md#run-duration) for how the time is spent.
 
 ### Settings
@@ -114,7 +116,7 @@ timestamped progress log with per-test IOPS, MiB/s, and 99th-percentile latency
 to stderr. The JSON document's main fields are the following:
 
 - `inventory` lists each disk with its model, size, and transport. The `mode`
-  field is `read_write` or `read_only`, and `mode_reason` says why.
+  field is `read_write` or `read_only`, and `mode_reason` explains why.
 - `groups` lists the groups of identical disks, each with its members and the
   `representative` that runs the single-disk tests.
 - Each `benchmarks[]` entry is one test, named
@@ -128,9 +130,9 @@ to stderr. The JSON document's main fields are the following:
   field shows how much of each disk the fill wrote.
 - `skipped` lists every test that did not run, with the reason.
 
-The container exits with the benchmark's exit code, `0` on success. If the
-benchmark refuses to run, the exit code is non-zero. An interrupted run
-(`docker stop`, Ctrl+C) exits `0` with partial or no output.
+The container returns the benchmark's exit code (`0` on success). If the
+benchmark refuses to run, it returns a non-zero code. An interrupted run
+(`docker stop`, Ctrl+C) returns `0` with partial or no output.
 
 See [Output](./docs/usage.md#output) for every field and its unit.
 
@@ -165,7 +167,7 @@ The fill is still capped by time. On the first production servers, it wrote
 about a quarter to a third of each NVMe drive. See
 [Partial Fill](./docs/limitations.md#partial-fill).
 
-See the [changelog](./CHANGELOG.md) for the changes to this benchmark.
+See this image's [changelog](./CHANGELOG.md) for its history.
 
 ## References
 

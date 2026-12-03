@@ -1,7 +1,7 @@
 # Usage
 
-How to run the Storage image safely, which Docker options it needs, how long
-a run takes, its output, and its environment variables.
+This page explains how to run the Storage image safely, which Docker options it
+needs, how long a run takes, its output, and its environment variables.
 
 ## Disk Safety
 
@@ -9,8 +9,8 @@ This benchmark decides for each disk whether it may write to it. Disks it may
 write to (`read_write`) are filled and overwritten, and discarded first if they
 support it. Their previous data is lost. Run it only on ephemeral servers,
 never on production or similar systems. The image does not check whether it
-runs on an ephemeral server, and does not tell bundled disks apart from other
-disks.
+runs on an ephemeral server. It also makes no distinction between bundled disks
+and other disks.
 
 [`benchmark.py`](../benchmark.py) checks each disk in the following order:
 
@@ -43,9 +43,9 @@ benchmark compares its mount namespace with that of PID (Process Identifier) 1,
 or, if it cannot read the namespaces, the two mount tables:
 
 - If they differ, it runs.
-- If they match and it detects that it runs in a container, it refuses to run
-  and prints the reason to stderr. Set `SC_STORAGE_ALLOW_NO_HOST_PID=1` to log
-  the reason as a warning and run anyway.
+- If they match and it detects a container, it refuses to run and prints the
+  reason to stderr. Set `SC_STORAGE_ALLOW_NO_HOST_PID=1` to log the reason as
+  a warning and run anyway.
 - If they match and it detects no container, it runs, because outside a
   container PID 1's mount table is the host's.
 - If it can read neither the namespaces nor the mount tables, it refuses to
@@ -63,8 +63,8 @@ The image needs the following `docker run` options:
   the tests, `blkdiscard`, and `smartctl` need.
 - `--pid=host`: lets the container read the host's mount table and unmount
   filesystems in the host's mount namespace. Without it, the benchmark refuses
-  to run and exits with a non-zero code, unless you set
-  `SC_STORAGE_ALLOW_NO_HOST_PID=1`. See [Disk Safety](#disk-safety).
+  to run and exits with a non-zero code, unless
+  `SC_STORAGE_ALLOW_NO_HOST_PID=1` is set. See [Disk Safety](#disk-safety).
 
 See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
 Navigator runs the images.
@@ -95,9 +95,9 @@ and the estimate.
 
 ## Output
 
-This benchmark prints one JSON document to stdout. The container exits with the
-benchmark's exit code, `0` on success. A failed test records its error in its
-own `error` field and does not change the exit code. Progress goes to stderr,
+This benchmark prints one JSON document to stdout. The container returns the
+benchmark's exit code (`0` on success). A failed test records its error in its
+own `error` field but leaves the exit code unchanged. Progress goes to stderr,
 one timestamped line per step, with per-test IOPS (Input/Output Operations Per
 Second), MiB/s, and 99th-percentile latency in microseconds.
 
@@ -237,5 +237,5 @@ the following reasons:
 | `SC_STORAGE_ALLOW_NO_HOST_PID` | `1` runs with a warning instead of refusing to run in a container without `--pid=host`; see [Disk Safety](#disk-safety). | `0` |
 
 An empty value uses the default. The `SC_STORAGE_UMOUNT` and `SC_STORAGE_PURGE`
-settings are off only when set to exactly `0`, and
-`SC_STORAGE_ALLOW_NO_HOST_PID` is on only when set to exactly `1`.
+settings are disabled only when set to exactly `0`, and
+`SC_STORAGE_ALLOW_NO_HOST_PID` is enabled only when set to exactly `1`.

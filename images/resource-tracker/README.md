@@ -27,8 +27,8 @@ The Spare Cores
 team uses it to check that each Navigator benchmark uses the CPU or GPU cores
 as intended.
 
-Each image that runs its workload under the binary copies it from this image
-when it is built: from the `main` tag by default, and in CI from the
+Each image that runs its workload under the binary copies the binary from this
+image at build time: from the `main` tag by default, and in CI from the
 per-architecture `main-amd64` or `main-arm64` tag, except `benchmark-ffmpeg`,
 which keeps `main`. Every image built after a version change gets the version
 that this image pins. This image publishes no

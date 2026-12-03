@@ -48,15 +48,15 @@ limitations are the following:
   change the PassMark build that produces the scores.
 - **[Default Test Settings](#settings):** This benchmark passes no test
   duration or iteration options, so PassMark's defaults apply; its output
-  records one iteration at the `Medium` test duration. This benchmark runs it
-  once, with no repetitions.
+  records one iteration at the `Medium` test duration. This benchmark runs
+  PassMark once, with no repetitions.
 - **[Number of Test Processes](./docs/usage.md#results):** PassMark chooses
   how many test processes to run; this benchmark does not set it. On
   [`aws/a1.2xlarge`](https://sparecores.com/server/aws/a1.2xlarge) (8 vCPUs),
   PassMark ran eight processes
   ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/a1.2xlarge/0/passmark/stdout)).
-- **Exit Code:** The exit code is that of printing the results file, not
-  of PassMark. A run that writes no results file exits with a non-zero code,
+- **Exit Code:** The exit code comes from printing the results file, not
+  from PassMark. A run that writes no results file exits with a non-zero code,
   but a failed PassMark run that still writes the file exits with code 0.
 
 ## Usage
@@ -67,13 +67,13 @@ Run the image via Docker, and save the results file from stdout:
 docker run --rm --privileged ghcr.io/sparecores/benchmark-passmark:main > results.yml
 ```
 
-See [Docker Options](./docs/usage.md#docker-options) for the option the image
-recommends.
+See [Docker Options](./docs/usage.md#docker-options) for the recommended
+`docker run` option.
 
 The container entrypoint runs this benchmark under `resource-tracker`, which
-samples resource usage during the run. Its data is not published.
+samples resource usage during the run. The collected data is not published.
 
-The image is built for `amd64` and `arm64`.
+This image is built for both `amd64` and `arm64` processors.
 
 ### Settings
 
@@ -89,9 +89,9 @@ Mark in `Results.SUMM_CPU` and the Memory Mark in `Results.SUMM_ME`.
 See [Results](./docs/usage.md#results) for the file's top-level keys and the
 individual test results the Navigator publishes, with their units.
 
-The container exits with the benchmark's exit code, `0` on success. An
-interrupted run (`docker stop`, Ctrl+C) exits `0` with partial or no output.
-The [Exit Code](#limitations) limitation describes what that code covers.
+The container returns the benchmark's exit code (`0` on success). An
+interrupted run (`docker stop`, Ctrl+C) returns `0` with partial or no output.
+The [Exit Code](#limitations) limitation explains what the code reflects.
 
 ### PassMark Version
 
@@ -129,7 +129,7 @@ directory.
 
 This image's [Glossary](./docs/references.md) defines its own terms.
 
-See the [changelog](./CHANGELOG.md) for the changes to this image.
+See this image's [changelog](./CHANGELOG.md) for its history.
 
 ## Contributing
 

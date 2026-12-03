@@ -25,9 +25,9 @@ page faults, system calls, and timers, whose throughput on a VM is dominated by
 hypervisor overhead. These stressors are meant to expose differences in
 virtualization overhead across providers.
 
-The Navigator's Inspector runs the scaling mode, and the highest bogo ops/s
-across its worker counts becomes a server type's SCore (Spare Cores score), its
-raw multi-core CPU speed. See
+The Navigator's Inspector runs the scaling mode. For each server type, its
+highest bogo ops/s across the worker counts becomes its SCore (Spare Cores
+score), the raw multi-core CPU speed. See
 [CPU Scaling Loop](./docs/workloads.md#cpu-scaling-loop). Each server page also
 shows the stressor suite's single-core and multi-core result per stressor. The
 [stress-ng CPU methods](https://sparecores.com/article/stress-ng-cpu-methods)
@@ -72,8 +72,8 @@ docker run --rm ghcr.io/sparecores/stress-ng:main \
 ```
 
 See [Running the Image](./docs/usage.md#running-the-image) for the CPU scaling
-loop, and [Docker Options](./docs/usage.md#docker-options) for the option the
-image recommends.
+loop and [Docker Options](./docs/usage.md#docker-options) for the recommended
+`docker run` option.
 
 ### Results
 
@@ -102,8 +102,8 @@ This benchmark runs the following workloads:
   vCPU.
 - **[CPU Scaling Loop](./docs/workloads.md#cpu-scaling-loop):** The `cpu`
   stressor with the stress-ng div16 method (16-bit integer division) runs for 10
-  seconds at each worker count from 1 up to the vCPU count, with
-  [`count.awk`](./count.awk) picking the counts.
+  seconds at each worker count from 1 up to the vCPU count; the counts come
+  from [`count.awk`](./count.awk).
 
 For more information on stressor categories and run order, see
 [Workloads](./docs/workloads.md).
@@ -120,7 +120,7 @@ single-worker throughput.
 The stressor suite came with
 [an upgrade from `stress-ng` 0.17.08 to 0.20.01](./CHANGELOG.md#stressor-suite-and-stress-ng-02001).
 
-See the [changelog](./CHANGELOG.md) for the changes to this benchmark.
+See this image's [changelog](./CHANGELOG.md) for its history.
 
 ## References
 

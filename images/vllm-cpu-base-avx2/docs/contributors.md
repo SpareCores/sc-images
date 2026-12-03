@@ -99,8 +99,8 @@ cases only:
 - The patched file has no `SETUPTOOLS_SCM_PRETEND_VERSION` line.
 - An unpinned `ubuntu:22.04` `FROM` line remains.
 
-The script does not check the other patches. When the upstream text does not
-match, it skips the following without an error: the `ARG max_jobs` and
+The script does not check the other patches. When the upstream text differs,
+it skips the following without an error: the `ARG max_jobs` and
 `ENV CARGO_BUILD_JOBS` changes, the change of the `sccache` download to
 version 0.15.0, and the two `sccache` install `RUN` steps. The check for the
 `sccache` blocks does not catch a missing install `RUN` step, because the
@@ -308,5 +308,5 @@ other vLLM images; see the
 of the vLLM benchmarks. The hook clones the tag `v<VLLM_VERSION>` from the
 [vLLM repository](https://github.com/vllm-project/vllm). When a patch no
 longer applies to the new `Dockerfile`, the hook fails only if one of the
-checks in [Dockerfile Patches](#dockerfile-patches) catches it; the script
+checks in [Dockerfile Patches](#dockerfile-patches) detects it; the script
 skips the other patches without an error.

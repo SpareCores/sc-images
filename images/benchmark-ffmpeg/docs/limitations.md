@@ -123,16 +123,17 @@ container. Since
 [harness version 3.3.0](../CHANGELOG.md#nvenc-quality-matched-to-cpu-encodes-and-gpu-driver-libraries-mounted),
 the image requests them itself; earlier
 production runs on many GPU servers skipped all GPU scenarios because these
-libraries were missing. By 30 November 2026, every production run of version
-3.3.0 on a GPU server loaded them.
+libraries were missing. By November 30, 2026, every production run of version
+3.3.0 on a GPU server loaded these libraries.
 
-Production results for GPUs remain incomplete until the servers whose earlier
-runs failed are measured again.
+GPU results remain incomplete until the servers whose earlier runs failed are
+measured again.
 
 ### Computed Media Counts
 
 The `processed_frames` and `processed_audio_seconds` fields are computed from
-the media length each worker was asked to process, not read from FFmpeg's
-output: successful workers × media length (× the clip's frame rate, for video).
-A failed or timed-out worker adds no media, but the group's wall time still
-includes it, so failures lower the rate.
+the media length assigned to each worker, rather than read from FFmpeg's
+output. The image multiplies the number of successful workers by the media
+length, and for video also by the clip's frame rate. A failed or timed-out
+worker adds no media, but the group's wall time still includes it, so failures
+lower the rate.

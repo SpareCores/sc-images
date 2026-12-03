@@ -12,14 +12,14 @@ Each run of the [harness](../benchmark.py) goes through the following steps:
    [GPU Run](./usage.md#gpu-run).
 2. It starts downloading all models in one background process, at low
    priority (`nice 19`), one after another in list order. Model files already
-   in `--models-dir` are used without a download.
+   in `--models-dir` are used without downloading.
 3. For each model, in list order, it waits for the model's download, finds the
    number of [GPU layers](#gpu-layers) (CUDA build only), and then runs
    [prompt processing](#prompt-processing) and
    [text generation](#text-generation), each over increasing token counts.
    Then it deletes the model file.
-4. When it exits, it deletes every `.gguf` and `.part` file in `--models-dir`;
-   see [Model Downloads and Disk Space](./usage.md#model-downloads-and-disk-space).
+4. On exit, it deletes every `.gguf` and `.part` file in `--models-dir`; see
+   [Model Downloads and Disk Space](./usage.md#model-downloads-and-disk-space).
 
 Each measurement of one model, task, and token count runs as a separate
 `llama-bench` process, one at a time, so that it can have its own timeout. A

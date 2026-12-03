@@ -36,7 +36,7 @@ need a rerun on every server type already measured. A newer llama.cpp build may
 be faster in general; the published results show the differences between server
 types at build `b4753`.
 
-The `--model-urls` option replaces the model list for custom runs. The
+The `--model-urls` option replaces the model list for custom runs; the
 results of such a run are not comparable with the Navigator's.
 
 ### CPU or GPU Results
@@ -80,7 +80,7 @@ measurement has a timeout, and the following rules skip the rest of a run:
 - If a model would not finish downloading within `--download-timeout`, the
   run stops, so that model and all larger ones are skipped.
 - If the disk has too little free space for a model, only that model is
-  skipped, and the run continues with the next one. Measured models are
+  skipped, and the run continues with the next model. Measured models are
   deleted, so a later, larger model can still fit.
 
 All of these paths exit with code 0, so a run with missing results looks like a

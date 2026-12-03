@@ -1,7 +1,7 @@
 # Limitations
 
-What this benchmark does not deliver, the scope decisions behind it, and its
-design constraints.
+This page covers what the benchmark does not deliver, its scope decisions, and
+its design constraints.
 
 ## Disclaimer: What This Benchmark Does *Not* Deliver
 
@@ -23,7 +23,7 @@ disk is almost always network-attached block storage, provisioned independently
 of the server type and entirely up to the user, so its speed says little about
 the server type.
 
-Deploying volumes with high-enough IOPS to never bottleneck across every server
+Deploying volumes with enough IOPS to never limit throughput on every server
 type that [Spare Cores Navigator](https://docs.sparecores.com/overview) tracks
 would also be prohibitively expensive. Because of this, we exclude disk speed
 from the measurement and score the database engine's CPU and memory
@@ -35,10 +35,10 @@ The scores say nothing about a server's network throughput or latency. With a
 remote client, both bandwidth and especially RTT (Round-Trip Time) between
 client and server can dominate workloads with many round trips. Placing the
 client close to the server is not enough on its own: occasional latency
-glitches still distort lightweight-workload results.
+glitches still distort the results of lightweight workloads.
 
-The workload is therefore designed so the remaining RTT is negligible next to
-server work; see [CPU-Heavy Transactions](#cpu-heavy-transactions).
+The workload keeps the remaining RTT negligible compared with server work; see
+[CPU-Heavy Transactions](#cpu-heavy-transactions).
 
 ### Uniform Data
 
@@ -71,7 +71,7 @@ size, from small instances (e.g. 1 vCPU and 2 GiB of RAM) to large nodes with
 hundreds of vCPUs.
 
 TPROC-C (HammerDB's transaction processing workload) and similar suites size
-their datasets by warehouse count, and `pgbench` by scale factor. Neither
+their datasets by warehouse count; `pgbench` uses scale factor. Neither
 sizing scheme covers this range with one dataset.
 
 Because of this, we chose a fixed-size workload that can run on every server
@@ -82,9 +82,8 @@ type in the [Navigator's Web UI](https://sparecores.com/servers) with at least
 
 The vendor tunes the managed engine, and the harness cannot assume superuser
 access or GUC (Grand Unified Configuration) control on DBaaS. For this
-benchmark, we deliberately do not tune the DBaaS engine: the tuning of the
-managed service is part of what is being measured, so the score reflects the
-vendor's configuration.
+benchmark, we do not tune the DBaaS engine. Its tuning is part of what the
+score measures, so the score reflects the vendor's configuration.
 
 ### JIT and Parallel Query
 
@@ -93,17 +92,15 @@ Compilation) and parallel query, and sets `work_mem` to `64MB`; see
 [Workload Settings](./usage.md#workload-settings). These database settings are
 not applied to `pgbench_tpcb`.
 
-This benchmark measures raw engine and CPU behavior, *not* JIT compilation
-variance or how parallel query scales. Those are treated as a separate testing
-axis.
+This benchmark measures raw engine and CPU behavior. It does not measure JIT
+compilation variance or parallel-query scaling; we test those separately.
 
 ### A Single Monolithic Statement
 
-The `pgbench_ro` transaction is deliberately a single `SELECT` statement: its
-eight query blocks are CTEs (Common Table Expressions), combined with
-`UNION ALL`, so one `pgbench` transaction is one network round trip. This makes
-the `pgbench_ro` workload resilient to RTT simulated with `netem` (Network
-Emulator); see
+The `pgbench_ro` transaction uses a single `SELECT` statement with eight query
+blocks. The blocks are CTEs (Common Table Expressions) combined with
+`UNION ALL`, so each transaction takes one network round trip. This makes the
+workload resilient to RTT simulated with `netem` (Network Emulator); see
 [Latency and Pipelining](../CHANGELOG.md#latency-and-pipelining) for the
 experiments.
 
@@ -121,12 +118,11 @@ details.
 ## Design Constraints
 
 We identified the following core principles over many iterations with different
-tools and configurations, with help from the [benchANT](https://benchant.com)
-team.
+tools and configurations, aided by the [benchANT](https://benchant.com) team.
 
 ### Memory-Fit, Small Dataset
 
-This benchmark is designed to use a small dataset of about 303 MiB. On servers
+The benchmark uses a dataset of about 303 MiB. On servers
 with less than 2 GiB of RAM, the dataset does not fit in memory, and disk reads
 can add overhead. Production therefore runs this benchmark only on servers with
 at least 2 GiB of RAM, as reported by the vendor.
@@ -139,14 +135,14 @@ rather than data volume.
 ### Read-Only Workload
 
 The measured `pgbench_ro` transaction writes no data, so in the steady state of
-this benchmark it generates no WAL (Write-Ahead Logging) records.
+this benchmark, the transaction generates no WAL (Write-Ahead Logging) records.
 
 ### CPU-Heavy Transactions
 
 In production runs at one client, a transaction takes roughly 200 to 600 ms on
 most server types, with a median of about 400 ms, and over 1 s on small
-shared-core types. Against 1 to 5 ms of RTT, network time stays a small fraction
-of each transaction and cannot dominate. Experiments showed that
+shared-core types. With RTTs of 1 to 5 ms, network time is a small fraction of
+each transaction and does not dominate. Experiments showed that
 lightweight read-only transactions are sensitive to network delay, so the
 default workload uses a heavier cached transaction; see
 [Latency and Pipelining](../CHANGELOG.md#latency-and-pipelining) for the
@@ -156,8 +152,8 @@ results.
 
 Each concurrency point is measured once, for 5 minutes by default
 (`SC_RUN_SECONDS`). In tests, longer windows moved mean throughput by less than
-2% and did not reduce run-to-run variation, which comes from load, the OS, and
-noisy neighbors rather than from too short an average.
+2% and did not reduce run-to-run variation. That variation comes from load, the
+OS, and noisy neighbors, not from the windows being too short.
 
 Repeated runs on the same server type varied by a CV (Coefficient of Variation)
 of about 0.5-4%, so treat smaller differences between server types as noise.

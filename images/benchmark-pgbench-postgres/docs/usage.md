@@ -1,7 +1,7 @@
 # Usage
 
-How to run this benchmark in standalone and remote mode, its workload settings,
-the Docker options it needs, and its environment variables.
+This page explains how to run the benchmark in standalone and remote mode and
+describes its workload settings, Docker options, and environment variables.
 
 ## Standalone Mode
 
@@ -21,8 +21,8 @@ the tuning. With `--memory`, PostgreSQL is still sized for the host's memory and
 can be killed for running out of memory; with `--cpus` or `--cpuset-cpus`, set
 `SC_DB_VCPUS` to match.
 
-At startup, the harness tunes the local server from the vCPU count and memory
-size, with the following algorithm from
+At startup, the harness tunes the local server based on its vCPU count and
+memory size, using the algorithm from
 [`pgtune_leopard.py`](../pgtune_leopard.py):
 
 - Take the host memory, `M`, from `MemTotal` in `/proc/meminfo`, rounded down to
@@ -30,7 +30,7 @@ size, with the following algorithm from
 - Take the vCPU count, `C`, from the optional `SC_DB_VCPUS` environment
   variable, which defaults to the host's logical CPU count, even when Docker
   limits the container's CPUs.
-- Generate PostgreSQL settings as `pgtune` does with its form defaults:
+- Generate PostgreSQL settings with the same form defaults as `pgtune`:
   PostgreSQL 18, Linux, web application, SSD storage, database size mid-RAM, and
   an automatic connection count.
 - Set `shared_buffers` to `M/4` and `effective_cache_size` to `3M/4`.
@@ -99,7 +99,7 @@ prerequisites:
 > To keep existing data, set `SC_PGBENCH_DB` to the name of a new or disposable
 > database.
 
-To benchmark a remote server with its size recorded:
+To benchmark a remote server and record its vCPU and memory sizes:
 
 ```bash
 docker run --rm \
@@ -112,8 +112,8 @@ docker run --rm \
   ghcr.io/sparecores/benchmark-pgbench-postgres:main
 ```
 
-The image only records `SC_DB_MEM_GIB` in the output. For a remote server, the
-field is `null` unless the variable is set.
+The image uses `SC_DB_MEM_GIB` only to record its value in the output. For a
+remote server, the field is `null` unless the variable is set.
 
 The image does not tune a remote server's configuration; the only settings it
 changes are the [workload settings](#workload-settings) on the benchmark
@@ -135,8 +135,8 @@ no settings.
 
 ## Docker Options
 
-Standalone mode, which starts the local server, needs or recommends the
-following `docker run` options; a remote run needs none of them:
+Standalone mode starts the local server and needs or recommends these
+`docker run` options. Remote mode needs none of them:
 
 - `--security-opt seccomp=unconfined`: required. The local server uses
   `io_uring` (`io_method`), which Docker's default seccomp profile blocks.
@@ -147,16 +147,17 @@ following `docker run` options; a remote run needs none of them:
 - `--privileged`: recommended. It lets the harness start `postgres` at a higher
   priority (`nice -n -20`); without it, the server runs at normal priority.
 
-Without the required options, the server never starts. After 120 seconds, the
-run fails with `TimeoutError: local postgres did not become ready`, followed by
-the last connection error. The server's own error is only in
+When the required options are missing, the server does not start. After 120
+seconds, the run fails with
+`TimeoutError: local postgres did not become ready`, followed by the last
+connection error. The server's own error is only in
 `/tmp/pg-server.log` inside the container.
 
 In the Navigator, IaaS (Infrastructure as a Service) runs place the client and
 database on the same server. DBaaS runs use a separate client VM that reaches
 the database over private VPC (Virtual Private Cloud) addresses. On AWS, both
-are in the same availability zone; other vendors may place them in different
-zones of the same region.
+are in the same availability zone. For other vendors, the client and database
+may be in different zones of the same region.
 
 See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
 Spare Cores Navigator runs the images.

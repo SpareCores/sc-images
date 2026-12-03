@@ -10,8 +10,8 @@ with one thread and with up to one thread per physical core.
 docker run --rm --privileged ghcr.io/sparecores/benchmark:main python /usr/local/bin/compress.py
 ```
 
-See [Docker Options](./usage.md#docker-options) for the priority production
-runs the script at.
+See [Docker Options](./usage.md#docker-options) for the priority at which
+production runs the script.
 
 ## Workload
 
@@ -39,8 +39,9 @@ runs.
 
 ## How a Measurement Works
 
-Each combination runs in its own worker process, so the script has a chance
-to survive the kernel's out-of-memory killer. A measurement works as follows:
+Each combination runs in its own worker process, so the kernel's out-of-memory
+killer can stop a worker without necessarily stopping the script. A measurement
+works as follows:
 
 1. Compresses the input once on one thread to compute the ratio, then
    decompresses it and checks that the result matches the input byte for byte.

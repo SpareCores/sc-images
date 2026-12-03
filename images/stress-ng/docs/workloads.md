@@ -10,7 +10,7 @@ stressor suite as follows:
 1. It gets the list of stressors from `stress-ng --stressors`, and keeps the
    curated stressors on that list, in alphabetical order.
 2. It runs each stress-ng stressor with one worker, then with one worker per
-   vCPU (all vCPUs available to the container), if there is more than one.
+   vCPU (all vCPUs available to the container), if there is more than one vCPU.
    Stressors run one at a time.
 3. Each run is
    `stress-ng --metrics --metrics-brief --<stressor> <workers> -t <seconds>`,

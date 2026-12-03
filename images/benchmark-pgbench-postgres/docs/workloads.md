@@ -1,7 +1,7 @@
 # Workloads
 
-The `pgbench_ro` and `pgbench_tpcb` workloads of this benchmark: the test data
-and transactions of each.
+The test data and transactions of the `pgbench_ro` and `pgbench_tpcb`
+workloads.
 
 ## `pgbench_ro`
 
@@ -30,19 +30,22 @@ which takes about 303 MiB including indexes on PostgreSQL 18:
 The harness invokes `pgbench` with `-f` [`ro_cpu_txn.sql`](../ro_cpu_txn.sql)
 and `-D scale=N`, where `N` is `SC_CPU_SCALE` (a whole number, default: `1`).
 The `-D scale=N` option multiplies most block widths inside the transaction
-(wider slices, bigger joins) without touching the underlying dataset, so a
+(wider slices, larger joins) without changing the underlying dataset, so a
 single fixed schema can represent a range of CPU intensities. Total work grows
 sub-linearly, because some blocks have fixed costs.
 
 The workload uses fixed concurrency points `{1, V/2, V, 2·V}`, where `V` is the
-database vCPU count, instead of a geometric search. This choice came out of the
+database vCPU count, instead of a geometric search. This choice followed the
 [latency and pipelining experiments](../CHANGELOG.md#latency-and-pipelining).
-The code that sets them is [`benchmark.py`](../benchmark.py).
+Throughput tends to peak near `V/2` on servers with SMT (Simultaneous
+Multithreading) and near `V` on servers without it; see the
+[SMT comparison](https://sparecores.com/article/pgbench-early-results-graviton#coming-soon).
+The code that sets the points is [`benchmark.py`](../benchmark.py).
 
-`SC_PROFILE_VUS` replaces these points. Points above the server's
-`max_connections` minus 50 are dropped, which can matter for a remote server
-with a low connection limit: the `max_connections_client_cap` output field
-shows the cap, and the summary `profile_vus` lists the points that remain.
+`SC_PROFILE_VUS` replaces these points. The benchmark drops points above
+`max_connections` minus 50; this can matter for remote targets with a low
+connection limit. The `max_connections_client_cap` output field shows this cap,
+and the summary `profile_vus` lists the points that remain.
 
 The transaction is intentionally a single SQL (Structured Query Language)
 statement whose eight blocks each touch a different PostgreSQL subsystem:

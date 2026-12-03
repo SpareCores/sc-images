@@ -24,9 +24,8 @@ type, and how throughput and latency change with the file size and the number
 of concurrent connections.
 
 We serve the files with `binserve` because it is a single binary that needs no
-tuning. Web servers such as nginx have many settings, some of them best set
-per server type, which would make a like-for-like comparison across server
-types hard.
+tuning. Web servers such as nginx have many settings, and tuning them for each
+server type would make like-for-like comparisons difficult.
 
 The web server and the load generator run side by side in the same
 container: `wrk` sends its requests to `binserve` at `localhost:8080`, over
@@ -79,7 +78,7 @@ are the following:
 
 ## Usage
 
-The image is built for AMD64 and Arm64 hosts. Run the image via Docker:
+The image is built for AMD64 and Arm64 hosts. To run it via Docker:
 
 ```bash
 docker run --rm --privileged --ulimit nofile=1048576 ghcr.io/sparecores/benchmark-web:main
@@ -122,8 +121,8 @@ the program does not answer it, this benchmark stops with
 
 Keep Docker's default network mode, as in the command above: with
 `--network host`, every loopback packet passes the host's netfilter rules
-(kube-proxy, VPN, and similar), which can lower the request rate by 20 to 30%
-at low connection counts.
+(kube-proxy, VPN, and similar). Those rules can lower the request rate by 20 to
+30% at low connection counts.
 
 See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
 Navigator runs the images.
@@ -165,16 +164,16 @@ The columns mean the following:
   `wrk` used during the configuration.
 
 The container exits with the benchmark's exit code: `0` after the sweep, even
-if `wrk`'s output could not be parsed (see [Error Checks](#limitations)), and
+when `wrk`'s output fails to parse (see [Error Checks](#limitations)), and
 `1` if the benchmark stops at startup (`Couldn't start server`, or the
 open-file limit cannot be raised; see [Docker Options](#docker-options)). An
 interrupted run (`docker stop`, Ctrl+C) exits `0` with partial or no output.
 
 For example, on an
 [`aws/m5.large`](https://sparecores.com/server/aws/m5.large) (2 vCPUs),
-serving the `1k` file with two threads, `rps` rises from 43,808 with two
-connections to 64,606 with 32 connections, while `latency` rises from 0.05 ms
-to 0.55 ms
+serving the `1k` file with two threads, `rps` increases from 43,808 with two
+connections to 64,606 with 32 connections. Average `latency` also increases
+from 0.05 ms to 0.55 ms
 ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/m5.large/0/static_web/stdout)).
 
 <!-- embed -->
@@ -199,8 +198,8 @@ In the `aws/m5.large` example, for the `1k` file at 16 connections per vCPU,
 the row with two threads (64,606 requests/s) is kept over those with
 four and eight threads. Note that the published latency is that of the
 highest-`rps` row, not the lowest latency in the group. The Navigator's Web UI
-shows these scores with charts on the page of each server type that ran it,
-for example
+shows these scores with charts on the page of each server type that ran this
+benchmark, for example
 [`aws/g5g.xlarge`](https://sparecores.com/server/aws/g5g.xlarge).
 
 ## Workload
@@ -234,8 +233,8 @@ server's vCPU count instead ([Results](#results)).
 
 Combinations with fewer connections than threads are skipped. This leaves 15
 configurations for each of the three smaller files and 12 for each of the two
-larger ones, 69 in all, whatever the CPU count. The configurations run one
-after another, with no warmup, each with the following command:
+larger ones, 69 in all, regardless of the CPU count. The configurations run
+one after another, with no warmup, each with the following command:
 
 ```bash
 wrk -d 10 -t <threads> -c <connections> http://localhost:8080/<size>
@@ -249,4 +248,4 @@ of `wrk`, which give the CPU columns of the row.
 Common terms, such as `binserve`, `wrk`, and HTTP, are defined in the
 [Spare Cores Glossary](https://docs.sparecores.com/glossary).
 
-See the [changelog](./CHANGELOG.md) for the changes to this image.
+See this image's [changelog](./CHANGELOG.md) for its history.

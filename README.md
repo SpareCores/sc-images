@@ -4,11 +4,11 @@ Spare Cores container images collect details about cloud server hardware and
 benchmark server performance for the
 [Spare Cores Navigator](https://docs.sparecores.com/overview). The Navigator's
 [Inspector](https://github.com/SpareCores/sc-inspector) runs these images on
-cloud servers and publishes the results in the Navigator.
+cloud servers, then publishes the results in the Navigator.
 
 Each image is built for `amd64` and `arm64` unless its docs say otherwise. The
-docs of each image can be found linked from the [image list](#images),
-published at `https://docs.sparecores.com/images/<image>/`.
+docs of each image are linked from the [image list](#images) and published
+at `https://docs.sparecores.com/images/<image>/`.
 
 ## Usage
 
@@ -24,9 +24,8 @@ For example, run `benchmark` with a script such as `openssl.sh`. The
 `-c 'stress-ng --cpu 1'`.
 
 Other images need extra parameters, such as environment variables or Docker
-options. Where an image has docs, its main page lists its settings, its
-output, and any extra Docker options it needs; otherwise, see its
-`Dockerfile`.
+options. For images with docs, the main page lists the settings, output, and
+extra Docker options. For other images, check the `Dockerfile`.
 
 Some images need the following extra Docker options:
 
@@ -41,13 +40,13 @@ Some images need the following extra Docker options:
   `nice -n -20`: `benchmark`, `benchmark-passmark`,
   `benchmark-pgbench-postgres`, `benchmark-postgres-server`, `benchmark-redis`,
   and `benchmark-web`. Without it, these images run at normal priority. Each
-  image's Docker options say whether `--cap-add=SYS_NICE`, which grants far
-  less, is enough.
-- **Disk access:** `--privileged --pid=host` for `benchmark-storage`. It
-  unmounts and overwrites every disk it may write to, so run it only on a
-  machine with no data to keep.
+  image's Docker options say whether the much narrower `--cap-add=SYS_NICE`
+  is enough.
+- **Disk access:** `--privileged --pid=host` for `benchmark-storage`. The
+  image unmounts and overwrites every disk it may write to, so run it only on
+  a machine with no data to keep.
 
-For how the Spare Cores Navigator runs these images, see
+To learn how the Spare Cores Navigator runs these images, see
 [Under the hood](https://docs.sparecores.com/under-the-hood/).
 
 Benchmark images run their workload under
@@ -92,7 +91,7 @@ read its output.
 
 | Image | Description | Docs |
 | ----- | ----------- | ---- |
-| [`benchmark-postgres-server`](images/benchmark-postgres-server) | PostgreSQL 18 server with default settings, used as the remote target of the PostgreSQL (pgbench) benchmark. | [Docs](https://docs.sparecores.com/images/benchmark-postgres-server/) |
+| [`benchmark-postgres-server`](images/benchmark-postgres-server) | PostgreSQL 18 server with default settings, serving as the remote target for the pgbench benchmark. | [Docs](https://docs.sparecores.com/images/benchmark-postgres-server/) |
 
 ### Base Images
 

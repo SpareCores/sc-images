@@ -1,6 +1,6 @@
 # Usage
 
-The results the PassMark image prints.
+The results that the PassMark image prints.
 
 ## Results
 
@@ -64,11 +64,11 @@ is \~1418
 The image recommends the following `docker run` option:
 
 - `--privileged` (or `--cap-add=SYS_NICE`): the harness starts PassMark with
-  `nice -n -20`, the highest scheduling priority. Without the option, `nice`
+  `nice -n -20`, the highest scheduling priority. Without it, `nice`
   prints `cannot set niceness` and PassMark runs at normal priority.
 
-See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
-Navigator runs the images.
+To learn how the Navigator runs the images, see
+[Under the hood](https://docs.sparecores.com/under-the-hood/).
 
 ## Environment Variables
 

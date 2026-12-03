@@ -1,1 +1,1 @@
-PostgreSQL 18 server with default settings, used as the remote target of the PostgreSQL (pgbench) benchmark.
+PostgreSQL 18 server with default settings, serving as the remote target for the pgbench benchmark.

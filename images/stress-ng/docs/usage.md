@@ -1,7 +1,7 @@
 # Usage
 
-How to run the stress-ng image, the `docker run` options it recommends, its
-output, and its environment variables.
+This page explains how to run the stress-ng image and describes its recommended
+`docker run` options, output, and environment variables.
 
 ## Running the Image
 
@@ -34,7 +34,7 @@ The image runs without extra `docker run` options. It recommends the following
 option:
 
 - `--cap-add=SYS_NICE` (or `--privileged`): lets a command run under
-  `nice -n -20`, as in the CPU scaling loop above, for the highest priority.
+  `nice -n -20` at the highest priority, as in the CPU scaling loop above.
   Without it, `nice` prints `nice: cannot set niceness: Permission denied` to
   stderr and the command runs at normal priority. The exit code is not
   affected. The image itself does not set a priority.
@@ -74,9 +74,9 @@ full document, see a run on a Hetzner Cloud
 
 The container exits with the benchmark's exit code, `0` on success. The script
 exits with code 0 even when some stressors fail. If `stress-ng` cannot list its
-stressors, it prints `{"error": "could not get stressor list"}` to stderr and
-exits with code 1. An interrupted run (`docker stop`, Ctrl+C) exits `0` with
-partial or no output.
+stressors, the script prints `{"error": "could not get stressor list"}` to
+stderr and exits with code 1. An interrupted run (`docker stop`, Ctrl+C) exits
+`0` with partial or no output.
 
 ### CPU Scaling Loop
 

@@ -6,13 +6,13 @@ In December 2026, the production run times moved here from the usage docs.
 
 A production run on an AWS (Amazon Web Services)
 [`m9g.16xlarge`](https://sparecores.com/server/aws/m9g.16xlarge) with 64 vCPUs
-and no GPUs measured every CPU and audio scenario at 1, 32, and 64 workers and
-took about 10 minutes
+and no GPUs measured every CPU and audio scenario at 1, 32, and 64 workers.
+It took about 10 minutes
 ([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/main/data/aws/m9g.16xlarge/0/ffmpeg)).
 
 Across the production runs that finished by November 30, 2026, with harness
 versions 3.2.1 and 3.3.0, run time ranged from about 3 minutes on servers with 2
-vCPUs to about 17 minutes on servers whose GPU scenarios ran, with a median of
+vCPUs to about 17 minutes on servers whose GPU scenarios ran. The median was
 about 10 minutes.
 
 ## NVENC Quality Matched to CPU Encodes and GPU Driver Libraries Mounted
@@ -110,10 +110,10 @@ repetitions at 2, 5, and 10 second targets. At 5 seconds, the median coefficient
 of variation was 2.2%; seven of eight codecs were within 10% after the first
 three repetitions, and only H.264 decode requested extra runs. At 2 seconds only
 six of eight were within 10%. Runs of 10 seconds were less stable because
-ambient host load drift dominated, demonstrating that a longer sample does not
-fix an uncontrolled machine. NVIDIA scenarios were discovered but skipped
-because the study host had no CUDA GPU. The `/tmp/ffmpeg-study-{2,5,10}.json`
-outputs were not checked into the repo; only the summary above was kept.
+drift in the ambient host load dominated, so a longer sample does not fix an
+uncontrolled machine. NVIDIA scenarios were discovered but skipped because
+the study host had no CUDA GPU. The `/tmp/ffmpeg-study-{2,5,10}.json` outputs
+were not checked into the repo; only the summary above was kept.
 
 A target of 5 seconds is therefore the shortest reliable default observed
 on the test host. Large machines do not automatically need longer runs: the

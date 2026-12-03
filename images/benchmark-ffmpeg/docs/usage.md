@@ -1,7 +1,7 @@
 # Usage
 
-How to run the FFmpeg image on CPUs and GPUs, how long a run takes, the Docker
-options it uses, and its environment variables.
+This page explains how to run the FFmpeg image on CPUs and GPUs and describes
+its run duration, Docker options, and environment variables.
 
 ## CPU Run
 
@@ -35,7 +35,7 @@ Before running, check the following prerequisites:
 
 - The host has an NVIDIA GPU, the NVIDIA driver, and the NVIDIA Container
   Toolkit. The image does not include the CUDA (Compute Unified Device
-  Architecture) toolkit or NVIDIA driver libraries. It loads NVENC (NVIDIA
+  Architecture) toolkit or NVIDIA driver libraries. FFmpeg loads NVENC (NVIDIA
   Video Encoder) and NVDEC (NVIDIA Video Decoder) from the host driver at run
   time.
 - `nvidia-smi` works inside the container. The harness uses it to find the
@@ -132,8 +132,8 @@ run past it count as failed. The whole run stops after
 `FFMPEG_BENCH_TIMEOUT_SECONDS` (default: 7,200s); scenarios that have not
 started by then are reported as skipped with `overall_timeout`.
 
-Total run time therefore depends on the number of scenarios that run and the
-worker counts each one measures.
+Run time depends on how many scenarios run and how many worker counts each
+scenario measures.
 
 ### Repetition Length
 
@@ -167,22 +167,22 @@ The results of such a run are not comparable with default runs.
 
 ## Docker Options
 
-The CPU and audio scenarios need no `docker run` options. The following
-options add or change scenarios:
+The CPU and audio scenarios need no `docker run` options. Add the following
+options to run or change scenarios:
 
 - `--gpus all`: optional. It passes the host's GPUs to the container; without
   it, the four GPU scenarios are skipped with `no_cuda_gpu_detected`. See
   [GPU Run](#gpu-run) for the host requirements.
-- `--shm-size`: optional. When `/dev/shm` has at least 512 MiB free, such as
-  with `--shm-size=1g`, the harness copies the test media there instead of to
-  `/tmp`.
+- `--shm-size`: optional. When `/dev/shm` has at least 512 MiB free, for
+  example with `--shm-size=1g`, the harness copies the test media there instead
+  of to `/tmp`.
 
 The resource limits in
 [Container Resource Limits](#container-resource-limits) lower the worker
 counts. The benchmark does not need `--privileged` or host networking.
 
-See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
-Spare Cores Navigator runs the images.
+To learn how the Spare Cores Navigator runs the images, see
+[Under the hood](https://docs.sparecores.com/under-the-hood/).
 
 ## Environment Variables
 

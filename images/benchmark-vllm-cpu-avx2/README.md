@@ -13,8 +13,8 @@ page covers only what this image does differently.
 
 Like the other vLLM benchmarks, this benchmark reports the latency and
 throughput metrics of each model under load; see the manual's
-[Results](../../vllm-common/README.md#results). Each line also marks the AVX2
-image and the data type that the model ran in; see [Results](#results).
+[Results](../../vllm-common/README.md#results). Each line also identifies the
+AVX2 image and the data type that the model ran in; see [Results](#results).
 
 ## Purpose
 

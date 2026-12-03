@@ -65,9 +65,9 @@ before it uses the value.
 The CI build tracking reads the same file to install `resource-tracker` on
 the build runners, but strips only whitespace from it, so keep the file to the
 bare version, with no comment. The build job of every image runs this install
-step before its build, so when the file is empty or missing, the step fails
-and no image build runs in CI: a missing file cannot be read, and an empty
-one leaves the download URL without a version. See
+step before its build. If the file is empty or missing, the step fails and CI
+builds no image. A missing file cannot be read. An empty one leaves the download
+URL with no version. See
 [CI Build Tracking](../../../docs/ci.md#ci-build-tracking).
 
 ## Local Build

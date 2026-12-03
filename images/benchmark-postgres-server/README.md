@@ -9,7 +9,7 @@ added; the image starts the server with `nice -n -20` and default settings.
 The current benchmarks do not use this image. It runs no benchmark and
 produces no benchmark results, though
 `resource-tracker` samples the server's resource usage (see [Output](#output)).
-Its container log holds only the PostgreSQL server log. The
+Its container log contains only the PostgreSQL server log. The
 [PostgreSQL (pgbench) manual](../benchmark-pgbench-postgres/README.md)
 describes how the benchmark runs `pgbench` against this server in remote mode
 and how to read its results. This page covers only how to run the server.
@@ -25,17 +25,17 @@ docker run -d --rm --name postgres-server --cap-add=SYS_NICE -p 5432:5432 \
 ```
 
 Replace `<password>` with a password of your choice. See
-[Docker Options](#docker-options) for what each option of the command does.
+[Docker Options](#docker-options) for what each option does.
 
-The benchmark does not wait for the server to accept connections: started too
-early, it exits with an error and prints no JSON. Before starting it, read the
-server log with `docker logs postgres-server`. On an empty data directory, the
-server starts listening for network connections only after the log shows
-`PostgreSQL init process complete; ready for start up.`
+The benchmark does not wait for the server to accept connections. If started
+too early, it exits with an error and prints no JSON. Before starting the
+benchmark, read the server log with `docker logs postgres-server`. On an empty
+data directory, the server starts listening for network connections only after
+the log shows `PostgreSQL init process complete; ready for start up.`
 
 To run the benchmark in
 [remote mode](../benchmark-pgbench-postgres/docs/usage.md#remote-mode) against
-the server, from the same machine or another one, and save its JSON result:
+this server from the same or another machine and save its JSON result:
 
 ```bash
 docker run --rm \
@@ -61,12 +61,12 @@ Fill in the following placeholders:
 `POSTGRES_USER` is set on the server, set `SC_DB_USER` to the same value. When
 both containers run on one machine, add `-e SC_TOPOLOGY=single_vm` to the
 benchmark command; otherwise, the benchmark records `topology` as `multi_vm` in
-its output. The setting only labels the result: no other code of the benchmark
-reads it.
+its output. The setting only labels the result; no other benchmark code reads
+it.
 
 Stop the server with `docker stop postgres-server`. Because of `--rm`, this
 also removes the container and its database. The container exits with code `0`,
-but without a clean PostgreSQL shutdown: `resource-tracker` exits on the stop
+but PostgreSQL does not shut down cleanly. `resource-tracker` exits on the stop
 signal without forwarding it, so the kernel kills the server.
 
 ### Docker Options
@@ -78,12 +78,12 @@ The image needs or recommends the following `docker run` options:
   data directory.
 - `-p 5432:5432`: publishes the server port. Without it, a benchmark on
   another machine cannot connect to the server.
-- `--cap-add=SYS_NICE` (or `--privileged`, which grants far more): lets
-  `nice -n -20` raise the server's priority. Without the option, `nice` prints
+- `--cap-add=SYS_NICE` (or `--privileged`, which grants more): lets
+  `nice -n -20` raise the server's priority. Without it, `nice` prints
   a permission warning to stderr and the server runs at normal priority.
 
-See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
-Navigator runs the images.
+To learn how the Navigator runs the images, see
+[Under the hood](https://docs.sparecores.com/under-the-hood/).
 
 ### Settings
 
@@ -99,16 +99,16 @@ To change a server setting, append the server command, `postgres`, and one
 The benchmark drops the concurrency points above the server's
 `max_connections` minus 50. Its highest default point is twice the vCPU
 count, so set `max_connections` to at least (2 × vCPU count) + 50 to keep all
-points. The benchmark logs nothing when it drops a point; the
-`max_connections_client_cap` field of `result.json` shows the cap, and the
-points above it were not measured.
+points. The benchmark does not log a message about the points it drops; the
+`max_connections_client_cap` field of `result.json` shows the cap, and points
+above it are not measured.
 
 PostgreSQL's default `max_connections` is 100, unless `initdb` lowers it for
 the host's kernel limits. A value of 100 leaves room for 50 clients. The
-default points are 1, half the vCPU count, the vCPU count, and
-twice the vCPU count. The benchmark therefore drops every point above 50: twice
-the vCPU count on servers with more than 25 vCPUs, and the vCPU count on
-servers with more than 50 vCPUs.
+default points are 1, half the vCPU count, the vCPU count, and twice the vCPU
+count. The benchmark therefore drops every point above 50: twice the vCPU
+count on servers with more than 25 vCPUs, and the vCPU count on servers with
+more than 50 vCPUs.
 
 For a server with 96 vCPUs, the following command raises `max_connections` to
 242 (2 × 96 + 50):
@@ -126,11 +126,10 @@ The container log holds the PostgreSQL server log. Read it with
 `docker logs postgres-server`.
 
 The `resource-tracker` tool samples the server's resource usage, such as CPU,
-memory, disk, and network, once per second. Only when `SENTINEL_API_TOKEN` is
-set, `resource-tracker`
+memory, disk, and network, once per second. It
 [streams these samples](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
-to the [Spare Cores Sentinel](https://sentinel.sparecores.com/) platform. A
-plain `docker run` sends nothing.
+to the [Spare Cores Sentinel](https://sentinel.sparecores.com/) platform only
+when `SENTINEL_API_TOKEN` is set. A plain `docker run` sends nothing.
 
 ## Differences from the Upstream Image
 
