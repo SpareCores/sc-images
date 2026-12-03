@@ -42,6 +42,7 @@ TARGET_URL = f"http://127.0.0.1:{VLLM_PORT}"
 OVERALL_TIMEOUT_SEC = 2 * 60 * 60
 # Free disk kept untouched next to a model download; the kubelet starts evicting pods below 1 % free.
 DISK_HEADROOM_GB = 20
+EXIT_STOP_LADDER = 3  # the controller skips the remaining models (only with BENCHMARK_VLLM_KEEP_MODELS=1)
 SERVER_START_TIMEOUT_GPU_SEC = 5 * 60
 SERVER_START_TIMEOUT_CPU_SEC = 10 * 60
 WEIGHT_DOWNLOAD_TIMEOUT_SEC = 30 * 60
@@ -897,6 +898,8 @@ def compute_budget(mode: str) -> BudgetPlan:
     available = max(0, overall - reserve)
     per_run = available // total_runs
     per_run = max(BUDGET_MIN_PER_RUN_SEC, min(BUDGET_MAX_PER_RUN_SEC, per_run))
+    # a split run (one model per process) gets the per-run budget of the full model list from its setup step
+    per_run = _env_int("BENCHMARK_VLLM_PER_RUN_BUDGET_SEC") or per_run
     return BudgetPlan(
         per_run_sec=per_run,
         total_runs=total_runs,
@@ -1902,6 +1905,18 @@ def model_fits(spec: ModelSpec, mode: str) -> bool:
     return bool(plan["runnable"])
 
 
+def keep_models() -> bool:
+    """True when an external owner (the node's fetcher) manages the model files."""
+    return environ.get("BENCHMARK_VLLM_KEEP_MODELS") == "1"
+
+
+def model_cached(spec: ModelSpec) -> bool:
+    """True when the model's Hugging Face cache folder holds a finished download."""
+    folder = Path(cli_args.models_dir) / ("models--" + spec.model_id.replace("/", "--"))
+    has_files = any((folder / "snapshots").glob("*/*"))
+    return has_files and not any((folder / "blobs").glob("*.incomplete"))
+
+
 def model_fits_disk(spec: ModelSpec) -> bool:
     """True when the weights fit the free space of `models_dir` with `DISK_HEADROOM_GB` to spare.
 
@@ -1929,6 +1944,8 @@ def download_weights(spec: ModelSpec, start_time: float) -> None:
     cost 1-2 GiB and the KV cache allocation failed. It also keeps the download out of
     the server's start timeout. On any failure vLLM downloads the files itself, as before.
     """
+    if keep_models() or model_cached(spec):
+        return
     remaining = OVERALL_TIMEOUT_SEC - (monotonic() - start_time)
     if remaining <= 0:
         return
@@ -1967,6 +1984,8 @@ def download_weights(spec: ModelSpec, start_time: float) -> None:
 
 def remove_model_cache(spec: ModelSpec) -> None:
     """Delete the model's Hugging Face cache folder: the next rungs need the space more than a re-download costs."""
+    if keep_models():
+        return
     folder = Path(cli_args.models_dir) / ("models--" + spec.model_id.replace("/", "--"))
     shutil.rmtree(folder, ignore_errors=True)
     logger.info("removed model cache %s", folder)
@@ -2901,11 +2920,32 @@ def run_probe_only(mode: str) -> None:
         server = start_server(spec.model_id, mode, 2048, spec)
         if wait_for_health(probe_health_timeout_sec(mode), server):
             logger.info("probe_ok model=%s mode=%s", spec.model_id, mode)
-            sys_exit(0)
+            return
         log_server_start_failure(mode, spec, server=server)
         sys_exit(1)
     finally:
         stop_server(server)
+
+
+def setup_result(mode: str) -> dict[str, Any]:
+    """Result of the `--probe-only --plan-only` setup step, read by the controller from stdout.
+
+    `skip` maps the vLLM model ids that cannot run on this host to the reason; `env` goes to the
+    benchmark containers: the per-run budget of the full model list, so a model run alone is tuned
+    like in a run of all models.
+    """
+    skip: dict[str, str] = {}
+    for spec in models_to_run(mode):
+        if not model_supported_on_mode(spec, mode):
+            skip[spec.model_id] = "not supported on this host type"
+        elif not model_fits(spec, mode):
+            skip[spec.model_id] = "insufficient memory"
+        elif not model_fits_disk(spec):
+            skip[spec.model_id] = "insufficient disk space"
+    env = {}
+    if autoconfig_enabled():
+        env["BENCHMARK_VLLM_PER_RUN_BUDGET_SEC"] = str(compute_budget(mode).per_run_sec)
+    return {"env": env, "skip": skip}
 
 
 def run_plan_only(mode: str) -> None:
@@ -2942,7 +2982,7 @@ def main() -> None:
 
     log_cpu_details()
     mode = detect_mode()
-    if cli_args.plan_only:
+    if cli_args.plan_only and not cli_args.probe_only:
         run_plan_only(mode)
         return
     if not shutil.which("guidellm"):
@@ -2951,7 +2991,9 @@ def main() -> None:
     if cli_args.probe_only:
         if mode == "cpu":
             log_docker_cpu_hints()
-        run_probe_only(mode)
+        run_probe_only(mode)  # exits 1 when the probe fails
+        if cli_args.plan_only:
+            print(json.dumps(setup_result(mode)))
         return
 
     check_gpu_compat(mode)
@@ -2996,7 +3038,7 @@ def main() -> None:
         if not model_fits(spec, mode):
             logger.info("Skipping %s — insufficient memory", spec.short_name)
             continue
-        if not model_fits_disk(spec):
+        if not model_cached(spec) and not model_fits_disk(spec):
             logger.info("Skipping %s — insufficient disk space", spec.short_name)
             continue
         attempted += 1
@@ -3006,6 +3048,9 @@ def main() -> None:
         finally:
             remove_model_cache(spec)
 
+    if stop_ladder and keep_models():
+        logger.error("Stopping the ladder: the remaining models are skipped")
+        sys_exit(EXIT_STOP_LADDER)
     if attempted == 0:
         logger.error("No models runnable on this host (memory/mode); not recording empty success")
         sys_exit(1)

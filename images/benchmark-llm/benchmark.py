@@ -63,7 +63,20 @@ cli_parser.add_argument(
     default=60 * 15,
     help="Timeout for downloading models in seconds.",
 )
+cli_parser.add_argument(
+    "--no-download",
+    action="store_true",
+    help="Do not download models: they must already exist in --models-dir (an external fetcher provides them), otherwise exit with code 4.",
+)
+cli_parser.add_argument(
+    "--keep-models",
+    action="store_true",
+    help="Do not delete the models after the benchmark (an external fetcher owns them).",
+)
 cli_args = cli_parser.parse_args()
+
+EXIT_STOP = 3  # the first (simplest) benchmark failed: skip the remaining models/subtasks
+EXIT_MODEL_MISSING = 4  # --no-download and the model file does not exist
 
 # #############################################################################
 
@@ -273,7 +286,8 @@ def cleanup_partially_downloaded_models(models_dir: str):
 def signal_handler(signum, frame):
     """Handle interrupt signals by cleaning up and exiting."""
     logger.info("Received interrupt signal, cleaning up...")
-    cleanup_partially_downloaded_models(cli_args.models_dir)
+    if not cli_args.no_download:  # with --no-download the .part files belong to the fetcher
+        cleanup_partially_downloaded_models(cli_args.models_dir)
     sys_exit(128 + signum)
 
 
@@ -336,21 +350,35 @@ if cli_args.version:
     print(version)
     sys_exit(0)
 
-atexit.register(remove_models, cli_args.models_dir)  # every exit path, including sys_exit and exceptions
+if not cli_args.keep_models:
+    atexit.register(remove_models, cli_args.models_dir)  # every exit path, including sys_exit and exceptions
 
-models_download_process, models_downloaded, download_speeds = (
-    download_models_background(
-        model_urls=cli_args.model_urls, models_dir=cli_args.models_dir
+if cli_args.no_download:
+    models_download_process, models_downloaded, download_speeds = None, {}, {}
+else:
+    models_download_process, models_downloaded, download_speeds = (
+        download_models_background(
+            model_urls=cli_args.model_urls, models_dir=cli_args.models_dir
+        )
     )
-)
+
+
+def stop_download():
+    if models_download_process:
+        models_download_process.terminate()
+        models_download_process.join()
 
 for model_url in cli_args.model_urls:
     model_name = model_url.split("/")[-1]
     logger.info(f"Benchmarking model {model_name} ...")
 
+    if cli_args.no_download:
+        if not path.isfile(path.join(cli_args.models_dir, model_name)):
+            logger.error(f"Model {model_name} does not exist and --no-download is set.")
+            sys_exit(EXIT_MODEL_MISSING)
     # models are downloaded in the background, so hopefully the model is already downloaded,
     # but if not, we estimate if we can finish downloading it without timing out
-    if len(download_speeds) and not models_downloaded[model_name].is_set():
+    elif len(download_speeds) and not models_downloaded[model_name].is_set():
         try:
             downloaded_file_size = (
                 path.getsize(path.join(cli_args.models_dir, model_name + ".part"))
@@ -367,17 +395,17 @@ for model_url in cli_args.model_urls:
                 f"Downloading {model_name} ({remaining_file_size:.2f} MB remaining out of {target_file_size:.2f} MB) "
                 f"would take too long with {avg_download_speed:.2f} MB/s, giving up."
             )
-            models_download_process.terminate()
-            models_download_process.join()
+            stop_download()
             sys_exit(0)
         logger.info(
             f"Waiting for {model_name} to be downloaded ({remaining_file_size:.2f} MB) ... ETA: {remaining_file_size / avg_download_speed:.2f} sec"
         )
 
-    if not models_downloaded[model_name].wait(timeout=cli_args.download_timeout):
+    if not cli_args.no_download and not models_downloaded[model_name].wait(
+        timeout=cli_args.download_timeout
+    ):
         logger.error(f"{model_name} was not downloaded in time.")
-        models_download_process.terminate()
-        models_download_process.join()
+        stop_download()
         sys_exit(0)
 
     model_path = path.join(cli_args.models_dir, model_name)
@@ -435,9 +463,8 @@ for model_url in cli_args.model_urls:
                     logger.info(
                         "Benchmarking failed with simplest task, so skipping larger models."
                     )
-                    models_download_process.terminate()
-                    models_download_process.join()
-                    sys_exit(0)
+                    stop_download()
+                    sys_exit(EXIT_STOP if cli_args.no_download else 0)
                 elif i != len(benchmark["iterations"]) - 1:
                     logger.info(
                         f"Skipping {benchmark['name']} benchmarks "
@@ -450,9 +477,8 @@ for model_url in cli_args.model_urls:
                     logger.info(
                         "Benchmarking failed with simplest task, so skipping larger models."
                     )
-                    models_download_process.terminate()
-                    models_download_process.join()
-                    sys_exit(0)
+                    stop_download()
+                    sys_exit(EXIT_STOP if cli_args.no_download else 0)
                 elif i != len(benchmark["iterations"]) - 1:
                     logger.info(
                         f"Skipping {benchmark['name']} benchmarks "
@@ -479,9 +505,8 @@ for model_url in cli_args.model_urls:
                     logger.info(
                         "Benchmarking failed with simplest task, so skipping larger models."
                     )
-                    models_download_process.terminate()
-                    models_download_process.join()
-                    sys_exit(0)
+                    stop_download()
+                    sys_exit(EXIT_STOP if cli_args.no_download else 0)
                 elif i != len(benchmark["iterations"]) - 1:
                     logger.info(
                         f"Skipping {benchmark['name']} benchmarks "
@@ -505,4 +530,5 @@ for model_url in cli_args.model_urls:
                     break
 
     # free the disk for the next models: they are downloaded in the background ahead of the benchmarks
-    unlink(model_path)
+    if not cli_args.keep_models:
+        unlink(model_path)

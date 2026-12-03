@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import benchmark as b
@@ -632,6 +634,51 @@ class DiskLadderTests(unittest.TestCase):
             b.run_model(GEMMA, "cpu", b.monotonic())
         download.assert_not_called()
         start.assert_not_called()
+
+
+class SplitRunTest(unittest.TestCase):
+    """Behaviour of one model per process: setup result, fixed budget, files owned by the fetcher."""
+
+    def test_setup_result_skips_by_model_id_and_fixes_the_budget(self) -> None:
+        with (
+            mock.patch.object(b, "models_to_run", return_value=[SMOL, GEMMA]),
+            mock.patch.object(b, "model_supported_on_mode", return_value=True),
+            mock.patch.object(b, "model_fits", side_effect=lambda spec, mode: spec is SMOL),
+            mock.patch.object(b, "model_fits_disk", return_value=True),
+            mock.patch.object(b, "autoconfig_enabled", return_value=True),
+            mock.patch.object(b, "compute_budget", return_value=chat_budget()),
+        ):
+            result = b.setup_result("cpu")
+        self.assertEqual(result["skip"], {GEMMA.model_id: "insufficient memory"})
+        self.assertEqual(result["env"], {"BENCHMARK_VLLM_PER_RUN_BUDGET_SEC": "240"})
+
+    def test_budget_env_overrides_the_computed_budget(self) -> None:
+        with mock.patch.dict(os.environ, {"BENCHMARK_VLLM_PER_RUN_BUDGET_SEC": "77"}):
+            self.assertEqual(b.compute_budget("cpu").per_run_sec, 77)
+
+    def test_keep_models_skips_download_and_removal(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"BENCHMARK_VLLM_KEEP_MODELS": "1"}),
+            mock.patch.object(b, "_weight_files_from_repo") as listing,
+            mock.patch.object(b.shutil, "rmtree") as rmtree,
+        ):
+            b.download_weights(SMOL, b.monotonic())
+            b.remove_model_cache(SMOL)
+        listing.assert_not_called()
+        rmtree.assert_not_called()
+
+    def test_populated_cache_is_not_downloaded_again(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / ("models--" + SMOL.model_id.replace("/", "--"))
+            (folder / "snapshots" / "rev").mkdir(parents=True)
+            (folder / "blobs").mkdir()
+            self.assertFalse(b.model_cached(SMOL))
+            with mock.patch.object(b.cli_args, "models_dir", tmp):
+                self.assertFalse(b.model_cached(SMOL))
+                (folder / "snapshots" / "rev" / "model.safetensors").touch()
+                self.assertTrue(b.model_cached(SMOL))
+                (folder / "blobs" / "abc.incomplete").touch()
+                self.assertFalse(b.model_cached(SMOL))
 
 
 if __name__ == "__main__":
