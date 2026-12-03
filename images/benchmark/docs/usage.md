@@ -1,7 +1,7 @@
 # Usage
 
-How to run each script of the Legacy Benchmarks image, how production runs
-it, and the image's environment variables.
+How to run each script of the Legacy Benchmarks image, the Docker option it
+needs, and its environment variables.
 
 ## Running a Script
 
@@ -44,46 +44,20 @@ The container entrypoint runs every command under Resource Tracker
 (`resource-tracker`), which samples the container's resource usage. Its metrics
 are not published.
 
-## Production Setup
+## Docker Options
 
-The [Inspector](https://docs.sparecores.com/overview#how-it-works) of Spare
-Cores Navigator runs each script as a separate task. A plain `docker run`
-differs from it as noted below.
+The image recommends the following `docker run` option:
 
-### Container Settings
+- `--privileged` (or `--cap-add=SYS_NICE`): `openssl.sh` and `bw_mem.sh` run
+  their tools under `nice -n -20`. Without the option, `nice` cannot raise the
+  priority, so they run at normal priority, and `bw_mem.sh` can print the
+  `nice` warning inside a result line; see [Output](./bw-mem.md#output).
 
-All four tasks run privileged with host networking, and each has a 1 hour
-timeout. Production runs `compress.py` and `geekbench.sh` under
-`nice -n -20` from its own command line; `openssl.sh` and `bw_mem.sh` set it
-themselves. Raising the priority needs `docker run --privileged`.
+Production also runs `compress.py` and `geekbench.sh` under `nice -n -20`; to
+match it, prefix their command with `nice -n -20`.
 
-The `geekbench` task also sets the following:
-
-- a memory limit, including swap, of 85% of available memory
-- swappiness 0
-
-### Server Coverage
-
-Production runs every task on every server type except the following:
-
-- `geekbench`: servers with more than 32 vCPUs or less than 2.1 GiB of memory
-- `compression_text` (`compress.py`): servers with less than 1 GiB of memory
-- `bw_mem`: the OVH `a10-180` and `l4-360` server types, where we experienced
-  performance issues running it
-
-The image enforces none of these limits.
-
-### Run Duration
-
-In production runs up to November 30, 2026, the median run of each task took
-the following time:
-
-| Script | Production task | Median duration (minutes) |
-| --- | --- | --- |
-| `openssl.sh` | `openssl` | \~3.8 |
-| `bw_mem.sh` | `bw_mem` | \~4.0 |
-| `geekbench.sh` | `geekbench` | \~5.9 |
-| `compress.py` | `compression_text` | \~11.4 |
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Navigator runs the images.
 
 ## Environment Variables
 

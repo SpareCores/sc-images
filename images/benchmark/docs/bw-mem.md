@@ -13,10 +13,8 @@ Benchmarks](https://sparecores.com/article/membench) article.
 docker run --rm --privileged ghcr.io/sparecores/benchmark:main bw_mem.sh
 ```
 
-In production runs up to November 30, 2026, the median run took \~4.0 minutes.
-See [Run Duration](./usage.md#run-duration) for how it was measured, and
-[Production Setup](./usage.md#production-setup) for how production runs differ
-from a plain `docker run`.
+See [Docker Options](./usage.md#docker-options) for the option the script
+needs.
 
 ## Workload
 
