@@ -159,7 +159,8 @@ and their defaults:
 The process prints one JSON line to stdout per model, workload, GuideLLM load
 stage, metric, and statistic. Logs go to stderr, including the load settings,
 each `vllm serve` command, and the cause when a server fails to start. The
-vLLM server's own log goes to a temporary file inside the container, not to
+vLLM server's own log goes to a
+[temporary file](./docs/usage.md#exit-codes) inside the container, not to
 stdout or stderr. The main fields of each line are the following:
 
 - `measurement` names the metric: `ttft`, `tpot`, `itl`, and `e2el` for
@@ -168,10 +169,12 @@ stdout or stderr. The main fields of each line are the following:
 - `percentile` is `p50`, `p95`, `p99`, or `mean` for latency, and `null` for
   throughput. The `score` field holds the value, and `unit` is `ms`,
   `tokens/sec`, or `requests/sec`.
-- `model` (the short name, such as `llama-8b`), `workload`, and `strategy`
-  identify the run, and `model_id` holds the Hugging Face model ID. The
-  `strategy` field is the GuideLLM load stage, `synchronous`, `throughput`, or
-  `constant`, and `concurrency` is its mean number of concurrent requests. The
+- `model` (the short name, such as `llama-8b`; for a `--models` entry
+  outside the default list, the last part of its Hugging Face ID),
+  `workload`, and `strategy` identify the run, and `model_id` holds the
+  Hugging Face model ID. The `strategy` field is the GuideLLM load stage,
+  `synchronous`, `throughput`, or `constant`, and `concurrency` is its mean
+  number of concurrent requests. The
   `target_rate` field is the request rate of a `constant` stage, and `null`
   when GuideLLM gives no rate, as in production `synchronous` stages.
 - `mode` is `cpu` or `gpu`, and `arch` is `amd64` or `arm64`.

@@ -60,9 +60,10 @@ Then it runs the following steps for each workload:
    not fit.
 3. Before the model's first workload that passes step 2, downloads the
    model's weight files from Hugging Face to `/models`, for up to 30 minutes.
-   The download does not count toward the server's health check wait. If it
-   fails, the harness logs a warning and starts the server anyway, which
-   downloads the files itself.
+   The download does not count toward the server's health check wait, that is,
+   the wait for its `/health` endpoint, which the harness polls every 2
+   seconds. If the download fails, the harness logs a warning and starts the
+   server anyway, which downloads the files itself.
 4. Starts `vllm serve` and waits for its health check, up to 10 minutes on
    CPUs and 5 minutes on GPUs.
 5. Runs one [GuideLLM sweep](#guidellm-sweep), and converts its results into

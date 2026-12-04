@@ -91,9 +91,13 @@ The following options run part of the harness only:
 
 - `--plan-only` prints one JSON object with the host's resources, such as its
   vCPUs, memory, NUMA (Non-Uniform Memory Access) nodes, and GPUs. For each
-  model, the object shows whether it fits in memory at the shortest workload
-  context and, if not, why; see [CPU Memory Fit](./workloads.md#cpu-memory-fit)
-  and [GPU Memory Fit](./workloads.md#gpu-memory-fit). It reads the model
+  model, the object shows whether it fits in memory (`runnable`) at the
+  shortest workload context and, if not, why (`reason`:
+  `unsupported serve configuration for mode`,
+  `authoritative Hugging Face weight/config metadata unavailable`, or
+  `weight+minimum-KV footprint exceeds host resources`); see
+  [CPU Memory Fit](./workloads.md#cpu-memory-fit) and
+  [GPU Memory Fit](./workloads.md#gpu-memory-fit). It reads the model
   metadata from Hugging Face but starts no vLLM server. On CPUs, it reads the
   host's memory, not the container's `--memory` limit. For example:
 
@@ -102,10 +106,11 @@ The following options run part of the harness only:
   ```
 
 - `--probe-only` starts the probe model, set by `VLLM_PROBE_MODEL`
-  (default: `smol-135m`, the smallest), and waits for the server's health
-  check, for up to 15 minutes on CPUs and 8 minutes on GPUs. It exits with
-  code 0 if the server started, and 1 otherwise. Production uses it to choose
-  the vLLM image; see [Production Setup](#production-setup).
+  (default: `smol-135m`, the smallest), and waits for the server's `/health`
+  endpoint (the health check), which the harness polls every 2 seconds, for up
+  to 15 minutes on CPUs and 8 minutes on GPUs. It exits with code 0 if the
+  server started, and 1 otherwise. Production uses it to choose the vLLM
+  image; see [Production Setup](#production-setup).
 
 ## Output Fields
 
@@ -135,12 +140,15 @@ The following fields read the same in both modes:
   in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0`.
 - `model_weight_gib` is the size of the model weights in GiB,
   `model_torch_dtype` the data type in the model's configuration, and
-  `model_metadata_source` where the harness read the metadata from. The
+  `model_metadata_source` where the harness read the metadata from
+  (`huggingface:file-metadata+config` or `declared-fallback`). The
   `kv_bytes_per_token_per_tp_rank` field is the key-value cache size of one
   token on each vLLM worker of a tensor-parallel group in bytes.
-- `runtime_memory` holds the key-value cache size per vLLM worker in GiB and
-  in tokens, and the `--kv-cache-memory-bytes` value that vLLM suggests, as
-  read from the server's log. It is empty when the log has none of them.
+- `runtime_memory` holds the key-value cache size per vLLM worker in GiB
+  (`kv_cache_gib_per_worker`) and in tokens (`kv_cache_tokens_per_worker`), and
+  the `--kv-cache-memory-bytes` value that vLLM suggests
+  (`suggested_kv_cache_memory_bytes`), as read from the server's log. It is
+  empty when the log has none of them.
 
 The scores cover only the requests that succeeded. When GuideLLM gives no
 separate statistics of successful requests for a metric, the scores of that
@@ -186,6 +194,11 @@ in stderr:
   [CPU Memory Fit](./workloads.md#cpu-memory-fit).
 - `Overall timeout reached`: the run reached its 2-hour stop, and the
   remaining models did not run; see [Time Budget](./workloads.md#time-budget).
+
+Each vLLM server writes its log to `/tmp/vllm-serve-*.log` in the container,
+which the harness does not delete; `--rm` removes it with the container. The
+ERROR line of a failed server quotes up to 6 matched error lines and the last 8
+lines of that log.
 
 ## Production Setup
 
@@ -275,7 +288,7 @@ the GPU count or the head count of the model.
 | `VLLM_PROBE_MODEL` | Model of `--probe-only` | `smol-135m` |
 | `VLLM_PROBE_HEALTH_TIMEOUT_CPU_SEC` | On CPUs: health check wait of `--probe-only` in seconds | `900` |
 | `VLLM_PROBE_HEALTH_TIMEOUT_GPU_SEC` | On GPUs: health check wait of `--probe-only` in seconds | `480` |
-| `GUIDELLM_CPU_SWEEP_SIZE`, `GUIDELLM_GPU_SWEEP_SIZE`, `GUIDELLM_SWEEP_SIZE` | Number of sweep stages, at least 2; the CPU or GPU variable applies in its mode | Computed; legacy: 3 |
+| `GUIDELLM_CPU_SWEEP_SIZE`, `GUIDELLM_GPU_SWEEP_SIZE`, `GUIDELLM_SWEEP_SIZE` | Number of sweep stages, at least 2; the CPU or GPU variable applies in its mode, and wins over `GUIDELLM_SWEEP_SIZE` | Computed; legacy: 3 |
 | `GUIDELLM__MAX_CONCURRENCY` | Maximum concurrent requests | Computed |
 | `GUIDELLM__MAX_WORKER_PROCESSES` | GuideLLM worker processes | Computed |
 | `GUIDELLM_MAX_REQUESTS`, `GUIDELLM_MAX_REQUESTS_CPU` | Adds a request cap (`max_requests` constraint) to each GuideLLM stage; with `BENCHMARK_VLLM_AUTOCONFIG=0`, only `GUIDELLM_MAX_REQUESTS_CPU` applies on CPUs | Unset; legacy: 25 on CPUs, 120 on GPUs |
