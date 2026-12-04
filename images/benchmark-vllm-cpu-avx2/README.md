@@ -2,8 +2,8 @@
 
 This benchmark measures how fast AMD64 CPUs with AVX2 (Advanced Vector
 Extensions 2) but without AVX-512 (Advanced Vector Extensions 512) serve LLMs
-to many concurrent requests. It runs the vLLM benchmarks on a vLLM build for
-these CPUs: it starts each default model with `vllm serve` on the CPU and
+to many concurrent requests. It runs the vLLM benchmarks on vLLM built from
+source: it starts each default model with `vllm serve` on the CPU and
 sends synthetic requests to it with GuideLLM, from one request at a time up to
 peak load.
 
@@ -22,10 +22,8 @@ This image runs the same measurements as
 [`benchmark-vllm-cpu`](../benchmark-vllm-cpu/README.md), on vLLM built from
 source instead of the
 [official vLLM CPU server image](https://hub.docker.com/r/vllm/vllm-openai-cpu)
-from Docker Hub. Both builds ship the AVX2 variant of the vLLM CPU extension,
-and `benchmark-vllm-cpu` runs on AMD64 CPUs without AVX-512 too, at the same
-throughput as this image within run-to-run noise. Production still tries this
-image after `benchmark-vllm-cpu`; see [Production Setup](#production-setup).
+from Docker Hub. Production tries this image after `benchmark-vllm-cpu`; see
+[Production Setup](#production-setup).
 See the manual's
 [Purpose](../../vllm-common/README.md#purpose) for how the vLLM benchmarks
 relate to the LLM inference speed that Spare Cores Navigator publishes.
@@ -36,17 +34,12 @@ The results of this image share the
 [limitations](../../vllm-common/README.md#limitations) of the vLLM benchmarks
 on CPUs. Note the following limitations of this image in addition:
 
-- **[No CPU Feature Check](#requirements-and-versions):** This image does not
-  check for AVX2. Production tries this image on every AMD64 server type where
-  the two earlier vLLM images fail their probes, without checking the CPU
-  flags first. See also
-  [Production Setup](#production-setup).
 - **[Data Type and Memory](#data-type):** On CPUs without AVX-512, the models
   run in float32 by default. The memory check counts the weights of a
   bfloat16 model at twice their size, because they run in float32, so a host
   can fit fewer models than a host with the same memory and bfloat16 support.
 - **[Separate vLLM Build](#requirements-and-versions):** This image runs vLLM
-  built from source for AVX2, not the official Docker Hub image that
+  built from source, not the official Docker Hub image that
   `benchmark-vllm-cpu` runs. Both images use the same vLLM version.
 
 ## Usage
@@ -80,14 +73,6 @@ take the vLLM version from the same pin, 0.27.1.
 
 The [`Dockerfile`](./Dockerfile) sets `BENCHMARK_VLLM_ALLOW_AVX2_ONLY=true`,
 which marks the results of this image; see [Results](#results).
-
-This image does not check for AVX2 itself. To check a host before a
-run, look for the `avx2` flag in `/proc/cpuinfo`; the following command prints
-`avx2` only when the CPU has it:
-
-```bash
-grep -o -m 1 avx2 /proc/cpuinfo
-```
 
 At startup, the log in stderr lists the CPU flags that the harness found, such
 as `cpu_flag_avx2=yes`, and `cpu_bf16=False` on a CPU without bfloat16 support.
