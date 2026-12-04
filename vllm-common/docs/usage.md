@@ -8,8 +8,8 @@ their output and exit codes, and how production runs them.
 The vLLM benchmarks fail with Docker's default 64 MiB `/dev/shm`, so pass
 `--shm-size=4g`. On CPUs, when it runs in Docker, the harness logs a warning
 if `/dev/shm` is smaller than 1 GiB; on GPUs, it does not warn before it
-starts. When a vLLM server fails to start on CPUs, the error in the log
-suggests `--privileged` and `--shm-size=4g`. Only `--shm-size=4g` is
+starts the server. When a vLLM server fails to start on CPUs, the error in
+the log suggests `--privileged` and `--shm-size=4g`. Only `--shm-size=4g` is
 required; `--privileged` matches production.
 
 Each image's `Dockerfile` sets `BENCHMARK_VLLM_MODE`, so the
@@ -18,8 +18,8 @@ Each image's `Dockerfile` sets `BENCHMARK_VLLM_MODE`, so the
 without GPUs, and `cpu` in the CPU images, even on a server with GPUs. Each
 image checks its hardware at startup; see its page.
 
-The `--version` option prints the pinned vLLM and GuideLLM versions and exits,
-such as:
+The `--version` option prints the pinned vLLM and GuideLLM versions and exits.
+For example:
 
 ```bash
 docker run --rm ghcr.io/sparecores/benchmark-vllm-cpu:main --version
@@ -32,14 +32,14 @@ the image. All three images take their versions from the same files in
 ## Hugging Face Access and Model Cache
 
 The container needs network access to Hugging Face: the harness reads each
-model's metadata from it, and the model weights are downloaded from it. Pass an
+model's metadata and downloads its weights from it. Pass an
 [access token](https://huggingface.co/docs/hub/security-tokens) in
 `HF_TOKEN`, which the harness uses for both; production passes the host's
 access token too.
 
 The [default models](./workloads.md#models) `gemma-2b` and `llama-8b` are gated
 models, so they need an access token from an account that has accepted their
-licenses. The harness needs one to read a gated model's metadata. Otherwise,
+licenses. The harness needs one to read a gated model's metadata. Without one,
 it logs `metadata lookup failed for <model_id>`, skips the model unless
 `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is set, and continues with the next
 model.
