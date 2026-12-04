@@ -39,8 +39,8 @@ from its `config.json` on Hugging Face first.
 
 The `llama-70b` model is 4-bit quantized with `bitsandbytes`, and vLLM serves
 it with `--quantization bitsandbytes --load-format bitsandbytes`. The harness
-treats these serve options as GPU-only, so it never runs that model on CPUs,
-where five default models run.
+treats these serve options as GPU-only, so it never runs that model on
+CPUs, and only the other five default models run there.
 
 The `--models` option replaces this list with Hugging Face model IDs or the
 short names above.
@@ -83,8 +83,8 @@ The following rules skip models or stop the run early:
   model is tried.
 - If a model's highest mean output throughput is above 0 but below 1 token per
   second, the run stops after that model.
-- If a GuideLLM run fails or times out, the lines of its partial results are
-  still written, if it saved any.
+- If a GuideLLM run fails or times out, the harness still writes the lines
+  of any partial results that GuideLLM saved.
 
 In all of these cases, the run exits with code 0 as long as it wrote at least
 one JSON line; see [Exit Codes](./usage.md#exit-codes).
@@ -142,8 +142,8 @@ data-parallel size:
   `min_concurrency` is `max(1, min(32, 4 * v), 4 * workers)`
 - **GuideLLM worker processes:** `max(1, min(32, v, max_concurrency // 8))`
 - **Sweep size:** `max(2, min(4, 2 + floor(log2(v) / 3)))`, that is, 2 below
-  8 vCPUs, 3 from 8 to 63 vCPUs, and 4 from 64 vCPUs, then reduced, down to
-  2, while the stages would be shorter than their minimum
+  8 vCPUs, 3 from 8 to 63 vCPUs, and 4 from 64 vCPUs, then reduced, to no less
+  than 2, as long as the stages would otherwise be shorter than their minimum
 - **Seconds per stage:** the [time limit](#time-budget) of the sweep divided
   by the sweep size, at most 240 seconds, and at least 25 seconds for `chat`
   and 44 seconds for `rag`, a minimum that grows with the context length
@@ -290,7 +290,7 @@ each model across the GPUs as follows:
 
 For example, on the UpCloud server with three NVIDIA L40S GPUs, `smol-135m`
 (9 attention heads) ran on all three GPUs, and `qwen-0.5b` (14 heads) and the
-models up to `phi-4` on two
+models up to `phi-4` ran on two
 ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/upcloud/GPU-32xCPU-384GB-3xL40S/0/vllm/stdout)).
 The `llama-70b` model ran with `--pipeline-parallel-size 3`
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/main/data/upcloud/GPU-32xCPU-384GB-3xL40S/0/vllm/stderr)).
@@ -319,9 +319,9 @@ memory that the container cannot use. The check works as follows:
 - If the Hugging Face metadata cannot be read and
   `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is unset, the model is skipped.
 
-On CPUs, vLLM reuses its `--gpu-memory-utilization` option, despite the name,
-to set the fraction of the NUMA node's total memory that each worker reserves
-for itself. What is left after the weights and intermediate results goes to
+Despite its name, vLLM's `--gpu-memory-utilization` option sets, on CPUs, the
+fraction of the NUMA node's total memory that each worker reserves for itself.
+What is left after the weights and intermediate results goes to
 the key-value cache, so a larger fraction lets a worker hold more requests at
 once. The harness splits
 the fraction among the workers that share a NUMA node, so that together they
@@ -347,8 +347,8 @@ needs on each GPU, without downloading the weights:
   - 0.5 GiB
 - A model fits when every GPU it uses has that much memory, both within the
   fraction of its total memory that `VLLM_GPU_MEMORY_UTILIZATION` sets
-  (default: 0.92) and within 95% of its free memory. Each GPU is checked on its
-  own, not the total memory of all GPUs.
+  (default: 0.92) and within 95% of its free memory. The check applies to each
+  GPU on its own, not to the total memory of all GPUs.
 
 A model that does not fit is skipped, and the run continues with the next one.
 Before each workload, the same check runs with the workload's context length,
@@ -368,7 +368,7 @@ the `bf16` flag on Arm64 or `avx512_bf16` on AMD64, and in float32 otherwise.
 It passes the data type to `vllm serve` as `--dtype`, and records it in the
 `dtype` field of each line's `tuning` object. Set `VLLM_CPU_DTYPE`, such as
 `-e VLLM_CPU_DTYPE=bfloat16`, to use another data type; the
-[memory check](#cpu-memory-fit) then uses the data type set.
+[memory check](#cpu-memory-fit) then uses that data type.
 
 Two server types can therefore serve the same model in different data types.
 An AMD64 CPU without AVX-512 has no `avx512_bf16` flag, so it runs the models
