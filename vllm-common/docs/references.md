@@ -3,7 +3,7 @@
 Terms of the vLLM benchmarks, alphabetized: the options and environment
 variables of vLLM, and the LLM serving terms that the manual and the images'
 pages use. Common terms
-(e.g. GuideLLM, TTFT, tensor parallelism) are defined in the
+(such as GuideLLM, TTFT, and tensor parallelism) are defined in the
 [Spare Cores Glossary](https://docs.sparecores.com/glossary).
 
 - **`bitsandbytes`**: An open-source Python library that quantizes the weights
@@ -13,22 +13,21 @@ pages use. Common terms
   [bitsandbytes on GitHub](https://github.com/bitsandbytes-foundation/bitsandbytes)
 - **data parallelism**, **Data parallelism**, **data-parallel**: A way to
   spread model training or inference across several devices by giving each a
-  full copy of the model and splitting the data or requests among them. It adds
-  throughput with each copy, but every device must hold all of the model's
-  weights, unlike tensor and pipeline parallelism, which split one model across
-  devices.
+  full copy of the model and splitting the data or requests among them. Each
+  copy adds throughput, but every device must hold all of the model's weights,
+  unlike tensor and pipeline parallelism, which split one model across devices.
   [Hugging Face docs](https://huggingface.co/docs/transformers/perf_train_gpu_many)
 - **`--dtype`**: The vLLM option that sets the data type of the model weights
   and activations, such as `bfloat16` or `float32`. With its default, `auto`,
   vLLM derives the data type from the model's configuration. A smaller data type
-  needs less memory and bandwidth per weight, but only runs fast on hardware
+  needs less memory and bandwidth per weight, but runs fast only on hardware
   that supports it.
   [vLLM engine arguments](https://docs.vllm.ai/en/latest/configuration/engine_args.html)
 - **E2EL** (End-to-End Request Latency): The time from sending a request to an
   LLM server until the last output token of its response arrives. It covers
   queuing, prompt processing, and the generation of every output token, so it
-  is the time to first token plus the generation time of the further tokens,
-  and it sets how long a full response takes.
+  is the time to first token plus the generation time of the further tokens.
+  It sets how long a full response takes.
   [NVIDIA NIM docs](https://docs.nvidia.com/nim/benchmarking/llm/latest/metrics.html)
 - **`--gpu-memory-utilization`**: The vLLM option that sets the fraction of
   device memory, from 0 to 1, that a vLLM worker may use for the model weights,
@@ -91,9 +90,9 @@ pages use. Common terms
   response takes.
   [NVIDIA NIM docs](https://docs.nvidia.com/nim/benchmarking/llm/latest/metrics.html)
 - **TPS** (Tokens per Second): The number of tokens an LLM server processes or
-  generates per second. Benchmarks count it in different ways, over output
+  generates per second. Benchmarks count it in different ways (over output
   tokens only or over prompt and output tokens, per request or summed over all
-  concurrent requests, so a TPS figure is compared only with one counted the
+  concurrent requests), so a TPS figure is comparable only with one counted the
   same way.
   [NVIDIA NIM docs](https://docs.nvidia.com/nim/benchmarking/llm/latest/metrics.html)
 - **`VLLM_CPU_OMP_THREADS_BIND`**: The environment variable of vLLM's CPU

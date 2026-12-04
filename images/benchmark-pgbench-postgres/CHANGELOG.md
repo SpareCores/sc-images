@@ -1,5 +1,51 @@
 # Changelog
 
+## Run Duration Moved From the Usage Docs
+
+In December 2026, the run duration details moved here from the usage docs.
+
+A run prepares the dataset, then measures throughput at a series of concurrency
+points in the following steps:
+
+1. Restore the dataset from a cached dump on the CDN, or build it if no dump
+   exists for it.
+2. Warm up once for `SC_WARMUP_SECONDS` (default: 120s) at the first concurrency
+   point. Before each later point, run a settle period of `SC_SETTLE_SECONDS`
+   (default: 60s) at that point's client count. Neither is measured. With
+   `SC_WARMUP_ONCE=false`, every point gets the full warmup.
+3. Measure each concurrency point for `SC_RUN_SECONDS` (default: 300s), sampling
+   1% of transaction latencies.
+4. Report the highest TPM (Transactions Per Minute) of all concurrency points
+   (and scale factors) as the score.
+
+On small servers, some `pgbench_ro` concurrency points coincide and are measured
+once, so the default duration depends on `V`, the database vCPU count, as
+follows, excluding dataset preparation:
+
+| `V` | Concurrency points | Duration |
+| --- | --- | --- |
+| 1 | 1, 2 | 13 minutes (120 + 60 + 2 × 300)s |
+| 2 | 1, 2, 4 | 19 minutes (120 + 2 × 60 + 3 × 300)s |
+| 3 | 1, 3, 6 | 19 minutes (120 + 2 × 60 + 3 × 300)s |
+| 4 or more | 1, V/2, V, 2·V | 25 minutes (120 + 3 × 60 + 4 × 300)s |
+
+**Note:** `V/2` is rounded down, so a server with 5 vCPUs measures 1, 2, 5,
+and 10 clients.
+
+For example, a production run in August 2026 on an AWS (Amazon Web Services)
+[`m9g.24xlarge`](https://sparecores.com/server/aws/m9g.24xlarge) server
+with 96 vCPUs measured 1, 48, 96, and 192 clients, with 25 minutes of warmup
+and measurement
+([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/04391b85cfeef3671492eba799d947eecd98e6cb/data/aws/m9g.24xlarge/0/pgbench_postgres_ro_durable/stdout)).
+Preparing the dataset and starting the server add to the total run time.
+
+`pgbench_tpcb` prepares and measures each scale factor in `SC_SCALEFACTORS` in
+turn, with a settle period before every point after the first warmup.
+
+Each `pgbench` call times out after its duration plus 600 seconds. Each dataset
+build or restore command times out after 4 hours; the optional dump upload has
+no timeout.
+
 ## Current `pgbench_ro` Workload: V2 Subsystem Rebalance
 
 The v2 redesign spreads transaction work across PostgreSQL executor, access
@@ -141,7 +187,7 @@ following:
 
 ### PostgreSQL Configuration Sweep
 
-Twenty-one experiments on a 32 vCPU host found a winning configuration with
+Twenty-one experiments on a host with 32 vCPUs found a configuration with
 about 20% more throughput than the baseline. The combination used modest
 `work_mem` and `io_uring`, small WAL buffers, parallel gather disabled, and
 right-sized `shared_buffers`. The results motivated per-host tuning for IaaS and

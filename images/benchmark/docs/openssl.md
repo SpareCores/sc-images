@@ -9,10 +9,8 @@ The `openssl.sh` script measures hash and cipher throughput with
 docker run --rm --privileged ghcr.io/sparecores/benchmark:main openssl.sh
 ```
 
-In production, the median run takes \~3.8 minutes. See
-[Run Duration](./usage.md#run-duration) for how it was measured, and
-[Production Setup](./usage.md#production-setup) for how production runs differ
-from a plain `docker run`.
+See [Docker Options](./usage.md#docker-options) for the option the script
+needs.
 
 ## Workload
 

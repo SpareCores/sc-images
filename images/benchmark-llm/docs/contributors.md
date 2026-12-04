@@ -33,7 +33,8 @@ CI builds the image for `amd64` and `arm64`, after the `resource-tracker` image
 it depends on.
 
 To build the image locally, run the following command from the root of the
-`sc-images` repository. The image folder is the build context:
+[`sc-images`](https://github.com/SpareCores/sc-images) repository; the image
+folder is the build context:
 
 ```bash
 docker build --build-arg LLAMA_CPP_BUILD=b4753 -t benchmark-llm images/benchmark-llm

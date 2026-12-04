@@ -4,12 +4,11 @@ Spare Cores container images collect details about cloud server hardware and
 benchmark server performance for the
 [Spare Cores Navigator](https://docs.sparecores.com/overview). The Navigator's
 [Inspector](https://github.com/SpareCores/sc-inspector) runs these images on
-cloud servers and publishes the results in the Navigator, which lists more
-than 5,000 cloud server types.
+cloud servers, then publishes the results in the Navigator.
 
 Each image is built for `amd64` and `arm64` unless its docs say otherwise. The
-docs of each image can be found linked from the [image list](#images),
-published at `https://docs.sparecores.com/images/<image>/`.
+docs of each image are linked from the [image list](#images) and published
+at `https://docs.sparecores.com/images/<image>/`.
 
 ## Usage
 
@@ -25,11 +24,8 @@ For example, run `benchmark` with a script such as `openssl.sh`. The
 `-c 'stress-ng --cpu 1'`.
 
 Other images need extra parameters, such as environment variables or Docker
-options. See the production commands and parameters in
-[`inspector/tasks.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/tasks.py)
-in the `sc-inspector` repository. Where an image has docs, its main page
-lists its settings, its output, and any extra Docker options it needs;
-otherwise, see its `Dockerfile`.
+options. For images with docs, the main page lists the settings, output, and
+extra Docker options. For other images, check the `Dockerfile`.
 
 Some images need the following extra Docker options:
 
@@ -38,22 +34,20 @@ Some images need the following extra Docker options:
 - **Shared memory:** `--shm-size=4g` for benchmarks of the
   [vLLM family](vllm-common), which fail with Docker's default 64 MiB
   `/dev/shm`.
-- **Privileged mode:** `--privileged` for `dmidecode`, `hwinfo`, and `virtualization`,
-  and for the images that raise their priority with `nice -n -20`:
-  `benchmark`, `benchmark-passmark`, `benchmark-pgbench-postgres`,
-  `benchmark-postgres-server`, `benchmark-redis`, and `benchmark-web`. Without
-  it, the `nice` images run at normal priority.
-- **Production conditions:** k8s-inspector runs the benchmark Pods privileged,
-  with host networking (`benchmark-redis` and `benchmark-web` use their own Pod
-  network namespace instead, because the host's netfilter rules slow loopback
-  traffic), and leaves the kernel's CPU vulnerability mitigations on, as the
-  earlier VM-based inspector did. Booting with `mitigations=off` would raise
-  loopback- and syscall-heavy results by about 10-19 %, but then no result
-  would be comparable with the earlier ones. The measurements are in the
-  [k8s-inspector node profile](https://github.com/SpareCores/k8s-inspector/blob/main/docs/explanation/node-profile.md#measurement-conditions).
-- **Disk access:** `--privileged --pid=host` for `benchmark-storage`. It
-  unmounts and overwrites every disk it may write to, so do not run it on a
-  machine with data you need.
+- **Hardware access:** `--privileged` for `dmidecode`, `hwinfo`, and
+  `virtualization`.
+- **Priority:** `--privileged` for the images that raise their priority with
+  `nice -n -20`: `benchmark`, `benchmark-passmark`,
+  `benchmark-pgbench-postgres`, `benchmark-postgres-server`, `benchmark-redis`,
+  and `benchmark-web`. Without it, these images run at normal priority. Each
+  image's Docker options say whether the much narrower `--cap-add=SYS_NICE`
+  is enough.
+- **Disk access:** `--privileged --pid=host` for `benchmark-storage`. The
+  image unmounts and overwrites every disk it may write to, so run it only on
+  a machine with no data to keep.
+
+To learn how the Spare Cores Navigator runs these images, see
+[Under the hood](https://docs.sparecores.com/under-the-hood/).
 
 Benchmark images run their workload under
 [`resource-tracker`](https://github.com/SpareCores/resource-tracker-rs), which
@@ -73,10 +67,10 @@ read its output.
 | [`benchmark-ffmpeg`](images/benchmark-ffmpeg) | Measures FFmpeg video and audio transcoding speed on CPUs and NVIDIA GPUs. | [Docs](https://docs.sparecores.com/images/benchmark-ffmpeg/) |
 | [`benchmark-llm`](images/benchmark-llm) | Measures low-concurrency LLM inference speed with llama.cpp on CPUs and NVIDIA GPUs. | [Docs](https://docs.sparecores.com/images/benchmark-llm/) |
 | [`benchmark-passmark`](images/benchmark-passmark) | Measures CPU and memory performance with PassMark PerformanceTest. | [Docs](https://docs.sparecores.com/images/benchmark-passmark/) |
-| [`benchmark-pgbench-postgres`](images/benchmark-pgbench-postgres) | PostgreSQL benchmark with pgbench that measures read-only transaction speed and latency on a local or remote server. | [Docs](https://docs.sparecores.com/images/benchmark-pgbench-postgres/) |
+| [`benchmark-pgbench-postgres`](images/benchmark-pgbench-postgres) | Measures PostgreSQL read-only transaction speed and latency with pgbench, on a local or remote server. | [Docs](https://docs.sparecores.com/images/benchmark-pgbench-postgres/) |
 | [`benchmark-redis`](images/benchmark-redis) | Measures Redis throughput and latency with memtier_benchmark, one server and client pair per CPU. | [Docs](https://docs.sparecores.com/images/benchmark-redis/) |
 | [`benchmark-storage`](images/benchmark-storage) | Measures raw disk speed and latency with fio, for single disks and groups of identical disks. | [Docs](https://docs.sparecores.com/images/benchmark-storage/) |
-| [`benchmark-vllm-cpu`](images/benchmark-vllm-cpu) | Measures LLM serving speed and latency with vLLM on Arm64 CPUs and on AMD64 CPUs with AVX2 or AVX-512. | [Docs](https://docs.sparecores.com/images/benchmark-vllm-cpu/) |
+| [`benchmark-vllm-cpu`](images/benchmark-vllm-cpu) | Measures LLM serving speed and latency with vLLM on Arm64 CPUs and on AMD64 CPUs with AVX2. | [Docs](https://docs.sparecores.com/images/benchmark-vllm-cpu/) |
 | [`benchmark-vllm-cpu-avx2`](images/benchmark-vllm-cpu-avx2) | Measures LLM serving speed and latency with vLLM on AMD64 CPUs with AVX2 but without AVX-512. | [Docs](https://docs.sparecores.com/images/benchmark-vllm-cpu-avx2/) |
 | [`benchmark-vllm-gpu`](images/benchmark-vllm-gpu) | Measures LLM serving speed and latency with vLLM on NVIDIA GPUs. | [Docs](https://docs.sparecores.com/images/benchmark-vllm-gpu/) |
 | [`benchmark-web`](images/benchmark-web) | Static web server benchmark, serving files with binserve and measuring throughput and latency with wrk. | [Docs](https://docs.sparecores.com/images/benchmark-web/) |
@@ -97,7 +91,7 @@ read its output.
 
 | Image | Description | Docs |
 | ----- | ----------- | ---- |
-| [`benchmark-postgres-server`](images/benchmark-postgres-server) | PostgreSQL 18 server with default settings, used as the remote target of the pgbench PostgreSQL benchmark. | [Docs](https://docs.sparecores.com/images/benchmark-postgres-server/) |
+| [`benchmark-postgres-server`](images/benchmark-postgres-server) | PostgreSQL 18 server with default settings, serving as the remote target for the pgbench benchmark. | [Docs](https://docs.sparecores.com/images/benchmark-postgres-server/) |
 
 ### Base Images
 

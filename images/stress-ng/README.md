@@ -3,8 +3,8 @@
 This benchmark measures the throughput of CPU, memory, and kernel-heavy
 workloads with `stress-ng`. It runs 85 curated stressors in seven categories,
 each for 5 seconds (15 seconds for `stream`), first with one worker and then
-with one worker per available CPU. A second mode runs the `cpu` stressor at
-increasing worker counts to trace
+with one worker per vCPU (all vCPUs available to the container). A second mode
+runs the `cpu` stressor at increasing worker counts to trace
 [how throughput scales across cores](https://sparecores.com/article/multi-core-scalability).
 
 This benchmark reports stress-ng bogo ops/s (bogus operations per second) for
@@ -14,7 +14,7 @@ mode prints one `<workers>,<bogo ops/s>` line per worker count.
 ## Purpose
 
 [Spare Cores Navigator](https://docs.sparecores.com/overview) publishes
-empirical performance measurements for over 5,000 cloud server types, such as
+empirical performance measurements for cloud server types, such as
 raw CPU speed, [memory bandwidth](../benchmark/docs/bw-mem.md), and
 [compression throughput](../benchmark/docs/compression.md). This benchmark
 covers a wide range of CPU and memory work in one run, from integer and
@@ -25,13 +25,15 @@ page faults, system calls, and timers, whose throughput on a VM is dominated by
 hypervisor overhead. These stressors are meant to expose differences in
 virtualization overhead across providers.
 
-The Navigator's Inspector uses the scaling mode to determine a server type's
-SCore (Spare Cores score). See
-[CPU Scaling Loop](./docs/workloads.md#cpu-scaling-loop). The
+The Navigator's Inspector runs the scaling mode. For each server type, its
+highest bogo ops/s across the worker counts becomes its SCore (Spare Cores
+score), the raw multi-core CPU speed. See
+[CPU Scaling Loop](./docs/workloads.md#cpu-scaling-loop). Each server page also
+shows the stressor suite's single-core and multi-core result per stressor. The
 [stress-ng CPU methods](https://sparecores.com/article/stress-ng-cpu-methods)
 article compares the `cpu` stressor's methods.
 
-The [`stress-ng-longrun`](../stress-ng-longrun) image pins an older
+The [`stress-ng-longrun`](../stress-ng-longrun/README.md) image pins an older
 `stress-ng` version for an experimental 24-hour run on a few server types. The
 run shows the following:
 
@@ -52,9 +54,9 @@ performance. The following are the main limitations:
   them.
 - **[Short, Single Runs](./docs/limitations.md#run-length):** Each stressor
   runs once for 5s (15s for `stream`), with no warm-up and no repetitions.
-- **[Logical CPUs, Not Physical Cores](./docs/limitations.md#worker-count):**
-  The multi-worker run uses one worker per logical CPU available to the
-  container, even though the output field is named `physical_cpus`.
+- **[All vCPUs, Not Physical Cores](./docs/limitations.md#worker-count):**
+  The multi-worker run uses one worker per vCPU, that is, all vCPUs available
+  to the container, even though the output field is named `physical_cpus`.
 - **[Missing Results Are `null`](./docs/limitations.md#missing-results):** A
   stressor that fails, times out, or is not supported on the CPU architecture
   is recorded as `null`, and the run still succeeds.
@@ -69,35 +71,24 @@ docker run --rm ghcr.io/sparecores/stress-ng:main \
   -c 'python3 /usr/local/bin/run_stressng_benchmarks.py' > stress-ng.json
 ```
 
-Production also runs the command under `nice -n -20`, which needs
-`--privileged`. See [Production Setup](./docs/usage.md#production-setup) for
-the production commands, including the CPU scaling loop.
-
-The stressor suite took about 7 to 66 minutes in production, about 15 minutes
-at the median. See [Run Duration](./docs/usage.md#run-duration).
-
-### Settings
-
-The following settings shorten a run, for example for a quick check; see the
-[full environment-variable reference](./docs/usage.md#environment-variables)
-for details:
-
-- `STRESSNG_QUICK=1` runs each stressor for 2 seconds instead of 5 seconds
-  (`stream` still runs for 15 seconds).
-- `STRESSNG_LIMIT=<N>` runs only the first N stressors in alphabetical order.
+See [Running the Image](./docs/usage.md#running-the-image) for the CPU scaling
+loop and [Docker Options](./docs/usage.md#docker-options) for the recommended
+`docker run` option.
 
 ### Results
 
 The stressor suite prints one JSON document to stdout when the run ends.
 The JSON document's main fields are the following:
 
-- `stressors.<name>` holds one entry per worker count: `"1"`, and the CPU
+- `stressors.<name>` holds one entry per worker count: `"1"`, and the vCPU
   count for the multi-worker run. Each entry is
   `{"bogo_ops_per_sec": <value>}`, the total across all workers, or `null` if
   the run failed.
 - `categories` lists the stressors in each of the seven categories.
 - `meta.physical_cpus` is the worker count of the multi-worker run, and
   `meta.stressor_count` the number of stressors run.
+
+The container exits with the benchmark's exit code, `0` on success.
 
 See [Output](./docs/usage.md#output) for every field.
 
@@ -108,10 +99,12 @@ This benchmark runs the following workloads:
 - **[Stressor Suite](./docs/workloads.md#stressor-suite):**
   [`run_stressng_benchmarks.py`](./run_stressng_benchmarks.py) runs 85
   stressors in seven categories, each with one worker and then one worker per
-  CPU.
-- **[CPU Scaling Loop](./docs/workloads.md#cpu-scaling-loop):** The `cpu` stressor
-  with the stress-ng div16 method runs for 10 seconds at each worker count from
-  1 up to the CPU count, with [`count.awk`](./count.awk) picking the counts.
+  vCPU.
+- **[CPU Scaling Loop](./docs/workloads.md#cpu-scaling-loop):** The `cpu`
+  stressor with the stress-ng div16 method (16-bit integer division) runs for 10
+  seconds at each worker count that [`count.awk`](./count.awk) selects: every
+  count from 1 to the vCPU count on servers with up to 32 vCPUs, and a subset
+  of them on larger servers.
 
 For more information on stressor categories and run order, see
 [Workloads](./docs/workloads.md).
@@ -127,11 +120,14 @@ single-worker throughput.
 
 The stressor suite came with
 [an upgrade from `stress-ng` 0.17.08 to 0.20.01](./CHANGELOG.md#stressor-suite-and-stress-ng-02001).
-At first, only a subset of 23 stressors also ran with all CPUs; now every
-stressor does.
 
-See the [changelog](./CHANGELOG.md) for the changes to this benchmark.
+See this image's [changelog](./CHANGELOG.md) for its history.
 
 ## References
 
 This image's [Glossary](./docs/references.md) defines its own terms.
+
+## Contributing
+
+To test this image with shorter runs, see the
+[contributor guide](./docs/contributors.md).

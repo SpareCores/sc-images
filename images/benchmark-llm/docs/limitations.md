@@ -36,7 +36,7 @@ need a rerun on every server type already measured. A newer llama.cpp build may
 be faster in general; the published results show the differences between server
 types at build `b4753`.
 
-The `--model-urls` option replaces the model list for your own runs. The
+The `--model-urls` option replaces the model list for custom runs; the
 results of such a run are not comparable with the Navigator's.
 
 ### CPU or GPU Results
@@ -46,7 +46,7 @@ Architecture) build of llama.cpp, and falls back to the CPU build if it cannot
 start, for example on a non-NVIDIA GPU or with NVIDIA driver issues. Production
 also retries a failed GPU run without GPUs. See
 [GPU Run](./usage.md#gpu-run) and
-[Production Setup](./usage.md#production-setup).
+[Docker Options](./usage.md#docker-options).
 
 The Navigator publishes the score measured on a server type, without marking
 whether it came from the GPU or the CPU. Each output line records it in
@@ -80,8 +80,8 @@ measurement has a timeout, and the following rules skip the rest of a run:
 - If a model would not finish downloading within `--download-timeout`, the
   run stops, so that model and all larger ones are skipped.
 - If the disk has too little free space for a model, only that model is
-  skipped, and the run continues with the next one. The next default models
-  are larger, so they are skipped too.
+  skipped, and the run continues with the next model. Measured models are
+  deleted, so a later, larger model can still fit.
 
 All of these paths exit with code 0, so a run with missing results looks like a
 successful run. See
@@ -115,6 +115,6 @@ stop at the 14B model.
 <!-- embed -->
 [LLM Prompt Processing of c9g.48xlarge](https://sparecores.com/embed/server/aws/c9g.48xlarge/llm_prompt)
 
-Together, the six default models take \~58 GB of disk space. This benchmark
-checks the free space of the container's root filesystem, not of `--models-dir`;
-see [Model Downloads and Disk Space](./usage.md#model-downloads-and-disk-space).
+Before each download, this benchmark skips the model if the free space of
+`--models-dir` is less than (file size × 1.1) + 20 GiB; see
+[Model Downloads and Disk Space](./usage.md#model-downloads-and-disk-space).

@@ -1,14 +1,11 @@
 # Workloads
 
-The prompt lengths, models, and run sequence of the vLLM images, and how they
-set load, parallelism, and memory fit on CPUs and GPUs.
-
 ## Prompt and Output Lengths
 
-Each workload sends synthetic prompts of a fixed length and asks for a fixed
+Each workload sends synthetic prompts of a fixed length and requests a fixed
 number of output tokens. The harness starts `vllm serve` with a context
-length (`--max-model-len`). Each workload gets a context length that fits it,
-because a shorter one needs a smaller key-value cache:
+length (`--max-model-len`) that fits the workload. A shorter context length
+needs a smaller key-value cache:
 
 | Workload | Prompt tokens | Output tokens | Context length | Runs on |
 | --- | --- | --- | --- | --- |
@@ -16,7 +13,7 @@ because a shorter one needs a smaller key-value cache:
 | `rag` | 1,024 | 256 | 4,096 | CPUs and GPUs |
 | `long` | 4,096 | 512 | 8,192 | GPUs only |
 
-Set `BENCHMARK_VLLM_WORKLOADS` to run fewer workloads, such as
+Set `BENCHMARK_VLLM_WORKLOADS` to run fewer workloads, as in
 `BENCHMARK_VLLM_WORKLOADS=chat`.
 
 ## Models
@@ -39,8 +36,8 @@ from its `config.json` on Hugging Face first.
 
 The `llama-70b` model is 4-bit quantized with `bitsandbytes`, and vLLM serves
 it with `--quantization bitsandbytes --load-format bitsandbytes`. The harness
-treats these serve options as GPU-only, so it never runs that model on CPUs,
-where five default models run.
+treats these serve options as GPU-only, so it never runs that model on
+CPUs, and only the other five default models run there.
 
 The `--models` option replaces this list with Hugging Face model IDs or the
 short names above.
@@ -48,30 +45,44 @@ short names above.
 ## Run Sequence
 
 For each model, the harness first checks that the model fits in memory; see
-[CPU Memory Fit](#cpu-memory-fit) and [GPU Memory Fit](#gpu-memory-fit). Then
-it runs the following steps for each workload:
+[CPU Memory Fit](#cpu-memory-fit) and [GPU Memory Fit](#gpu-memory-fit). It
+then checks that the model's weights plus 20 GB fit in the free space of
+`/models`; see
+[Hugging Face Access and Model Cache](./usage.md#hugging-face-access-and-model-cache).
+Then it runs the following steps for each workload:
 
 1. Computes the [load settings](#load-settings) for the workload's context
    length.
 2. Skips the workload if the model's memory plan for that context length does
    not fit.
-3. Starts `vllm serve` and waits for its health check, up to 10 minutes on
+3. Before the model's first workload that passes step 2, downloads the
+   model's weight files from Hugging Face to `/models`, for up to 30 minutes.
+   The download does not count toward the server's health check wait (the
+   wait for its `/health` endpoint, which the harness polls every 2 seconds).
+   If the download fails, the harness logs a warning and starts the server
+   anyway, and the server downloads the files itself.
+4. Starts `vllm serve` and waits for its health check, up to 10 minutes on
    CPUs and 5 minutes on GPUs.
-4. Runs one [GuideLLM sweep](#guidellm-sweep), and converts its results into
+5. Runs one [GuideLLM sweep](#guidellm-sweep), and converts its results into
    JSON lines.
-5. Stops the server: it sends `SIGTERM` to the server's process group, and
+6. Stops the server: it sends `SIGTERM` to the server's process group, and
    `SIGKILL` after 30 seconds.
+
+After the model's runs, the harness deletes the model's cache from `/models`,
+even when the model failed.
 
 The following rules skip models or stop the run early:
 
 - If a model does not fit in memory, it is skipped, and the run continues with
   the next model.
+- If a model's weights plus 20 GB do not fit in the free space of `/models`,
+  it is skipped, and the run continues with the next model.
 - If a model's server fails its health check, the run stops, and no larger
   model is tried.
 - If a model's highest mean output throughput is above 0 but below 1 token per
   second, the run stops after that model.
-- If a GuideLLM run fails or times out, the lines of its partial results are
-  still written, if it saved any.
+- If a GuideLLM run fails or times out, the harness still writes the lines
+  of any partial results that GuideLLM saved.
 
 In all of these cases, the run exits with code 0 as long as it wrote at least
 one JSON line; see [Exit Codes](./usage.md#exit-codes).
@@ -95,9 +106,9 @@ output records each stage as a `strategy`:
    synchronous and throughput stages.
 
 Each stage stops at its time limit, and the throughput stage ramps up its
-concurrency first. A stage has a request cap only when `GUIDELLM_MAX_REQUESTS`
-or, on CPUs, `GUIDELLM_MAX_REQUESTS_CPU` sets one. The GuideLLM command and
-its options are in the [harness](../benchmark.py).
+concurrency at the start. A stage has a request cap only when
+`GUIDELLM_MAX_REQUESTS` or, on CPUs, `GUIDELLM_MAX_REQUESTS_CPU` sets one. The
+GuideLLM command and its options are in the [harness](../benchmark.py).
 
 For example, on an AWS (Amazon Web Services)
 [`c8a.12xlarge`](https://sparecores.com/server/aws/c8a.12xlarge) CPU server,
@@ -125,12 +136,14 @@ On CPUs, the harness uses the following formulas for the load, where
 `workers`, the number of vLLM workers, is the tensor-parallel size times the
 data-parallel size:
 
-- **Maximum concurrency:** `max(min_concurrency, int(6 * v ** 0.65))`, where
-  `min_concurrency` is `max(1, min(32, 4 * v), 4 * workers)`
-- **GuideLLM worker processes:** `max(1, min(32, v, max_concurrency // 8))`
-- **Sweep size:** `max(2, min(4, 2 + floor(log2(v) / 3)))`, that is, 2 below
-  8 vCPUs, 3 from 8 to 63 vCPUs, and 4 from 64 vCPUs, then reduced, down to
-  2, while the stages would be shorter than their minimum
+- **Maximum concurrency:** max(`min_concurrency`, (6 × `v`^0.65) rounded down),
+  where `min_concurrency` is max(1, min(32, 4 × `v`), 4 × `workers`)
+- **GuideLLM worker processes:** max(1, min(32, `v`,
+  (`max_concurrency` / 8) rounded down))
+- **Sweep size:** max(2, min(4, 2 + (log₂(`v`) / 3) rounded down)), that is, 2
+  below 8 vCPUs, 3 from 8 to 63 vCPUs, and 4 from 64 vCPUs, then reduced (to
+  no less than 2) as long as the stages would otherwise be shorter than their
+  minimum
 - **Seconds per stage:** the [time limit](#time-budget) of the sweep divided
   by the sweep size, at most 240 seconds, and at least 25 seconds for `chat`
   and 44 seconds for `rag`, a minimum that grows with the context length
@@ -147,8 +160,8 @@ passes them to `vllm serve`:
   memory
 - **`--max-num-batched-tokens`:** the most tokens, prompt and generated
   together, that vLLM processes in one step:
-  `min(max_model_len, max(2048, int(64 * v ** 0.5)))`, where `max_model_len`
-  is the workload's context length
+  min(`max_model_len`, max(2048, (64 × √`v`) rounded down)), where
+  `max_model_len` is the workload's context length
 - **`--dtype`:** the data type; see [Data Type](#data-type)
 - **`--gpu-memory-utilization`:** the memory fraction of each vLLM worker; see
   [CPU Memory Fit](#cpu-memory-fit)
@@ -159,14 +172,17 @@ passes them to `vllm serve`:
 
 On GPUs, the harness uses the following formulas for the load:
 
-- **Maximum concurrency:** `max(64, int(8 * v ** 0.60))`
-- **GuideLLM worker processes:** `min(max(8, int(3 * v ** 0.50)), max(4, v))`
-- **Sweep size:** `max(2, min(3 + floor(log2(v) / 2), 6 + floor(log2(v) / 3)))`,
-  then reduced until the sweep fits the [time budget](#time-budget) of the run
-- **Seconds per stage:** the run budget divided by the sweep size, at least
-  `max(25, 22 * max_model_len / 2048)`, and at most 240
+- **Maximum concurrency:** max(64, (8 × `v`^0.60) rounded down)
+- **GuideLLM worker processes:**
+  min(max(8, (3 × √`v`) rounded down), max(4, `v`))
+- **Sweep size:** max(2, min(3 + (log₂(`v`) / 2) rounded down,
+  6 + (log₂(`v`) / 3) rounded down)), then reduced until the sweep fits the
+  [time budget](#time-budget) of the run
+- **Seconds per stage:** the [time limit](#time-budget) of the sweep divided
+  by the sweep size, at least
+  max(25, 22 × `max_model_len` / 2048), and at most 240
 - **Throughput-stage ramp-up in seconds:**
-  `min(10, max(2, 0.15 * seconds per stage))`
+  min(10, max(2, 0.15 × seconds per stage))
 - **Warmup:** `0.05`, so GuideLLM leaves the first 5% of each stage out of
   the results, to exclude startup effects
   ([GuideLLM](https://github.com/vllm-project/guidellm/blob/v0.7.3/README.md))
@@ -174,7 +190,7 @@ On GPUs, the harness uses the following formulas for the load:
 Production runs used the following settings. The workload columns give the
 sweep size times the seconds per stage:
 
-| Server type | vCPUs | Maximum concurrency | Workers | `chat` | `rag` | `long` |
+| Server type | vCPUs | Maximum concurrency | GuideLLM workers | `chat` | `rag` | `long` |
 | --- | --- | --- | --- | --- | --- | --- |
 | AWS `g5.16xlarge` | 64 | 97 | 24 | 6 x 40s | 5 x 48s | 2 x 120s |
 | AWS `g5.8xlarge` | 32 | 64 | 16 | 5 x 48s | 5 x 48s | 2 x 120s |
@@ -182,8 +198,8 @@ sweep size times the seconds per stage:
 The `long` workload also ran two stages of 120 seconds on the UpCloud
 [`GPU-32xCPU-384GB-3xL40S`](https://sparecores.com/server/upcloud/GPU-32xCPU-384GB-3xL40S)
 ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/upcloud/GPU-32xCPU-384GB-3xL40S/0/vllm/stdout)).
-Its minimum of 88 seconds per stage leaves room for only two stages in a run
-budget of 240 seconds.
+The `long` workload's minimum of 88 seconds per stage leaves room for only two
+stages in the sweep's time limit of 240 seconds.
 
 On GPUs, the harness also computes the vLLM server settings `max_num_seqs`,
 `max_num_batched_tokens`, `dtype`, and `kv_memory_util`, and records them in
@@ -196,8 +212,8 @@ own defaults. Set `BENCHMARK_VLLM_MAX_NUM_SEQS` or
 
 A run has an overall budget of 2 hours. The harness splits it as follows:
 
-1. It reserves 600 seconds, plus time for each server start, one per runnable
-   model and workload: 120 seconds on CPUs and 60 seconds on GPUs.
+1. It reserves 600 seconds. It also reserves time for each server start, one
+   per runnable model and workload: 120 seconds on CPUs and 60 seconds on GPUs.
 2. It divides the rest by the number of sweeps, one per model and workload.
 3. It limits each sweep to 45 to 240 seconds.
 
@@ -208,20 +224,16 @@ For example, on the `g5.16xlarge`, the log shows
 Before it starts each model, workload, and GuideLLM process, the harness
 checks the elapsed time. After 2 hours, it starts nothing new: it logs
 "Overall timeout reached" before the next model, and the models it has not
-reached do not run. This can happen, for example, when the 45-second minimum
-per sweep pushes the plan past 2 hours.
+reached do not run. This early stop can happen, for example, when the
+45-second minimum per sweep pushes the plan past 2 hours.
 
 The `--benchmark-timeout-scale` option takes a whole number, and values below
 1 act as 1. It multiplies the following limits:
 
-- The overall budget, before the split above. Each sweep stays limited to 240
-  seconds, so its stages get longer only when its budget was below 240
-  seconds without the scale.
+- The time limit of each sweep, up to 240 seconds, so its stages get longer
+  only when the unscaled limit was below 240 seconds.
 - The time limit of each GuideLLM process.
 - With `BENCHMARK_VLLM_AUTOCONFIG=0`, the time limit of each stage.
-
-The option leaves the 2-hour stop as it is, so a value above 1 does not let a
-run go on longer.
 
 ## CPU Parallelism
 
@@ -280,7 +292,7 @@ each model across the GPUs as follows:
 
 For example, on the UpCloud server with three NVIDIA L40S GPUs, `smol-135m`
 (9 attention heads) ran on all three GPUs, and `qwen-0.5b` (14 heads) and the
-models up to `phi-4` on two
+models up to `phi-4` ran on two
 ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/upcloud/GPU-32xCPU-384GB-3xL40S/0/vllm/stdout)).
 The `llama-70b` model ran with `--pipeline-parallel-size 3`
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/main/data/upcloud/GPU-32xCPU-384GB-3xL40S/0/vllm/stderr)).
@@ -309,18 +321,19 @@ memory that the container cannot use. The check works as follows:
 - If the Hugging Face metadata cannot be read and
   `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is unset, the model is skipped.
 
-On CPUs, vLLM reuses its `--gpu-memory-utilization` option, despite the name,
-to set the fraction of the NUMA node's total memory that each worker reserves
-for itself. What is left after the weights and intermediate results goes to
-the key-value cache, so a larger fraction lets a worker hold more requests at
-once. The harness splits
-the fraction among the workers that share a NUMA node, so that together they
-reserve at most 70% of the node's free memory, and caps each worker's
-fraction at 0.50. It leaves 0.8 GiB of each node for startup, and when several
-workers share a node, it lowers the 70% budget by a further 10%.
+On CPUs, despite its name, vLLM's `--gpu-memory-utilization` option sets the
+fraction of the NUMA node's total memory that each worker reserves for itself.
+What is left after the weights and intermediate results goes to the key-value
+cache, so a larger fraction lets a worker hold more requests at once. The
+harness splits the fraction among the workers that share a NUMA node, so that
+together they reserve at most 70% of the node's free memory, and caps each
+worker's fraction at 0.50. It leaves 0.8 GiB of each node for startup, and
+when several workers share a node, it multiplies the 70% budget by 0.90.
 
-Set `VLLM_CPU_GPU_MEMORY_UTILIZATION` to override the fraction. Run the image
-with `--plan-only` to see the plan of each model on a host.
+The harness records the fraction in the `kv_memory_util` field of each line's
+`tuning` object. Set `VLLM_CPU_GPU_MEMORY_UTILIZATION` to override the
+fraction. Run the image with `--plan-only` to see the plan of each model on a
+host.
 
 ## GPU Memory Fit
 
@@ -335,9 +348,10 @@ needs on each GPU, without downloading the weights:
   - the key-value cache of one sequence of the full context length, rounded
     up to blocks of 16 tokens
   - 0.5 GiB
-- A model fits when every GPU it uses has that much memory, both within 92% of
-  its total memory and within 95% of its free memory. Each GPU is checked on its
-  own, not the total memory of all GPUs.
+- A model fits when every GPU it uses has that much memory, both within the
+  fraction of its total memory that `VLLM_GPU_MEMORY_UTILIZATION` sets
+  (default: 0.92) and within 95% of its free memory. The check applies to each
+  GPU on its own, not to the total memory of all GPUs.
 
 A model that does not fit is skipped, and the run continues with the next one.
 Before each workload, the same check runs with the workload's context length,
@@ -355,9 +369,9 @@ Run the image with `--plan-only` to see the plan of each model on a host.
 On CPUs, the harness runs the models in bfloat16 when `/proc/cpuinfo` lists
 the `bf16` flag on Arm64 or `avx512_bf16` on AMD64, and in float32 otherwise.
 It passes the data type to `vllm serve` as `--dtype`, and records it in the
-`dtype` field of each line's `tuning` object. Set `VLLM_CPU_DTYPE`, such as
+`dtype` field of each line's `tuning` object. Set `VLLM_CPU_DTYPE`, as in
 `-e VLLM_CPU_DTYPE=bfloat16`, to use another data type; the
-[memory check](#cpu-memory-fit) then uses the data type set.
+[memory check](#cpu-memory-fit) then uses that data type.
 
 Two server types can therefore serve the same model in different data types.
 An AMD64 CPU without AVX-512 has no `avx512_bf16` flag, so it runs the models
@@ -367,7 +381,7 @@ bfloat16.
 
 The harness does not fall back to float16: on AWS Graviton2 CPUs, which lack
 `bf16`, the vLLM server hangs with float16, as recorded in the
-[harness](../benchmark.py).
+[harness](../benchmark.py#L1344).
 
 On GPUs, the harness does not pass `--dtype`, so vLLM picks the data type.
 
@@ -382,7 +396,7 @@ of the formulas in [Load Settings](#load-settings):
 | Maximum concurrency | 512 | 512 |
 | GuideLLM worker processes | 10 | 10 |
 | Throughput-stage ramp-up | None | None |
-| Seconds per stage | `45 + 12 * <parameters in billions>` | `40 + 8 * <parameters in billions>` |
+| Seconds per stage | `45 + 12 × <parameters in billions>` | `40 + 8 × <parameters in billions>` |
 | Request cap per stage | 25, set with `GUIDELLM_MAX_REQUESTS_CPU` | 120, set with `GUIDELLM_MAX_REQUESTS` |
 
 Legacy runs also use one vLLM server for all workloads, unless
@@ -391,5 +405,5 @@ Legacy runs also use one vLLM server for all workloads, unless
 With autoconfig on or off, set `GUIDELLM_PROFILES`, or on CPUs
 `GUIDELLM_CPU_PROFILES`, to any of `legacy`, `sync-throughput`, or `sync` (all
 three do the same) to run one synchronous and one throughput stage instead of
-a sweep, with the throughput stage at a concurrency of
+a sweep. The throughput stage runs at a concurrency of
 `GUIDELLM_THROUGHPUT_RATE` (default: 8 on CPUs, 16 on GPUs).

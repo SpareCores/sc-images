@@ -1,6 +1,29 @@
 # Changelog
 
-## 2026-11-05: Family manual
+## December 3, 2026: `--models-dir` removed
+
+The `--models-dir` option is removed: the harness always keeps the models in
+`/models`, the Hugging Face cache that the images set (`HF_HOME` and
+`HUGGINGFACE_HUB_CACHE`). To keep the models on another disk, mount it on
+`/models`.
+
+Before this change, a `--models-dir` other than `/models` moved only the
+harness's own downloads, its disk checks, and the cache deletion. `vllm serve`
+and GuideLLM still read the cache in `/models`, so they downloaded the weights
+a second time, outside the disk check and the deletion.
+
+## November 27, 2026: Disk check and model deletion
+
+Before each model, the harness checks that the model's weights plus 20 GB fit
+in the free space of the model cache, and skips the model otherwise. After a
+model's run, it deletes that model's cache, so a run needs room for its
+largest model plus 20 GB.
+
+Before this change, the only disk check was 1 GB of free space at startup, and
+every model of a run stayed in the cache, so a host directory mounted on
+`/models` let later runs reuse them.
+
+## November 5, 2026: Family manual
 
 `README.md` became the manual of the vLLM benchmarks, with
 `docs/workloads.md`, `docs/usage.md`, and `docs/contributors.md`, which
@@ -15,15 +38,15 @@ rules.
 When `BENCHMARK_VLLM_AUTOCONFIG=1` (default), the harness derives GuideLLM
 load and vLLM server knobs from **vCPU count and RAM**, then **fits them into
 the 2h overall time budget** (see `OVERALL_TIMEOUT_SEC` in `benchmark.py`).
-Load scales **sub-linearly** with vCPU (open-ended — no hard 500/512 caps),
+Load scales **sub-linearly** with vCPU (open-ended, with no hard 500/512 caps),
 but **wall time per run is capped** so a 896 vCPU box does not run for days.
 
 | Knob | Scales with vCPU | Bounded by |
 |------|------------------|------------|
-| `max_concurrency` | sub-linear (~vCPU^0.55–0.65), floored by DP replicas on CPU, at 64 on GPU | `GUIDELLM__MAX_CONCURRENCY` env override |
+| `max_concurrency` | sub-linear (\~vCPU^0.55-0.65), floored by DP replicas on CPU, at 64 on GPU | `GUIDELLM__MAX_CONCURRENCY` env override |
 | `max_seconds` per strategy | workload ctx (2048 vs 4096) + budget / sweep | rag gets ≥2× chat floor before sweep shrink; **only** per-stage limit in autoconfig |
-| `--rampup` | **not** vCPU — 15% of `max_seconds`, cap 8s on CPU, 2–10s on GPU | CPU: must leave ≥25s of the throughput stage at peak concurrency |
-| `sweep_size` | log(vCPU) capped at 4 on CPU, then **shrunk** to fit `per_run_budget` | `per_run_budget_sec` (45–240s); fewer steps for rag/long ctx |
+| `--rampup` | **not** vCPU -- 15% of `max_seconds`, cap 8s on CPU, 2-10s on GPU | CPU: must leave ≥25s of the throughput stage at peak concurrency |
+| `sweep_size` | log(vCPU) capped at 4 on CPU, then **shrunk** to fit `per_run_budget` | `per_run_budget_sec` (45-240s); fewer steps for rag/long ctx |
 | CPU TP / DP | NUMA + model size (small models get more DP replicas) | `MAX_CPU_DP`, RAM for weight copies, `BENCHMARK_VLLM_CPU_TP` / `_DP` |
 | `max_num_seqs`, KV fraction | sub-linear + model RAM | available memory |
 | dtype (CPU) | CPU flags, not model or arch | bfloat16 with `bf16` / `avx512_bf16`, else float32 |
@@ -40,15 +63,15 @@ SmolLM2-135M):
 
 `measure window` is `--max-seconds` minus throughput-stage `--rampup`.
 GuideLLM counts rampup **inside** the stage budget; vCPU-scaled rampup (old
-`v/4`, 24s at 96 cores / 30s at ≥128 with ~40s stages) left almost no time at
-peak concurrency — that was the sharp drop after 96 CPUs. Extra DP keeps small
-models at ~16 threads/rank instead of one giant OpenMP team.
+`v/4`, 24s at 96 cores / 30s at ≥128 with \~40s stages) left almost no time at
+peak concurrency -- that was the sharp drop after 96 CPUs. Extra DP keeps small
+models at \~16 threads/rank instead of one giant OpenMP team.
 
 Autoconfig runs `guidellm run --profile kind=sweep,...` with a
 `--constraint kind=max_duration` (no max-requests by default). Sweep step
 count and throughput ramp-up are profile attributes (`sweep_size`,
-`rampup_duration`) — GuideLLM 0.7+ CLI shape. A 192-vCPU metal run can
-schedule ~182 concurrent streams; a 1-vCPU box caps at 6. Subprocess wall time
+`rampup_duration`) -- GuideLLM 0.7+ CLI shape. A 192-vCPU metal run can
+schedule \~182 concurrent streams; a 1-vCPU box caps at 6. Subprocess wall time
 adds warmup, rampup, one extra stage for in-flight drain, and margin so heavy
 rag sweeps are not killed early.
 
@@ -108,10 +131,10 @@ On a **2-GPU** host, default ladder TP:
 | Gemma-2-2B | 8 | 2 | both |
 | Llama-3.1-8B | 32 | 2 | both |
 | Phi-4 | 40 | 2 | both |
-| Llama-3.3-70B bnb-4bit | — | pipeline-parallel-size 2 | both |
+| Llama-3.3-70B bnb-4bit | Not applicable | pipeline-parallel-size 2 | both |
 
 SmolLM on 2×GPU is still a real GPU run (`mode=gpu` in JSONL); `nvidia-smi
-pmon` showing ~95% SM (Streaming Multiprocessor) use on one GPU and idle on the
+pmon` showing \~95% SM (Streaming Multiprocessor) use on one GPU and idle on the
 other is expected for TP=1.
 
 ### Images and version bumps

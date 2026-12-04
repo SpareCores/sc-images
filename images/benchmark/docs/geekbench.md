@@ -10,10 +10,8 @@ instead of uploading them to the Geekbench Browser.
 docker run --rm --privileged ghcr.io/sparecores/benchmark:main geekbench.sh
 ```
 
-In production, the median run takes \~5.8 minutes. See
-[Run Duration](./usage.md#run-duration) for how it was measured, and
-[Production Setup](./usage.md#production-setup) for how production runs differ
-from a plain `docker run`.
+See [Docker Options](./usage.md#docker-options) for the priority at which
+production runs the script.
 
 ## Workload
 
@@ -42,7 +40,7 @@ container. It works as follows:
 3. Starts [`geekbench_capture.py`](../geekbench_capture.py), a local HTTPS
    server on `127.0.0.1:443`, with a self-signed certificate for
    `browser.geekbench.com` that it installs as trusted. The script exits with
-   status 1 if the server does not start within \~10 seconds.
+   code 1 if the server does not start within \~10 seconds.
 4. Runs Geekbench with `--upload`. The capture server saves the uploaded result
    document and answers as the Geekbench Browser would, so Geekbench reports a
    successful upload. Nothing is sent to the real Geekbench Browser.

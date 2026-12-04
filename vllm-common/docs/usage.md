@@ -1,52 +1,63 @@
 # Usage
 
-How to run the vLLM images, with enough shared memory and Hugging Face access,
-their output and exit codes, and how production runs them.
-
 ## Shared Memory and Versions
 
 The vLLM benchmarks fail with Docker's default 64 MiB `/dev/shm`, so pass
-`--shm-size=4g`. On CPUs, when it runs in Docker, the harness logs a warning
+`--shm-size=4g`. On CPUs, when the harness runs in Docker, it logs a warning
 if `/dev/shm` is smaller than 1 GiB; on GPUs, it does not warn before it
-starts. When a vLLM server fails to start on CPUs, the error in the log
-suggests `--privileged` and `--shm-size=4g`. Only `--shm-size=4g` is
+starts the server. When a vLLM server fails to start on CPUs, the error in
+the log suggests `--privileged` and `--shm-size=4g`. Only `--shm-size=4g` is
 required; `--privileged` matches production.
 
 Each image's `Dockerfile` sets `BENCHMARK_VLLM_MODE`, so the
 [harness](../benchmark.py) always runs in that image's mode: `gpu` in
 [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md), even
-without GPUs, and `cpu` in the CPU images, even on a server with GPUs. Each
-image checks its hardware at startup; see its page.
+without GPUs, and `cpu` in
+[`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md) and
+[`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md),
+even on a server with GPUs. Each image checks its hardware at startup; see its
+page.
 
-The `--version` option prints the pinned vLLM and GuideLLM versions and exits,
-such as:
+The `--version` option prints the pinned vLLM and GuideLLM versions and exits.
+To print the pinned versions, run:
 
 ```bash
 docker run --rm ghcr.io/sparecores/benchmark-vllm-cpu:main --version
 ```
 
-It prints `vllm=0.27.1 guidellm=0.7.3`, read from the version files built into
-the image. All three images take their versions from the same files in
-`vllm-common/`.
+It prints `vllm=0.27.1 guidellm=0.7.3`, read from the version files
+[`VLLM_VERSION`](../VLLM_VERSION) and [`GUIDELLM_VERSION`](../GUIDELLM_VERSION)
+built into the image. All three images take their versions from the same files
+in `vllm-common/`.
 
 ## Hugging Face Access and Model Cache
 
 The container needs network access to Hugging Face: the harness reads each
-model's metadata from it, and the model weights are downloaded from it. Pass an
+model's metadata and downloads its weights from it. Pass an
 [access token](https://huggingface.co/docs/hub/security-tokens) in
 `HF_TOKEN`, which the harness uses for both; production passes the host's
 access token too.
 
-The [default models](./workloads.md#models) `gemma-2b` and `llama-8b` are gated
+The [default models](./workloads.md#models)
+[`gemma-2b`](https://huggingface.co/google/gemma-2-2b-it) and
+[`llama-8b`](https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct) are gated
 models, so they need an access token from an account that has accepted their
-licenses. The harness needs one to read a gated model's metadata. Otherwise,
-it logs `metadata lookup failed for <model_id>`, skips the model unless
-`BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is set, and continues with the next
-model.
+licenses. The harness needs such a token to read a gated model's metadata.
+Without the token, it logs `metadata lookup failed for <model_id>`, skips the
+model unless `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is set, and continues
+with the next model.
 
 The harness keeps the models it downloads in `/models`, the Hugging Face
-cache that the images set (`HF_HOME` and `HUGGINGFACE_HUB_CACHE`). To keep the
-models on another disk, mount a host directory there with `-v`, such as:
+cache that the images set (`HF_HOME` and `HUGGINGFACE_HUB_CACHE`). To put the
+downloads on another disk, mount a host directory there with `-v`, such as an
+empty `models` directory:
+
+> [!CAUTION]
+> After each model's run, the harness deletes that model's folder from
+> `/models`. If a mounted Hugging Face cache already holds a default
+> model, the harness deletes that model from it.
+>
+> To keep an existing cache, mount an empty directory instead.
 
 ```bash
 docker run --rm --shm-size=4g -e HF_TOKEN -v "$PWD/models:/models" ghcr.io/sparecores/benchmark-vllm-cpu:main > results.jsonl 2> results.log
@@ -55,10 +66,15 @@ docker run --rm --shm-size=4g -e HF_TOKEN -v "$PWD/models:/models" ghcr.io/spare
 If `/models` has less than 1 GB of free space at startup, the harness exits
 with code 1. Before each model, it checks that the model's weights plus 20 GB
 fit in the free space of `/models`, and skips the model otherwise. After a
-model's run, it deletes that model's cache, so a run needs room for its
-largest model plus 20 GB, and the models are not kept between runs. It also
-caches the memory footprint it computes for each model in `.vllm-footprints/`
-under `/models`.
+model's run, it tries to delete that model's cache, so a run needs room for its
+largest model plus 20 GB: 49.3 GB on CPUs for `phi-4` (29.3 GB), and 59.5 GB
+on GPUs for `llama-70b` (39.5 GB). Production logs show these sizes
+([CPU log](https://github.com/SpareCores/sc-inspector-data/blob/a8d9ac0b626c1f9154f7decb1edbaea417f8c229/data/aws/c5.12xlarge/0/vllm/stderr),
+[GPU log](https://github.com/SpareCores/sc-inspector-data/blob/8c5e5755d5dda11efec2d0addfc728358fe80451/data/ovh/h100-380/0/vllm/stderr)).
+The harness ignores deletion errors and logs the cache as removed anyway, so a
+failed deletion leaves the files in `/models`, where they take up space in
+later runs. The harness also caches the memory
+footprint it computes for each model in `.vllm-footprints/` under `/models`.
 
 ## Run Duration
 
@@ -73,9 +89,9 @@ runs took the following times:
 | AWS [`g5.16xlarge`](https://sparecores.com/server/aws/g5.16xlarge), one NVIDIA A10G GPU | `benchmark-vllm-gpu` | 1 hour 14 minutes ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/g5.16xlarge/0/vllm/meta.json)) |
 | UpCloud [`GPU-32xCPU-384GB-3xL40S`](https://sparecores.com/server/upcloud/GPU-32xCPU-384GB-3xL40S), three NVIDIA L40S GPUs | `benchmark-vllm-gpu` | 1 hour 40 minutes ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/upcloud/GPU-32xCPU-384GB-3xL40S/0/vllm/meta.json)) |
 
-The `--benchmark-timeout-scale` option takes a whole number of 1 or more, and
-mainly extends the time limit of each GuideLLM process. It does not let a run
-go past 2 hours; see [Time Budget](./workloads.md#time-budget).
+The `--benchmark-timeout-scale` option takes a whole number of one or more, and
+extends the time limit of each GuideLLM process and of each sweep, up to 240
+seconds per sweep; see [Time Budget](./workloads.md#time-budget).
 
 ## Plan and Probe Modes
 
@@ -83,21 +99,27 @@ The following options run part of the harness only:
 
 - `--plan-only` prints one JSON object with the host's resources, such as its
   vCPUs, memory, NUMA (Non-Uniform Memory Access) nodes, and GPUs. For each
-  model, the object shows whether it fits in memory at the shortest workload
-  context and, if not, why; see [CPU Memory Fit](./workloads.md#cpu-memory-fit)
-  and [GPU Memory Fit](./workloads.md#gpu-memory-fit). It reads the model
+  model, the object shows whether it fits in memory (`runnable`) at the
+  shortest workload context and, if not, why (`reason`:
+  `unsupported serve configuration for mode`,
+  `authoritative Hugging Face weight/config metadata unavailable`, or
+  `weight+minimum-KV footprint exceeds host resources`); see
+  [CPU Memory Fit](./workloads.md#cpu-memory-fit) and
+  [GPU Memory Fit](./workloads.md#gpu-memory-fit). It reads the model
   metadata from Hugging Face but starts no vLLM server. On CPUs, it reads the
-  host's memory, not the container's `--memory` limit. For example:
+  host's memory, not the container's `--memory` limit. To print the plan of a
+  CPU host:
 
   ```bash
   docker run --rm -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu:main --plan-only
   ```
 
-- `--probe-only` starts the smallest model, set by `VLLM_PROBE_MODEL`
-  (default: `smol-135m`), and waits for the server's health check, for up to
-  15 minutes on CPUs and 8 minutes on GPUs. It exits with code 0 if the server
-  started, and 1 otherwise. Production uses it to choose the vLLM image; see
-  [Production Setup](#production-setup).
+- `--probe-only` starts the probe model, set by `VLLM_PROBE_MODEL`
+  (default: `smol-135m`, the smallest), and waits for the server's `/health`
+  endpoint (the health check) for up to 15 minutes on CPUs and 8 minutes on
+  GPUs. The harness polls the endpoint every 2 seconds. It exits with code 0 if
+  the server started, and 1 otherwise. Production uses it to choose the vLLM
+  image; see [Production Setup](#production-setup).
 
 ## Output Fields
 
@@ -115,33 +137,29 @@ GPU runs, or read differently on each:
 | `omp_threads_bind` | The CPUs of each vLLM worker, separated by vertical bars, such as `0-15\|16-31\|32-46` for three workers | `null` |
 | `gpu_count` | 0 | The number of GPUs |
 | `gpu_model`, `total_vram_gb` | Describe GPU runs; ignore them | The name of the first GPU, and the memory of all GPUs together in GiB |
-| `tuning` | The GuideLLM load and the vLLM server settings, passed to `vllm serve`; see [Load Settings](./workloads.md#load-settings) | The GuideLLM load; the vLLM server settings are computed but not passed to `vllm serve` |
+| `tuning` | The GuideLLM load, such as `max_concurrency` and `sweep_size`, and the vLLM server settings `max_num_seqs`, `max_num_batched_tokens`, `dtype`, and `kv_memory_util`, passed to `vllm serve`; its `gpu_memory_util` value applies to GPU runs only; see [Load Settings](./workloads.md#load-settings) | The GuideLLM load; the vLLM server settings are computed but not passed to `vllm serve` |
 
 The following fields read the same in both modes:
 
-- `tuning` holds the GuideLLM load, such as `max_concurrency` and
-  `sweep_size`, and the vLLM server settings `max_num_seqs`,
-  `max_num_batched_tokens`, `dtype`, and `kv_memory_util`. Its
-  `gpu_memory_util` value applies to GPU runs only.
-- `tuning_version` is the version of the rules that compute these settings, 9
-  in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0`.
-- `model_weight_gib` is the size of the model weights in GiB,
-  `model_torch_dtype` the data type in the model's configuration, and
-  `model_metadata_source` where the harness read the metadata from. The
-  `kv_bytes_per_token_per_tp_rank` field is the key-value cache size of one
-  token on each vLLM worker of a tensor-parallel group in bytes.
-- `runtime_memory` holds the key-value cache size per vLLM worker in GiB and
-  in tokens, and the `--kv-cache-memory-bytes` value that vLLM suggests, as
-  read from the server's log. It is empty when the log has none of them.
+| Field | Meaning |
+| --- | --- |
+| `tuning_version` | The version of the rules that compute the `tuning` settings, 9 in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0` |
+| `model_weight_gib` | The size of the model weights in GiB |
+| `model_torch_dtype` | The data type in the model's configuration |
+| `model_metadata_source` | Where the harness read the metadata from (`huggingface:file-metadata+config` or `declared-fallback`) |
+| `kv_bytes_per_token_per_tp_rank` | The size in bytes of one token's key-value cache on each vLLM worker of a tensor-parallel group |
+| `runtime_memory` | The key-value cache size per vLLM worker in GiB (`kv_cache_gib_per_worker`) and in tokens (`kv_cache_tokens_per_worker`), and the `--kv-cache-memory-bytes` value that vLLM suggests (`suggested_kv_cache_memory_bytes`), as read from the server's log. It is empty when the log has none of them |
 
-The scores cover only the requests that succeeded. For a metric that GuideLLM
-gives no separate statistics of successful requests for, they cover all
-requests, failed ones included. The output does not record how many requests
-failed.
+The scores cover only the requests that succeeded. When GuideLLM gives no
+separate statistics of successful requests for a metric, the scores of that
+metric cover all requests, failed ones included. The output does not record
+how many requests failed.
 
 ## Exit Codes
 
-The harness exits with one of the following codes:
+Exit code 0 does not mean that every model ran, so check which lines are
+present in stdout and which of the messages below are in stderr. The harness
+exits with one of the following codes:
 
 - **0:** it wrote at least one JSON line, even if it skipped models or
   workloads, or stopped early.
@@ -150,20 +168,38 @@ The harness exits with one of the following codes:
   - The `guidellm` command is missing.
   - No model could run, for example because none fits in memory.
   - No JSON line was written.
-  - On GPUs, every visible GPU has a compute capability below 8.0; see
+  - On GPUs, the GPUs have a compute capability below 8.0; see
     [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md).
 
-Check which lines are present in stdout, and look for the following messages
-in stderr:
+The following messages in stderr explain a skipped model or an early stop:
 
 - `metadata lookup failed for <model_id>`: the model's Hugging Face metadata
   could not be read; see
   [Hugging Face Access and Model Cache](#hugging-face-access-and-model-cache).
+- `Skipping <model> — insufficient memory`: the model does not fit in the
+  memory of each NUMA node or each GPU; see
+  [CPU Memory Fit](./workloads.md#cpu-memory-fit) and
+  [GPU Memory Fit](./workloads.md#gpu-memory-fit).
+- `Skipping <model> — insufficient disk space`: the model's weights plus 20 GB
+  do not fit in the free space of `/models`; see
+  [Hugging Face Access and Model Cache](#hugging-face-access-and-model-cache).
+- `weight file list failed for <model>` or
+  `weight download failed for <model>`, as a warning: the harness could not
+  download the weights before starting the server; the server starts anyway
+  and downloads them itself; see [Run Sequence](./workloads.md#run-sequence).
+- `Server failed to become healthy for <model>; stopping ladder`: the model's
+  server did not start, and no larger model runs; see
+  [Run Sequence](./workloads.md#run-sequence).
 - `Skipping <model> workload=<name> — insufficient KV cache headroom`: on
   CPUs, the workload's key-value cache did not fit in memory; see
   [CPU Memory Fit](./workloads.md#cpu-memory-fit).
 - `Overall timeout reached`: the run reached its 2-hour stop, and the
   remaining models did not run; see [Time Budget](./workloads.md#time-budget).
+
+Each vLLM server writes its log to `/tmp/vllm-serve-*.log` in the container.
+The harness does not delete these logs; `--rm` removes them with the
+container. The ERROR line of a failed server quotes up to six matched error
+lines and the last eight lines of that log.
 
 ## Production Setup
 
@@ -176,7 +212,7 @@ memory from this task. The task uses the following settings:
 
 | Setting | Production | Plain `docker run` |
 | --- | --- | --- |
-| Image | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md) first, then [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md), then [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md). The GPU image is skipped on servers without GPUs or with every GPU below compute capability 8.0, and `benchmark-vllm-cpu-avx2` on Arm64. Each image first runs `--probe-only`, for at most 18 minutes, and the first that exits with code 0 runs the full benchmark, with no fallback after that. | Only the image passed to `docker run`, with no `--probe-only` step first and no fallback to another image |
+| Image | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md) first, then [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md), then [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md); see the rules below the table | Only the image passed to `docker run`, with no `--probe-only` step first and no fallback to another image |
 | GPUs | All GPUs | As passed with `--gpus` |
 | Shared memory | 4 GiB | 64 MiB, unless `--shm-size` is passed |
 | Privileges | Privileged | Not privileged, unless `--privileged` is passed |
@@ -186,8 +222,16 @@ memory from this task. The task uses the following settings:
 | Overall timeout | 3 hours | None, only the harness's own 2-hour budget |
 | Other tasks | Not run in parallel with other benchmarks | Whatever else runs on the host at the same time |
 
-To reproduce the memory limit, pass `--memory=<limit> --memory-swap=<limit>
---memory-swappiness=0`, with `<limit>` set to 85% of the host's available
+Production picks the image as follows:
+
+- The GPU image is skipped on servers without GPUs or with GPUs below compute
+  capability 8.0, and `benchmark-vllm-cpu-avx2` is skipped on Arm64.
+- Each image first runs `--probe-only`, for at most 18 minutes.
+- The first image that exits with code 0 runs the full benchmark, with no
+  fallback after that.
+
+To reproduce the memory limit, pass `--memory=<limit>`, `--memory-swap=<limit>`,
+and `--memory-swappiness=0`, with `<limit>` set to 85% of the host's available
 memory; the same value for `--memory-swap` disables swap. Production reads
 the memory that Linux reports as available, the `available` column of
 `free -g` in GiB. Write the limit with a unit: for example, with 40 GiB
@@ -212,8 +256,8 @@ Pass the following options after the image name. See
 
 | Option | Meaning | Default |
 | --- | --- | --- |
-| `--models` | Hugging Face model IDs, or short names of the [default models](./workloads.md#models), to run instead of the default models, separated by spaces, such as `qwen-0.5b <owner>/<model>` | The six default models on GPUs, and the five that run on CPUs |
-| `--benchmark-timeout-scale` | Whole number of 1 or more that multiplies the time limits of GuideLLM, but not the 2-hour stop; see [Time Budget](./workloads.md#time-budget) | `1` |
+| `--models` | Hugging Face model IDs, or short names of the [default models](./workloads.md#models), to run instead of the default models, separated by spaces, as in `qwen-0.5b <owner>/<model>` | The six default models on GPUs, and the five that run on CPUs |
+| `--benchmark-timeout-scale` | Whole number of 1 or more that multiplies the time limits of GuideLLM and of each sweep; see [Time Budget](./workloads.md#time-budget) | `1` |
 | `--probe-only` | Start the probe model, wait for its health check, and exit | Off |
 | `--plan-only` | Print the host's resources and whether each model fits in memory, as JSON, without starting vLLM | Off |
 | `--version` | Print the pinned vLLM and GuideLLM versions and exit | Off |
@@ -222,8 +266,8 @@ Pass the following options after the image name. See
 
 A default marked "legacy" applies with `BENCHMARK_VLLM_AUTOCONFIG=0`; see
 [Legacy Settings](./workloads.md#legacy-settings). If a row lists two
-variables and both are set, the first wins. The harness does not check the GPU tensor-parallel override against
-the GPU count or the head count of the model.
+variables and both are set, the first wins. The harness does not check the GPU
+tensor-parallel override against the GPU count or the head count of the model.
 
 | Variable | Meaning | Default |
 | --- | --- | --- |
@@ -253,7 +297,7 @@ the GPU count or the head count of the model.
 | `VLLM_PROBE_MODEL` | Model of `--probe-only` | `smol-135m` |
 | `VLLM_PROBE_HEALTH_TIMEOUT_CPU_SEC` | On CPUs: health check wait of `--probe-only` in seconds | `900` |
 | `VLLM_PROBE_HEALTH_TIMEOUT_GPU_SEC` | On GPUs: health check wait of `--probe-only` in seconds | `480` |
-| `GUIDELLM_CPU_SWEEP_SIZE`, `GUIDELLM_GPU_SWEEP_SIZE`, `GUIDELLM_SWEEP_SIZE` | Number of sweep stages, at least 2; the CPU or GPU variable applies in its mode | Computed; legacy: 3 |
+| `GUIDELLM_CPU_SWEEP_SIZE`, `GUIDELLM_GPU_SWEEP_SIZE`, `GUIDELLM_SWEEP_SIZE` | Number of sweep stages, at least 2; the CPU or GPU variable applies in its mode, and wins over `GUIDELLM_SWEEP_SIZE` | Computed; legacy: 3 |
 | `GUIDELLM__MAX_CONCURRENCY` | Maximum concurrent requests | Computed |
 | `GUIDELLM__MAX_WORKER_PROCESSES` | GuideLLM worker processes | Computed |
 | `GUIDELLM_MAX_REQUESTS`, `GUIDELLM_MAX_REQUESTS_CPU` | Adds a request cap (`max_requests` constraint) to each GuideLLM stage; with `BENCHMARK_VLLM_AUTOCONFIG=0`, only `GUIDELLM_MAX_REQUESTS_CPU` applies on CPUs | Unset; legacy: 25 on CPUs, 120 on GPUs |

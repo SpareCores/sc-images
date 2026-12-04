@@ -20,7 +20,7 @@ MP3, or FLAC. The audio scenarios run on the CPU only; see
 | `mp3_192k` | `libmp3lame` | 192 kbps | 44.1 kHz |
 | `flac_lossless` | `flac` (FFmpeg's native FLAC encoder) | Compression level 5 | 44.1 kHz |
 
-The `opus_128k` workload uses 48 kHz because `libopus` accepts only 8, 12, 16,
+The `opus_128k` scenario uses 48 kHz because `libopus` accepts only 8, 12, 16,
 24, or 48 kHz, not the sample's 44.1 kHz.
 
 Audio results are reported as `audio_seconds_per_sec`: seconds of audio
@@ -105,9 +105,8 @@ the following steps:
 2. The harness records the start time, then closes the pipe. Closing it
    ends every worker's wait at the same moment, and each worker starts its
    `ffmpeg` command. The start time comes from a monotonic clock, which only
-   moves forward and is not changed by system time adjustments such as NTP
-   (Network Time Protocol) corrections, so the measured wall time cannot
-   jump.
+   moves forward and is not affected by jumps in the system time, so the
+   measured wall time cannot change abruptly.
 3. It records each worker's exit time and exit code. The wall time is the time
    from the release to the last exit, so process startup and teardown are
    included.
@@ -115,8 +114,8 @@ the following steps:
    wall time. For video, the media length is converted to frames with
    the clip's frame rate.
 
-The harness never adds up the speed that each `ffmpeg` process reports for
-itself. Workers that time out are stopped, recorded with exit code 124, and
+The harness does not sum the `speed` value that each `ffmpeg` process reports
+for itself. Workers that time out are stopped, recorded with exit code 124, and
 count as failed. Encoded output goes to the null muxer and is discarded; see
 [Storage and Output](./limitations.md#storage-and-output).
 

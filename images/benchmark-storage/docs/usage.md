@@ -1,14 +1,16 @@
 # Usage
 
-How to run the Storage image safely, how production runs it, how long a run
-takes, its output, and its environment variables.
+This page explains how to run the Storage image safely, which Docker options it
+needs, how long a run takes, its output, and its environment variables.
 
 ## Disk Safety
 
 This benchmark decides for each disk whether it may write to it. Disks it may
 write to (`read_write`) are filled and overwritten, and discarded first if they
 support it. Their previous data is lost. Run it only on ephemeral servers,
-never on production or similar systems.
+never on production or similar systems. The image does not check whether it
+runs on an ephemeral server. It also makes no distinction between bundled disks
+and other disks.
 
 [`benchmark.py`](../benchmark.py) checks each disk in the following order:
 
@@ -30,51 +32,48 @@ This benchmark never remounts a filesystem after unmounting it, and the write
 tests overwrite its data.
 
 Before every write test, this benchmark checks the disks again and skips the
-test if a disk is mounted, used as swap, or held again. The `fio` tool also runs with
-`allow_mounted_write=0`, and read tests run with `fio --readonly`.
+test if a disk is mounted, used as swap, or held by another device. The `fio`
+tool also runs with `allow_mounted_write=0`, and read tests run with
+`fio --readonly`.
 
 The mount checks read the host's mount table from `/proc/1/mountinfo` and
 unmount through `nsenter` in the host's mount namespace. Both need
-`--pid=host`. This benchmark does not check if it runs in the host's PID
-(Process Identifier) namespace.
+`--pid=host`. Without it, `/proc/1/mountinfo` is the container's own mount
+table, and disks in use on the host may look free. Before any test, this
+benchmark compares its mount namespace with that of PID (Process Identifier) 1,
+or, if it cannot read the namespaces, the two mount tables:
 
-Note that `SC_STORAGE_UMOUNT=0` does not protect the disks that step 2 marks
+- If they differ, it runs.
+- If they match and it detects a container, it refuses to run and prints the
+  reason to stderr. Set `SC_STORAGE_ALLOW_NO_HOST_PID=1` to log the reason as
+  a warning and run anyway.
+- If they match and it detects no container, it runs, because outside a
+  container PID 1's mount table is the host's.
+- If it can read neither the namespaces nor the mount tables, it refuses to
+  run, even outside a container and with `SC_STORAGE_ALLOW_NO_HOST_PID=1`.
+
+`SC_STORAGE_UMOUNT=0` does not protect the disks that step 2 marks
 `read_write`: this benchmark always writes to them. There is no setting for a
 read-only run.
 
-## Production Setup
+## Docker Options
 
-Production runs the container with the following settings:
+The image needs the following `docker run` options:
 
-- `--privileged`, `--pid=host`, and host networking
-- a timeout of 1 hour
-- after the benchmarks that have a set priority, because this benchmark may
-  unmount and overwrite free disks
-- Resource Tracker settings, so the tracker that wraps this benchmark
-  [streams](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
-  the run's resource usage to the
-  [Spare Cores Sentinel](https://sentinel.sparecores.com/) platform
+- `--privileged`: gives the container raw access to the host's disks, which
+  the tests, `blkdiscard`, and `smartctl` need.
+- `--pid=host`: lets the container read the host's mount table and unmount
+  filesystems in the host's mount namespace. Without it, PID 1 shares the
+  benchmark's mount namespace, so the benchmark refuses to run and exits with a
+  non-zero code, unless `SC_STORAGE_ALLOW_NO_HOST_PID=1` is set. The check
+  cannot tell the host from another container: `--pid=container:<name>` passes
+  it, but the benchmark then reads that container's mount table, not the
+  host's. See [Disk Safety](#disk-safety).
 
-A plain `docker run` with `--privileged --pid=host` runs the same tests, but
-without host networking and without the Resource Tracker settings.
-
-Production runs this benchmark on ephemeral servers, on every server type with
-bundled storage: the
-[`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
-file in `sc-crawler` skips only server types without it. The image does not
-check whether it runs on an ephemeral server, and does not tell bundled disks
-apart from other disks.
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Navigator runs the images.
 
 ## Run Duration
-
-A run took about 21 minutes on GCP (Google Cloud Platform)
-[`c4a-standard-16-lssd`](https://sparecores.com/server/gcp/c4a-standard-16-lssd)
-([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/main/data/gcp/c4a-standard-16-lssd/0/storage)),
-with four local NVMe (Non-Volatile Memory Express) drives, and about 22
-minutes on OVHcloud
-[`i1-90`](https://sparecores.com/server/ovh/i1-90)
-([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/main/data/ovh/i1-90/0/storage)),
-with two NVMe drives.
 
 The following settings make up most of the time:
 
@@ -86,7 +85,7 @@ The following settings make up most of the time:
 
 Before running, this benchmark estimates the total test time, counting 2 seconds
 of `fio` overhead per test. If the estimate exceeds `SC_STORAGE_BUDGET_S`
-(2400s), it takes the following steps until the plan fits:
+(2,400s), it takes the following steps until the plan fits:
 
 1. Shorten read tests, down to `SC_STORAGE_MIN_RUNTIME_S` (5s).
 2. Shorten write tests, down to `SC_STORAGE_MIN_WRITE_RUNTIME_S` (15s).
@@ -95,16 +94,16 @@ of `fio` overhead per test. If the estimate exceeds `SC_STORAGE_BUDGET_S`
 
 Dropped tests are listed in `skipped` with the reason `time budget`. The
 estimate leaves out the discard and the health snapshots, so a run can take
-longer than the estimate. The `config` field records the runtimes actually used
+longer than the estimate. The `config` field records the runtimes used
 and the estimate.
 
 ## Output
 
-This benchmark prints one JSON document to stdout. It always exits with code 0
-once the run completes; a failed test records its error in its own `error`
-field. Progress goes to stderr, one timestamped line per step, with per-test
-IOPS (Input/Output Operations Per Second), MiB/s, and 99th-percentile latency
-in microseconds.
+This benchmark prints one JSON document to stdout. The container returns the
+benchmark's exit code (`0` on success). A failed test records its error in its
+own `error` field but leaves the exit code unchanged. Progress goes to stderr,
+one timestamped line per step, with per-test IOPS (Input/Output Operations Per
+Second), MiB/s, and 99th-percentile latency in microseconds.
 
 ### Top-Level Fields
 
@@ -200,10 +199,11 @@ The `health` field has one entry per disk, with the following fields:
 - `before` and `after`: snapshots of `smartctl -x` and, for NVMe drives,
   `nvme smart-log`, each with `taken_at`
 - `nvme_id_ctrl` and `nvme_id_ns`: the NVMe controller and namespace
-  identification, before the run
+  identification, before the run, for NVMe drives only
 - `delta`: for NVMe drives, the change in counters over the run, such as
   `bytes_read`, `bytes_written`, `media_errors`, and `controller_busy_time`,
-  plus `percent_used_after`, `avail_spare_after`, and `critical_warning_after`
+  plus `percent_used_after`, `avail_spare_after`, and `critical_warning_after`;
+  `null` for other disks and when a health log fails
 
 Health data is best effort. Virtual disks often refuse these queries; a failed
 query is recorded as `{"error": "..."}` and does not fail the run.
@@ -221,7 +221,7 @@ the following reasons:
 - `time budget`: dropped to fit the time budget
 - `fill failed`: every later test on a disk whose fill failed
 - `<disk> is in use again`: a write test on a disk that was mounted, used as
-  swap, or held again
+  swap, or held by another device again
 
 ## Environment Variables
 
@@ -238,6 +238,8 @@ the following reasons:
 | `SC_STORAGE_BUDGET_S` | Target for the estimated total test time in seconds. | `2400` |
 | `SC_STORAGE_UMOUNT` | `0` keeps every mounted disk read-only instead of unmounting it. | `1` |
 | `SC_STORAGE_PURGE` | `0` skips the discard before the fill. | `1` |
+| `SC_STORAGE_ALLOW_NO_HOST_PID` | `1` runs with a warning instead of refusing to run in a container without `--pid=host`; see [Disk Safety](#disk-safety). | `0` |
 
 An empty value uses the default. The `SC_STORAGE_UMOUNT` and `SC_STORAGE_PURGE`
-settings are off only when set to exactly `0`.
+settings are disabled only when set to exactly `0`, and
+`SC_STORAGE_ALLOW_NO_HOST_PID` is enabled only when set to exactly `1`.

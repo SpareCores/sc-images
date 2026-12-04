@@ -1,13 +1,10 @@
 # Contributor Guide
 
-How the vLLM images are laid out and built, their build arguments, how to
-change their versions, and their tests.
-
 ## Image Layout
 
 The three vLLM images differ only in their `Dockerfile` and base image. Each
-`Dockerfile` installs `psutil`, and `guidellm[recommended]` at the pinned
-GuideLLM version, with pip, and copies the following files:
+`Dockerfile` installs `psutil` and `guidellm[recommended]`, at the pinned
+GuideLLM version, with pip. It also copies the following files:
 
 - the `resource-tracker` binary, from the image set by `RESOURCE_TRACKER_IMAGE`
 - [`benchmark.py`](../benchmark.py), [`VLLM_VERSION`](../VLLM_VERSION), and
@@ -16,8 +13,9 @@ GuideLLM version, with pip, and copies the following files:
 The images share the [harness](../benchmark.py) and the version files, so
 their build context is the root of the
 [`sc-images` repository](https://github.com/SpareCores/sc-images), as each
-image's `CONTEXT` file sets. The container entrypoint of each image is
-`resource-tracker -- python3 /benchmark.py`.
+image's [`CONTEXT`](../../images/benchmark-vllm-gpu/CONTEXT) file sets. The
+[container entrypoint](../../images/benchmark-vllm-gpu/Dockerfile#L22) of each
+image is `resource-tracker -- python3 /benchmark.py`.
 
 | Image | Base image | Architectures |
 | --- | --- | --- |
@@ -25,9 +23,10 @@ image's `CONTEXT` file sets. The container entrypoint of each image is
 | [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/Dockerfile) | `vllm/vllm-openai-cpu:v<VLLM_VERSION>-x86_64` for `amd64` and `vllm/vllm-openai-cpu:v<VLLM_VERSION>-arm64` for `arm64` from Docker Hub, selected by the `TARGETARCH` build argument | `amd64`, `arm64` |
 | [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/Dockerfile) | `ghcr.io/sparecores/vllm-cpu-base-avx2:main-amd64`, vLLM built from source for AVX2 by [`vllm-cpu-base-avx2`](../../images/vllm-cpu-base-avx2/README.md) | `amd64` |
 
-The images set the following environment variables. `/models` is a volume, and
-`USER`, `HOME`, and `TORCHINDUCTOR_CACHE_DIR` are for runs as a non-root user
-with `--user`; no `Dockerfile` has a `USER` instruction:
+The images set the environment variables in the following table. The `/models`
+path is a volume. The `USER`, `HOME`, and `TORCHINDUCTOR_CACHE_DIR` variables
+are for runs as a non-root user with `--user`; no `Dockerfile` has a `USER`
+instruction.
 
 | Variable | `benchmark-vllm-gpu` | `benchmark-vllm-cpu` | `benchmark-vllm-cpu-avx2` |
 | --- | --- | --- | --- |
@@ -72,15 +71,15 @@ docker run --rm <image> --version
 
 ## Version Changes
 
-The version files in `vllm-common/`, `VLLM_VERSION` and `GUIDELLM_VERSION`,
-pin the vLLM and GuideLLM versions for all vLLM images. Before changing
+The `VLLM_VERSION` and `GUIDELLM_VERSION` files in `vllm-common/` pin the vLLM
+and GuideLLM versions for all vLLM images. Before changing
 `VLLM_VERSION`, confirm on Docker Hub that the new tags exist for both
 architectures, because CI builds the images for both:
 
 - [`vllm/vllm-openai`](https://hub.docker.com/r/vllm/vllm-openai/tags), for
-  both `linux/amd64` and `linux/arm64`
+  both the `linux/amd64` and `linux/arm64` platforms
 - [`vllm/vllm-openai-cpu`](https://hub.docker.com/r/vllm/vllm-openai-cpu/tags),
-  both the `-x86_64` and the `-arm64` tag
+  as both the `-x86_64` and `-arm64` tags
 
 Changing either version makes new results incomparable with earlier ones, so
 every server type would need a rerun. We do not plan to change the pinned

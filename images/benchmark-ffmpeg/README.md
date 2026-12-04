@@ -14,7 +14,7 @@ headline score.
 ## Purpose
 
 [Spare Cores Navigator](https://docs.sparecores.com/overview) publishes
-empirical performance measurements for more than 5,000 cloud server types.
+empirical performance measurements for cloud server types.
 Media businesses often run video and audio transcoding and similar tasks in the
 cloud, because their compute needs change over time. The Navigator previously
 covered this kind of work only through proxies from the
@@ -57,10 +57,8 @@ docker run --rm ghcr.io/sparecores/benchmark-ffmpeg:main > results.json
 
 The image contains its test media, so it needs no network access at run time.
 
-To include the NVIDIA GPU scenarios, pass the GPUs to the container. This needs
-the NVIDIA driver and the
-[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/index.html)
-on the host:
+To include the NVIDIA GPU scenarios, pass the GPUs to the container. This
+requires the NVIDIA driver and the NVIDIA Container Toolkit on the host:
 
 ```bash
 docker run --rm --gpus all ghcr.io/sparecores/benchmark-ffmpeg:main > results.json
@@ -68,15 +66,10 @@ docker run --rm --gpus all ghcr.io/sparecores/benchmark-ffmpeg:main > results.js
 
 See [GPU Run](./docs/usage.md#gpu-run) for the GPU requirements.
 
-Production runs the container privileged and with host networking; a plain
-`docker run` needs neither. See
-[Production Setup](./docs/usage.md#production-setup) before comparing
-results with production runs.
+The benchmark needs no other `docker run` options; see
+[Docker Options](./docs/usage.md#docker-options).
 
-A production run on an AWS (Amazon Web Services)
-[`m9g.16xlarge`](https://sparecores.com/server/aws/m9g.16xlarge)
-took about 10 minutes. Run time grows with each worker count
-measured, and with GPU scenarios. See
+Each measured worker count and each GPU scenario adds to the run time. See
 [Run Duration](./docs/usage.md#run-duration) for the steps and timeouts.
 
 ### Settings
@@ -117,19 +110,21 @@ stderr. The main fields of the JSON line are the following:
 - `host`, `ffmpeg`, `sources`, and `methodology` record the server, the FFmpeg
   build, the test media, and the measurement settings.
 
-If `benchmark.py` itself fails, the process exits with code 1 and prints a JSON
-object with an `error` field; if `ffmpeg` is not on the `PATH`, it exits with
-code 1 and prints no JSON. Exit code 0 does not mean that every scenario ran:
-check `skipped`, `skip_reason`, and `failed_workers` in the output.
+The container exits with the benchmark's exit code, `0` on success. If
+`benchmark.py` itself fails, the process exits with code 1 and prints a JSON
+object with an `error` field. If `ffmpeg` is not on the container's `PATH`, the
+process also exits with code 1, but prints no JSON. An interrupted run
+(`docker stop`, Ctrl+C) exits with `0` and prints no JSON. Exit code 0 does not
+mean that every scenario ran: check `skipped`, `skip_reason`, and
+`failed_workers` in the output.
 
 ## Workloads
 
 All scenarios run by default, in the following groups:
 
-- **[Audio Encoding](./docs/workloads.md#audio-encoding):** Vorbis, Opus (audio codec), AAC
-  (Advanced Audio Coding), MP3,
-  and FLAC (Free Lossless Audio Codec) encodes of one
-  music sample, on the CPU.
+- **[Audio Encoding](./docs/workloads.md#audio-encoding):** Vorbis, Opus (audio
+  codec), AAC (Advanced Audio Coding), MP3, and FLAC (Free Lossless Audio Codec)
+  encodes of one music sample, on the CPU.
 - **[CPU Video](./docs/workloads.md#cpu-video):** H.264 and H.265 encoding and
   decoding of one film clip, with one codec thread per job.
 - **[NVIDIA Video](./docs/workloads.md#nvidia-video):** The same H.264 and H.265

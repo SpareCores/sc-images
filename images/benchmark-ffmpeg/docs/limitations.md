@@ -24,9 +24,9 @@ limited by storage instead.
 
 ### A Specific Media Pipeline
 
-All jobs use the same pinned test media and fixed codec settings: a film clip
-of 30 seconds at 1920x800 pixels and 24 fps (Frames Per Second), and a music
-sample of about 85 seconds. See [Test Media](./workloads.md#test-media) for details.
+All jobs use the same pinned test media and fixed codec settings: a film clip of
+30 seconds at 1920x800 pixels and 24 fps (Frames Per Second), and a music sample
+of about 85 seconds. See [Test Media](./workloads.md#test-media) for details.
 
 The results do *not* predict the speed of other resolutions, frame rates,
 content, codec settings, or codecs, such as AV1
@@ -45,9 +45,9 @@ threads. See [One Codec Thread per Job](#one-codec-thread-per-job).
 ### One Codec Thread per Job
 
 Each worker is an independent `ffmpeg` process limited to one codec thread
-([`benchmark.py`](../benchmark.py)). The `libx265` encoder additionally runs with one
-frame thread and no thread pool. Throughput on larger servers comes from running more
-workers in parallel, not from more threads per job.
+([`benchmark.py`](../benchmark.py)). The `libx265` encoder also runs with one
+frame thread and no thread pool. Throughput on larger servers comes from
+running more workers in parallel, not from more threads per job.
 
 ### Physical Cores, Not Logical CPUs
 
@@ -123,15 +123,17 @@ container. Since
 [harness version 3.3.0](../CHANGELOG.md#nvenc-quality-matched-to-cpu-encodes-and-gpu-driver-libraries-mounted),
 the image requests them itself; earlier
 production runs on many GPU servers skipped all GPU scenarios because these
-libraries were missing.
+libraries were missing. By November 30, 2026, every production run of version
+3.3.0 on a GPU server loaded these libraries.
 
-Production results for GPUs are therefore incomplete until those servers are
+GPU results remain incomplete until the servers whose earlier runs failed are
 measured again.
 
 ### Computed Media Counts
 
 The `processed_frames` and `processed_audio_seconds` fields are computed from
-the media length each worker was asked to process, not read from FFmpeg's output:
-successful workers × media length (× the clip's frame rate, for video). A failed
-or timed-out worker adds no media, but the group's wall time still includes it,
-so failures lower the rate.
+the media length assigned to each worker, rather than read from FFmpeg's
+output. The image multiplies the number of successful workers by the media
+length, and for video also by the clip's frame rate. A failed or timed-out
+worker adds no media, but the group's wall time still includes it, so failures
+lower the rate.
