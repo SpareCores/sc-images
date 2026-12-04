@@ -8,11 +8,9 @@ load.
 
 The [vLLM family manual](../../vllm-common/README.md) describes the
 methodology, settings, and output that all vLLM benchmarks share, and this
-page covers only what this image does differently.
-
-Like the other vLLM benchmarks, this benchmark reports the latency and
-throughput metrics of each model under load; see the manual's
-[Results](../../vllm-common/README.md#results).
+page covers only what this benchmark does differently. For each model, this
+benchmark reports latency and throughput metrics under load; see the
+manual's [Results](../../vllm-common/README.md#results).
 
 ## Purpose
 
@@ -25,27 +23,36 @@ Navigator tries this image when the
 skipped; see
 [Production Setup](../../vllm-common/docs/usage.md#production-setup).
 
-It also runs on AMD64 CPUs with AVX2 (Advanced Vector Extensions 2) but
-without AVX-512 (Advanced Vector Extensions 512), the CPUs that
-[`benchmark-vllm-cpu-avx2`](../benchmark-vllm-cpu-avx2/README.md) was made
-for. See the manual's
-[Purpose](../../vllm-common/README.md#purpose) for how the vLLM benchmarks
-relate to the LLM inference speed that Spare Cores Navigator publishes.
+This benchmark also runs on AMD64 CPUs with AVX2 (Advanced Vector
+Extensions 2) but without AVX-512 (Advanced Vector Extensions 512), the CPUs
+that [`benchmark-vllm-cpu-avx2`](../benchmark-vllm-cpu-avx2/README.md) was
+made for.
+
+See the manual's [Purpose](../../vllm-common/README.md#purpose) for how the
+vLLM benchmarks relate to the
+[LLM inference speed](../benchmark-llm/README.md) that
+[Spare Cores Navigator](https://docs.sparecores.com/overview) publishes.
 
 ## Limitations
 
-The results of this image share the
+The results of this benchmark share the
 [limitations](../../vllm-common/README.md#limitations) of the vLLM benchmarks
-on CPUs. Note the following limitation of this image in addition:
+on CPUs. In addition, `benchmark-vllm-cpu` has the following limitation:
 
-- **[No CPU Feature Check](#requirements-and-versions):** On AMD64, vLLM
-  0.27.1 has no build of its CPU extension for CPUs without AVX2, and this
-  benchmark does not check for AVX2.
+- **[No AVX2 Check](#requirements-and-versions):** On AMD64, vLLM 0.27.1 has no
+  build of its CPU extension for CPUs without AVX2, and this benchmark does
+  not check for AVX2.
 
 ## Usage
 
-Run the image via Docker with the container settings of production, with
-`<limit>` set as the manual's
+To run this benchmark with 4 GiB of shared memory and your Hugging Face token:
+
+```bash
+docker run --rm --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu:main > results.jsonl 2> results.log
+```
+
+To match production, run it with the container settings of production instead,
+with `<limit>` set as the manual's
 [Production Setup](../../vllm-common/docs/usage.md#production-setup)
 describes:
 
@@ -56,61 +63,57 @@ docker run --rm --privileged --network host --shm-size=4g --memory=<limit> --mem
 With `--network host`, the vLLM server listens on port 8000 of the host, so
 that port must be free.
 
-A minimal run needs only `--shm-size=4g` and `-e HF_TOKEN`; the other
-options of the first command only reproduce production:
-
-```bash
-docker run --rm --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu:main > results.jsonl 2> results.log
-```
-
-See the manual's [Usage](../../vllm-common/README.md#usage) for the Hugging
-Face token, the model cache, the 2-hour time budget, and the
-[settings](../../vllm-common/docs/usage.md#options) that this image takes.
+The manual describes
+[the Hugging Face token and the model cache](../../vllm-common/docs/usage.md#hugging-face-access-and-model-cache),
+[the 2-hour time budget](../../vllm-common/docs/workloads.md#time-budget), and
+the [options](../../vllm-common/docs/usage.md#options) and
+[environment variables](../../vllm-common/docs/usage.md#environment-variables)
+that this benchmark takes.
 
 ### Requirements and Versions
 
-The image is built on the official vLLM CPU server images from Docker Hub,
+The image is built on the official vLLM CPU server images from Docker Hub:
 `vllm/vllm-openai-cpu:v0.27.1-x86_64` for AMD64 and
-`vllm/vllm-openai-cpu:v0.27.1-arm64` for Arm64, and its `:main` tag has
-variants for both.
+`vllm/vllm-openai-cpu:v0.27.1-arm64` for Arm64. Its `:main` tag has a variant
+for each architecture.
 
-On AMD64, vLLM 0.27.1 ships three variants of its CPU extension: for
-AVX-512 with AMX (Advanced Matrix Extensions), for AVX-512, and for AVX2. It
-loads the best one that the CPU supports at startup
+On AMD64, vLLM 0.27.1 ships three builds of its compiled CPU extension: one
+for AVX-512 with AMX (Advanced Matrix Extensions), one for AVX-512, and one
+for AVX2. At startup, it loads the best one that the CPU supports
 ([`cpu.py`](https://github.com/vllm-project/vllm/blob/v0.27.1/vllm/platforms/cpu.py#L426-L459)),
 so the image runs on AMD64 CPUs with AVX2, with or without AVX-512. vLLM has
 no build for AMD64 CPUs without AVX2, and this benchmark does not check for
 AVX2.
 
-This benchmark does not check the Arm64 CPU generation either. On CPUs
-without the `bf16` flag on Arm64 or the `avx512_bf16` flag on AMD64, it runs
-the models in float32; see
-[Data Type](../../vllm-common/docs/workloads.md#data-type).
+By default, this benchmark runs the models in bfloat16 on Arm64 CPUs with the
+`bf16` flag and on AMD64 CPUs with the `avx512_bf16` flag, and in float32 on
+the others; see [Data Type](../../vllm-common/docs/workloads.md#data-type).
 
 ### Results
 
 The JSON lines in stdout have the fields that the manual's
 [Results](../../vllm-common/README.md#results) and
 [Output Fields](../../vllm-common/docs/usage.md#output-fields) describe for
-CPU runs. In this image, `arch` is `amd64` or `arm64`, `avx512` tells
-whether an AMD64 CPU has AVX-512 and is `null` on Arm64, and
-`avx2_only_image` is `false`.
+CPU runs. In this benchmark, the following fields have these values:
 
-The process exits with the codes of the manual's
+- `arch` is `amd64` or `arm64`.
+- `avx512` tells whether an AMD64 CPU has AVX-512, and is `null` on Arm64.
+- `avx2_only_image` is `false`.
+
+For the exit codes, see the manual's
 [Exit Codes](../../vllm-common/docs/usage.md#exit-codes).
 
 ## Workloads
 
 This benchmark runs the `chat` and `rag` workloads of the vLLM benchmarks on
-the five default models that run on CPUs; see the manual's
+the five of the six default models that run on CPUs; see the manual's
 [Workloads](../../vllm-common/README.md#workloads).
 
 ## References
 
 The terms of the vLLM benchmarks, such as `--max-model-len`, are defined in
 their [Glossary](../../vllm-common/docs/references.md).
-Common terms, such as GuideLLM, NUMA (Non-Uniform Memory Access), and
-AVX-512, are defined in the
+Common terms, such as GuideLLM, AVX-512, and float32, are defined in the
 [Spare Cores Glossary](https://docs.sparecores.com/glossary). To change or
 rebuild this image, see the
 [contributor guide](../../vllm-common/docs/contributors.md) of the vLLM
