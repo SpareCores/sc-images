@@ -330,8 +330,10 @@ together they reserve at most 70% of the node's free memory, and caps each
 worker's fraction at 0.50. It leaves 0.8 GiB of each node for startup, and
 when several workers share a node, it multiplies the 70% budget by 0.90.
 
-Set `VLLM_CPU_GPU_MEMORY_UTILIZATION` to override the fraction. Run the image
-with `--plan-only` to see the plan of each model on a host.
+The harness records the fraction in the `kv_memory_util` field of each line's
+`tuning` object. Set `VLLM_CPU_GPU_MEMORY_UTILIZATION` to override the
+fraction. Run the image with `--plan-only` to see the plan of each model on a
+host.
 
 ## GPU Memory Fit
 

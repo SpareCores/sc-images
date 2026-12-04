@@ -84,9 +84,9 @@ nothing else; see [Results](#results).
 At startup, the [harness](../../vllm-common/benchmark.py) logs to stderr which
 of the CPU flags `avx512f`, `avx512_bf16`, `avx2`, `asimd`, and `bf16` the CPU
 has, each as `cpu_flag_<name>=yes`. For example, the log has
-`cpu_flag_avx2=yes` on a CPU with AVX2, and `cpu_bf16=False` on a CPU without
-bfloat16 support. On a CPU without AVX-512, the log has no `cpu_flag_avx512f`
-line.
+`cpu_flag_avx2=yes` on a CPU with AVX2, and no `cpu_flag_avx512f` line on a
+CPU without AVX-512. A separate line, `cpu_bf16=True` or `cpu_bf16=False`,
+shows whether the CPU has either bfloat16 flag.
 
 ### Settings
 
