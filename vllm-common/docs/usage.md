@@ -1,8 +1,5 @@
 # Usage
 
-How to run the vLLM images, with enough shared memory and Hugging Face access,
-their output and exit codes, and how production runs them.
-
 ## Shared Memory and Versions
 
 The vLLM benchmarks fail with Docker's default 64 MiB `/dev/shm`, so pass
@@ -128,27 +125,18 @@ GPU runs, or read differently on each:
 | `omp_threads_bind` | The CPUs of each vLLM worker, separated by vertical bars, such as `0-15\|16-31\|32-46` for three workers | `null` |
 | `gpu_count` | 0 | The number of GPUs |
 | `gpu_model`, `total_vram_gb` | Describe GPU runs; ignore them | The name of the first GPU, and the memory of all GPUs together in GiB |
-| `tuning` | The GuideLLM load and the vLLM server settings, passed to `vllm serve`; see [Load Settings](./workloads.md#load-settings) | The GuideLLM load; the vLLM server settings are computed but not passed to `vllm serve` |
+| `tuning` | The GuideLLM load, such as `max_concurrency` and `sweep_size`, and the vLLM server settings `max_num_seqs`, `max_num_batched_tokens`, `dtype`, and `kv_memory_util`, passed to `vllm serve`; its `gpu_memory_util` value applies to GPU runs only; see [Load Settings](./workloads.md#load-settings) | The GuideLLM load; the vLLM server settings are computed but not passed to `vllm serve` |
 
 The following fields read the same in both modes:
 
-- `tuning` holds the GuideLLM load, such as `max_concurrency` and
-  `sweep_size`, and the vLLM server settings `max_num_seqs`,
-  `max_num_batched_tokens`, `dtype`, and `kv_memory_util`. Its
-  `gpu_memory_util` value applies to GPU runs only.
-- `tuning_version` is the version of the rules that compute these settings, 9
-  in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0`.
-- `model_weight_gib` is the size of the model weights in GiB,
-  `model_torch_dtype` the data type in the model's configuration, and
-  `model_metadata_source` where the harness read the metadata from
-  (`huggingface:file-metadata+config` or `declared-fallback`). The
-  `kv_bytes_per_token_per_tp_rank` field is the key-value cache size of one
-  token on each vLLM worker of a tensor-parallel group in bytes.
-- `runtime_memory` holds the key-value cache size per vLLM worker in GiB
-  (`kv_cache_gib_per_worker`) and in tokens (`kv_cache_tokens_per_worker`), and
-  the `--kv-cache-memory-bytes` value that vLLM suggests
-  (`suggested_kv_cache_memory_bytes`), as read from the server's log. It is
-  empty when the log has none of them.
+| Field | Meaning |
+| --- | --- |
+| `tuning_version` | The version of the rules that compute the `tuning` settings, 9 in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0` |
+| `model_weight_gib` | The size of the model weights in GiB |
+| `model_torch_dtype` | The data type in the model's configuration |
+| `model_metadata_source` | Where the harness read the metadata from (`huggingface:file-metadata+config` or `declared-fallback`) |
+| `kv_bytes_per_token_per_tp_rank` | The size in bytes of one token's key-value cache on each vLLM worker of a tensor-parallel group |
+| `runtime_memory` | The key-value cache size per vLLM worker in GiB (`kv_cache_gib_per_worker`) and in tokens (`kv_cache_tokens_per_worker`), and the `--kv-cache-memory-bytes` value that vLLM suggests (`suggested_kv_cache_memory_bytes`), as read from the server's log. It is empty when the log has none of them |
 
 The scores cover only the requests that succeeded. When GuideLLM gives no
 separate statistics of successful requests for a metric, the scores of that

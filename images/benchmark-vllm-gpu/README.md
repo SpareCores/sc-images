@@ -28,10 +28,10 @@ The results of this benchmark share the
 [limitations](../../vllm-common/README.md#limitations) of the vLLM benchmarks
 on GPUs. Note the following limitation of `benchmark-vllm-gpu` in addition:
 
-- **[NVIDIA GPUs Only](#gpu-run):** This benchmark needs NVIDIA GPUs with CUDA
-  (Compute Unified Device Architecture) compute capability 8.0 or newer, the
-  Ampere generation or later. If no GPU is visible or the GPUs are older, it
-  exits with code 1.
+- **[NVIDIA GPUs Only](#gpu-requirements):** This benchmark needs NVIDIA GPUs
+  with CUDA (Compute Unified Device Architecture) compute capability 8.0 or
+  newer, the Ampere generation or later. If no GPU is visible or the GPUs are
+  older, it exits with code 1.
 
 ## Usage
 
@@ -46,11 +46,13 @@ See the manual's [Usage](../../vllm-common/README.md#usage) for the Hugging
 Face token, the model cache, the 2-hour time budget, and the
 [settings](../../vllm-common/docs/usage.md#options) that this image takes.
 
-### GPU Run
+### GPU Requirements
+
+The [`Dockerfile`](./Dockerfile) builds the image on `vllm/vllm-openai:v0.27.1`
+from Docker Hub, and the `:main` tag has variants for AMD64 and Arm64.
 
 The host needs the NVIDIA driver and the NVIDIA Container Toolkit for
-`--gpus`. The image is built on `vllm/vllm-openai:v0.27.1` from Docker Hub,
-and its `:main` tag has variants for AMD64 and Arm64.
+`--gpus`.
 
 At startup, this benchmark reads the CUDA compute capability of each visible
 GPU. It needs compute capability 8.0 or newer, the Ampere generation or

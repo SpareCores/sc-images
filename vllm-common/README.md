@@ -163,36 +163,30 @@ vLLM server's own log goes to a
 [temporary file](./docs/usage.md#exit-codes) inside the container, not to
 stdout or stderr. The main fields of each line are the following:
 
-- `measurement` names the metric: `ttft`, `tpot`, `itl`, and `e2el` for
-  latency, and `output_throughput`, `total_throughput`, and
-  `request_throughput` for throughput.
-- `percentile` is `p50`, `p95`, `p99`, or `mean` for latency, and `null` for
-  throughput. The `score` field holds the value, and `unit` is `ms`,
-  `tokens/sec`, or `requests/sec`.
-- `model` (the short name, such as `llama-8b`; for a `--models` entry
-  outside the default list, the last part of its Hugging Face ID),
-  `workload`, and `strategy` identify the run, and `model_id` holds the
-  Hugging Face model ID. The `strategy` field is the GuideLLM load stage,
-  `synchronous`, `throughput`, or `constant`, and `concurrency` is its mean
-  number of concurrent requests. The
-  `target_rate` field is the request rate of a `constant` stage, and `null`
-  when GuideLLM gives no rate, as in production `synchronous` stages.
-- `mode` is `cpu` or `gpu`, and `arch` is `amd64` or `arm64`.
-- `tensor_parallel`, `pipeline_parallel`, and `data_parallel` show how the
-  model was split across the NUMA nodes or GPUs.
-- `tuning` holds the load and vLLM server settings of the run, such as the
-  data type in `dtype`.
-- `vllm_version` and `guidellm_version` give the pinned versions.
+| Field | Meaning |
+| --- | --- |
+| `measurement` | Names the metric: `ttft`, `tpot`, `itl`, and `e2el` for latency, and `output_throughput`, `total_throughput`, and `request_throughput` for throughput |
+| `percentile` | `p50`, `p95`, `p99`, or `mean` for latency, and `null` for throughput |
+| `score` | Holds the value |
+| `unit` | `ms`, `tokens/sec`, or `requests/sec` |
+| `model` | The short name, such as `llama-8b`; for a `--models` entry outside the default list, the last part of its Hugging Face ID |
+| `model_id` | Holds the Hugging Face model ID |
+| `workload` | The workload name: `chat`, `rag`, or `long` |
+| `strategy` | The GuideLLM load stage, `synchronous`, `throughput`, or `constant` |
+| `concurrency` | The mean number of concurrent requests of the stage |
+| `target_rate` | The request rate of a `constant` stage, and `null` when GuideLLM gives no rate, as in production `synchronous` stages |
+| `mode` | `cpu` or `gpu` |
+| `arch` | `amd64` or `arm64` |
+| `tensor_parallel`, `pipeline_parallel`, `data_parallel` | Show how the model was split across the NUMA nodes or GPUs |
+| `tuning` | Holds the load and vLLM server settings of the run, such as the data type in `dtype` |
+| `vllm_version`, `guidellm_version` | Give the pinned versions |
 
 See [Output Fields](./docs/usage.md#output-fields) for the CPU-only and
-GPU-only fields. For full examples, see the production output of an AWS
-(Amazon Web Services)
-[`c8a.12xlarge`](https://sparecores.com/server/aws/c8a.12xlarge)
-([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c8a.12xlarge/0/vllm/stdout))
-on CPUs and of an AWS
-[`g5.16xlarge`](https://sparecores.com/server/aws/g5.16xlarge)
-([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/g5.16xlarge/0/vllm/stdout))
-with one NVIDIA A10G GPU.
+GPU-only fields. For full examples, see the production output of the following
+server types:
+
+- AWS (Amazon Web Services) [`c8a.12xlarge`](https://sparecores.com/server/aws/c8a.12xlarge) on CPUs ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c8a.12xlarge/0/vllm/stdout))
+- AWS [`g5.16xlarge`](https://sparecores.com/server/aws/g5.16xlarge) with one NVIDIA A10G GPU ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/g5.16xlarge/0/vllm/stdout))
 
 The process exits with code 0 even when it skipped models or workloads, so
 check which lines are present in stdout and which reasons are logged to

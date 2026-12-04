@@ -1,8 +1,5 @@
 # Workloads
 
-The prompt lengths, models, and run sequence of the vLLM images, and how they
-set load, parallelism, and memory fit on CPUs and GPUs.
-
 ## Prompt and Output Lengths
 
 Each workload sends synthetic prompts of a fixed length and asks for a fixed
@@ -403,5 +400,5 @@ Legacy runs also use one vLLM server for all workloads, unless
 With autoconfig on or off, set `GUIDELLM_PROFILES`, or on CPUs
 `GUIDELLM_CPU_PROFILES`, to any of `legacy`, `sync-throughput`, or `sync` (all
 three do the same) to run one synchronous and one throughput stage instead of
-a sweep, with the throughput stage at a concurrency of
+a sweep. The throughput stage runs at a concurrency of
 `GUIDELLM_THROUGHPUT_RATE` (default: 8 on CPUs, 16 on GPUs).
