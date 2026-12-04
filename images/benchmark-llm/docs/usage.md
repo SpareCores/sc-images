@@ -57,14 +57,10 @@ downloading. Each file is first saved as `<file>.part` and renamed when the
 download completes.
 
 The `/models` folder is a Docker volume. This benchmark deletes each model
-file after measuring it. When it exits, it also deletes every `.gguf` and
+file after measuring it. When it finishes, it also deletes every `.gguf` and
 `.part` file in `--models-dir`, including files that were there before the run
 and files not in `--model-urls`. The next run therefore downloads the models
 again, and a host directory mounted on `/models` loses any `.gguf` files in it.
-This cleanup runs only when `benchmark.py` exits on its own or handles a
-signal (see [Interrupted Runs](#interrupted-runs)). If it is killed instead,
-the files stay, and a later run with the same host directory uses them instead
-of downloading them again.
 
 The six default models range from \~100 MB to \~42 GB. Before each download,
 this benchmark reads the file size from Hugging Face and skips the model if the
@@ -80,16 +76,6 @@ within that time. If a model would miss that limit, or is still downloading
 when the wait ends, this benchmark stops the downloads and exits with code 0,
 skipping that model and all larger ones. The check runs only after all
 earlier models have been measured, so their results are complete.
-
-### Interrupted Runs
-
-When `benchmark.py` receives `SIGINT` or `SIGTERM`, it deletes the incomplete
-`.part` files and exits with code 128 plus the signal number. It also deletes
-every `.gguf` file in `--models-dir` before exiting. The container itself still
-exits with code 0; see [Results](../README.md#results). `docker stop` does not
-reach `benchmark.py`: Docker signals only the `resource-tracker` wrapper, which
-exits with code 0 without passing the signal on, so `benchmark.py` is killed
-without this cleanup.
 
 ## Run Duration
 

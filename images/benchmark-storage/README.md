@@ -132,9 +132,8 @@ to stderr. The JSON document's main fields are the following:
 
 When the benchmark finishes, the container returns its exit code (`0` on
 success). If the benchmark refuses to run, it returns a non-zero code. An
-interrupted run (`docker stop`, Ctrl+C) prints no JSON, because the benchmark
-writes it only after every test has finished. After `docker stop`, the
-container returns `0`.
+interrupted run (`docker stop`, Ctrl+C) returns `0` and prints no JSON, because
+the benchmark writes it only after every test has finished.
 
 See [Output](./docs/usage.md#output) for every field and its unit.
 
