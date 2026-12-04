@@ -60,15 +60,16 @@ image:
 - **[Load Follows vCPU Count](./docs/workloads.md#load-settings):**
   Concurrency, GuideLLM workers, and the number of load stages scale with the
   host's vCPU count, on GPUs too: not with the GPU count, GPU model, or GPU
-  memory. On CPUs, the vLLM batch limits scale with it as well.
+  memory. On CPUs, the vLLM batch limits (`--max-num-seqs` and
+  `--max-num-batched-tokens`) scale with it as well.
 - **[Data Type Follows the CPU](./docs/workloads.md#data-type):** On CPUs,
-  models run in bfloat16 on CPUs that support it, and in float32 on the
-  others, so two server types can serve the same model in different data
+  models run in bfloat16 where the CPU supports it, and in float32
+  otherwise, so two server types can serve the same model in different data
   types.
 - **[vLLM Server Defaults on GPUs](./docs/workloads.md#load-settings):** On
   GPUs, vLLM runs with its own batch limits and data type. The vLLM server
-  settings recorded in each line's `tuning` object are not passed to
-  `vllm serve`.
+  settings recorded in the `tuning` field of each output line are not passed
+  to `vllm serve`.
 - **[One Thread per Physical Core](./docs/workloads.md#cpu-parallelism):** On
   CPUs, vLLM runs with one thread on each physical core, so it does not use
   the second SMT (Simultaneous Multithreading) thread of a core. The threads
@@ -138,7 +139,8 @@ and their defaults:
 - `--models` replaces the default models with Hugging Face model IDs or the
   short names of the default models, separated by spaces, such as
   `--models qwen-0.5b <owner>/<model>`.
-- `BENCHMARK_VLLM_WORKLOADS` selects workloads by name, such as `chat`.
+- `BENCHMARK_VLLM_WORKLOADS` selects workloads by name, separated by
+  commas, from `chat`, `rag`, and `long`.
 - `BENCHMARK_VLLM_CPU_TP` and `BENCHMARK_VLLM_GPU_TP` override the
   tensor-parallel size.
 - `BENCHMARK_VLLM_CPU_DP` and `BENCHMARK_VLLM_GPU_DP` override the
@@ -192,8 +194,8 @@ with one NVIDIA A10G GPU.
 The process exits with code 0 even when it skipped models or workloads, so
 check which lines are present in stdout and which reasons are logged to
 stderr. It exits with code 1 when no model could run or no line was written;
-see [Exit Codes](./docs/usage.md#exit-codes) for the other codes and the log
-messages of skipped models.
+see [Exit Codes](./docs/usage.md#exit-codes) for the other cases of code 1 and
+the log messages of skipped models.
 
 In production, `resource-tracker` records the resource usage and
 [streams it](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)

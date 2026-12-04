@@ -8,7 +8,7 @@ load.
 
 The [vLLM family manual](../../vllm-common/README.md) describes the
 methodology, settings, and output that all vLLM benchmarks share, and this
-page covers only what this image does differently.
+page covers only what this benchmark does differently.
 
 Like the other vLLM benchmarks, this benchmark reports the latency and
 throughput metrics of each model under load; see the manual's
@@ -16,7 +16,7 @@ throughput metrics of each model under load; see the manual's
 
 ## Purpose
 
-This image runs the vLLM benchmarks on NVIDIA GPUs, with the
+`benchmark-vllm-gpu` runs the vLLM benchmarks on NVIDIA GPUs, with the
 [official vLLM server image](https://hub.docker.com/r/vllm/vllm-openai) from
 Docker Hub. See the manual's [Purpose](../../vllm-common/README.md#purpose)
 for how the vLLM benchmarks relate to the LLM inference speed that Spare Cores
@@ -24,9 +24,9 @@ Navigator publishes.
 
 ## Limitations
 
-The results of this image share the
+The results of this benchmark share the
 [limitations](../../vllm-common/README.md#limitations) of the vLLM benchmarks
-on GPUs. Note the following limitation of this image in addition:
+on GPUs. Note the following limitation of `benchmark-vllm-gpu` in addition:
 
 - **[NVIDIA GPUs Only](#gpu-run):** This benchmark needs NVIDIA GPUs with CUDA
   (Compute Unified Device Architecture) compute capability 8.0 or newer, the
@@ -35,10 +35,11 @@ on GPUs. Note the following limitation of this image in addition:
 
 ## Usage
 
-Run the image via Docker with the GPUs passed and 4 GiB of shared memory:
+To run this benchmark on all GPUs, with 4 GiB of shared memory and your
+Hugging Face token:
 
 ```bash
-docker run --rm --gpus all --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-gpu:main > results.jsonl
+docker run --rm --gpus all --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-gpu:main > results.jsonl 2> results.log
 ```
 
 See the manual's [Usage](../../vllm-common/README.md#usage) for the Hugging
@@ -58,10 +59,11 @@ have compute capability below 8.0, the benchmark logs an error and exits with
 code 1.
 
 If no GPU is visible (for example, when `--gpus` is missing) or the GPUs'
-compute capability cannot be read, the capability check passes. The later
-[GPU memory check](../../vllm-common/docs/workloads.md#gpu-memory-fit) rejects
-every model, so this benchmark logs each one as skipped for insufficient
-memory and exits with code 1.
+compute capability cannot be read, the capability check passes. In either
+case, the later [GPU memory
+check](../../vllm-common/docs/workloads.md#gpu-memory-fit) rejects every model,
+so this benchmark logs each one as skipped for insufficient memory and exits
+with code 1.
 
 ### Results
 
@@ -84,6 +86,6 @@ The terms of the vLLM benchmarks, such as `--max-model-len`, are defined in
 their [Glossary](../../vllm-common/docs/references.md).
 Common terms, such as GuideLLM, CUDA, and tensor parallelism, are defined in
 the [Spare Cores Glossary](https://docs.sparecores.com/glossary). To change
-or rebuild this image, see the
+or rebuild `benchmark-vllm-gpu`, see the
 [contributor guide](../../vllm-common/docs/contributors.md) of the vLLM
 benchmarks.

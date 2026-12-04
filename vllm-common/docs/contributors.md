@@ -25,9 +25,10 @@ image's `CONTEXT` file sets. The container entrypoint of each image is
 | [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/Dockerfile) | `vllm/vllm-openai-cpu:v<VLLM_VERSION>-x86_64` for `amd64` and `vllm/vllm-openai-cpu:v<VLLM_VERSION>-arm64` for `arm64` from Docker Hub, selected by the `TARGETARCH` build argument | `amd64`, `arm64` |
 | [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/Dockerfile) | `ghcr.io/sparecores/vllm-cpu-base-avx2:main-amd64`, vLLM built from source for AVX2 by [`vllm-cpu-base-avx2`](../../images/vllm-cpu-base-avx2/README.md) | `amd64` |
 
-The images set the following environment variables. `/models` is a volume, and
-`USER`, `HOME`, and `TORCHINDUCTOR_CACHE_DIR` are for runs as a non-root user
-with `--user`; no `Dockerfile` has a `USER` instruction:
+The images set the environment variables in the following table. The `/models`
+path is a volume. The `USER`, `HOME`, and `TORCHINDUCTOR_CACHE_DIR` variables
+are for runs as a non-root user with `--user`; no `Dockerfile` has a `USER`
+instruction.
 
 | Variable | `benchmark-vllm-gpu` | `benchmark-vllm-cpu` | `benchmark-vllm-cpu-avx2` |
 | --- | --- | --- | --- |

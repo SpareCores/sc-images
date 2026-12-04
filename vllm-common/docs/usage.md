@@ -101,11 +101,11 @@ The following options run part of the harness only:
   docker run --rm -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu:main --plan-only
   ```
 
-- `--probe-only` starts the smallest model, set by `VLLM_PROBE_MODEL`
-  (default: `smol-135m`), and waits for the server's health check, for up to
-  15 minutes on CPUs and 8 minutes on GPUs. It exits with code 0 if the server
-  started, and 1 otherwise. Production uses it to choose the vLLM image; see
-  [Production Setup](#production-setup).
+- `--probe-only` starts the probe model, set by `VLLM_PROBE_MODEL`
+  (default: `smol-135m`, the smallest), and waits for the server's health
+  check, for up to 15 minutes on CPUs and 8 minutes on GPUs. It exits with
+  code 0 if the server started, and 1 otherwise. Production uses it to choose
+  the vLLM image; see [Production Setup](#production-setup).
 
 ## Output Fields
 
