@@ -1,5 +1,28 @@
 # Changelog
 
+## December 3, 2026: `--models-dir` removed
+
+The `--models-dir` option is removed: the harness always keeps the models in
+`/models`, the Hugging Face cache that the images set (`HF_HOME` and
+`HUGGINGFACE_HUB_CACHE`). To keep the models on another disk, mount it on
+`/models`.
+
+Before this change, a `--models-dir` other than `/models` moved only the
+harness's own downloads, its disk checks, and the cache deletion. `vllm serve`
+and GuideLLM still read the cache in `/models`, so they downloaded the weights
+a second time, outside the disk check and the deletion.
+
+## November 27, 2026: Disk check and model deletion
+
+Before each model, the harness checks that the model's weights plus 20 GB fit
+in the free space of the model cache, and skips the model otherwise. After a
+model's run, it deletes that model's cache, so a run needs room for its
+largest model plus 20 GB.
+
+Before this change, the only disk check was 1 GB of free space at startup, and
+every model of a run stayed in the cache, so a host directory mounted on
+`/models` let later runs reuse them.
+
 ## November 5, 2026: Family manual
 
 `README.md` became the manual of the vLLM benchmarks, with

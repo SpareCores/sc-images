@@ -116,9 +116,10 @@ gated models: they need an access token from an account that has accepted
 their licenses. Without one, the vLLM benchmarks skip them and run the other
 models.
 
-The models are cached in `/models`, a Docker volume; see
+The harness downloads the models to `/models`, a Docker volume, and deletes
+each one after its run; see
 [Hugging Face Access and Model Cache](./docs/usage.md#hugging-face-access-and-model-cache)
-to reuse them across runs.
+for the disk space a run needs.
 
 A run fits its models and workloads into a 2-hour time budget. Sample
 production runs took from 28 minutes to 1 hour 40 minutes; see
