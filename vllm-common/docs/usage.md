@@ -159,6 +159,20 @@ in stderr:
 - `metadata lookup failed for <model_id>`: the model's Hugging Face metadata
   could not be read; see
   [Hugging Face Access and Model Cache](#hugging-face-access-and-model-cache).
+- `Skipping <model> — insufficient memory`: the model does not fit in the
+  memory of each NUMA node or each GPU; see
+  [CPU Memory Fit](./workloads.md#cpu-memory-fit) and
+  [GPU Memory Fit](./workloads.md#gpu-memory-fit).
+- `Skipping <model> — insufficient disk space`: the model's weights plus 20 GB
+  do not fit in the free space of `/models`; see
+  [Hugging Face Access and Model Cache](#hugging-face-access-and-model-cache).
+- `weight file list failed for <model>` or
+  `weight download failed for <model>`, as a warning: the harness could not
+  download the weights before the server, which then starts anyway and
+  downloads them itself; see [Run Sequence](./workloads.md#run-sequence).
+- `Server failed to become healthy for <model>; stopping ladder`: the model's
+  server did not start, and no larger model runs; see
+  [Run Sequence](./workloads.md#run-sequence).
 - `Skipping <model> workload=<name> — insufficient KV cache headroom`: on
   CPUs, the workload's key-value cache did not fit in memory; see
   [CPU Memory Fit](./workloads.md#cpu-memory-fit).
