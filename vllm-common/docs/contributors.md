@@ -79,7 +79,7 @@ architectures, because CI builds the images for both:
 - [`vllm/vllm-openai`](https://hub.docker.com/r/vllm/vllm-openai/tags), for
   both the `linux/amd64` and `linux/arm64` platforms
 - [`vllm/vllm-openai-cpu`](https://hub.docker.com/r/vllm/vllm-openai-cpu/tags),
-  both the `-x86_64` and `-arm64` tags
+  as both the `-x86_64` and `-arm64` tags
 
 Changing either version makes new results incomparable with earlier ones, so
 every server type would need a rerun. We do not plan to change the pinned

@@ -52,15 +52,15 @@ that this benchmark takes.
 ### GPU Requirements
 
 The [`Dockerfile`](./Dockerfile) builds the image on `vllm/vllm-openai:v0.27.1`
-from Docker Hub, and the `:main` tag has variants for AMD64 and Arm64.
+from Docker Hub. The `:main` tag has variants for AMD64 and Arm64.
 
 The host needs the NVIDIA driver and the NVIDIA Container Toolkit for
 `--gpus`.
 
 At startup, this benchmark reads the CUDA compute capability of each visible
-GPU. It needs compute capability 8.0 or newer, the Ampere generation or
-later, such as the NVIDIA A10G or L40S, but not the older T4G. If the GPUs
-have compute capability below 8.0, the benchmark logs an error and exits with
+GPU. It needs compute capability 8.0 or newer (the Ampere generation or
+later), such as the NVIDIA A10G or L40S, but not the older T4G. If the GPUs
+have compute capability below 8.0, this benchmark logs an error and exits with
 code 1.
 
 If no GPU is visible (for example, when `--gpus` is missing) or the GPUs'

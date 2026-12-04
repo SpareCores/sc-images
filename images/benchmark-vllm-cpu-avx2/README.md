@@ -3,10 +3,10 @@
 This benchmark measures how fast AMD64 CPUs with AVX2 (Advanced Vector
 Extensions 2) but without AVX-512 (Advanced Vector Extensions 512) serve LLMs
 to many concurrent requests. It runs the vLLM benchmarks on vLLM built from
-source: it starts each of the five
-[default models](../../vllm-common/docs/workloads.md#models) that run on CPUs
-with `vllm serve` and sends synthetic requests to it with GuideLLM, from one
-request at a time up to peak load.
+source: it starts `vllm serve` with each of the five
+[default models](../../vllm-common/docs/workloads.md#models) that run on CPUs,
+and sends synthetic requests to each server with GuideLLM, from one request at
+a time up to peak load.
 
 The [vLLM family manual](../../vllm-common/README.md) describes the
 methodology, settings, and output that all vLLM benchmarks share, and this
@@ -27,9 +27,9 @@ source instead of the
 from Docker Hub. Production tries this image after `benchmark-vllm-cpu`; see
 the manual's
 [Production Setup](../../vllm-common/docs/usage.md#production-setup).
-See the manual's
-[Purpose](../../vllm-common/README.md#purpose) for how the vLLM benchmarks
-relate to the [LLM inference speed](../benchmark-llm/README.md) that
+The manual's
+[Purpose](../../vllm-common/README.md#purpose) describes how the vLLM
+benchmarks relate to the [LLM inference speed](../benchmark-llm/README.md) that
 [Spare Cores Navigator](https://docs.sparecores.com/overview) publishes.
 
 ## Limitations
@@ -78,8 +78,8 @@ image and `benchmark-vllm-cpu` take the vLLM version,
 [0.27.1](../../CHANGELOG.md#august-2026), from the same pin.
 
 The [`Dockerfile`](./Dockerfile) sets `BENCHMARK_VLLM_ALLOW_AVX2_ONLY=true`,
-which sets `avx2_only_image` to `true` in each result line and changes nothing
-else; see [Results](#results).
+which makes each result line report `avx2_only_image` as `true` and changes
+nothing else; see [Results](#results).
 
 At startup, the [harness](../../vllm-common/benchmark.py) logs to stderr which
 of the CPU flags `avx512f`, `avx512_bf16`, `avx2`, `asimd`, and `bf16` the CPU

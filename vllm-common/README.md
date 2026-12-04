@@ -25,15 +25,15 @@ metric, and statistic. The lines report the following metrics:
 ## Purpose
 
 [Spare Cores Navigator](https://docs.sparecores.com/overview) publishes
-empirical performance measurements for over 5,000 cloud server types, among
+empirical performance measurements for over 5000 cloud server types, among
 them [LLM inference speed](../images/benchmark-llm/README.md): how fast
 `llama.cpp` processes prompts and generates text for one request at a time.
 
 The vLLM benchmarks measure LLM *serving* instead: the latency and throughput
 of a vLLM server under concurrent load, from one request at a time up to peak
 load. In its note on the LLM inference speed scores, the Navigator points
-readers who need high concurrency to the vLLM benchmarks, but the Navigator
-does not show their results yet.
+readers who need high concurrency to the vLLM benchmarks, but it does not
+show their results yet.
 
 The harness runs in the following images, in the order that production tries
 them:
@@ -120,15 +120,15 @@ use `HF_TOKEN` for the downloads and the model metadata. Two
 [`gemma-2b`](https://huggingface.co/google/gemma-2-2b-it) and
 [`llama-8b`](https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct), are
 gated models: they need an access token from an account that has accepted
-their licenses. Without one, the vLLM benchmarks skip them and run the other
-models.
+their licenses. Without such a token, the vLLM benchmarks skip them and run the
+other models.
 
 The harness downloads the models to `/models`, a Docker volume, and deletes
 each one after its run; see
 [Hugging Face Access and Model Cache](./docs/usage.md#hugging-face-access-and-model-cache)
 for the disk space a run needs.
 
-A run fits its models and workloads into a 2-hour time budget. Sample
+The harness fits the models and workloads into a 2-hour time budget. Sample
 production runs took from 28 minutes to 1 hour 40 minutes; see
 [Run Duration](./docs/usage.md#run-duration).
 
@@ -140,7 +140,7 @@ it. The following settings are the most common; see the
 and their defaults:
 
 - `--models` replaces the default models with Hugging Face model IDs or the
-  short names of the default models, separated by spaces, such as
+  short names of the default models, separated by spaces, as in
   `--models qwen-0.5b <owner>/<model>`.
 - `BENCHMARK_VLLM_WORKLOADS` selects workloads by name, separated by
   commas, from `chat`, `rag`, and `long`.
@@ -148,8 +148,8 @@ and their defaults:
   tensor-parallel size.
 - `BENCHMARK_VLLM_CPU_DP` and `BENCHMARK_VLLM_GPU_DP` override the
   data-parallel size.
-- `VLLM_CPU_DTYPE` overrides the data type on CPUs, which is `bfloat16` or
-  `float32` by default, depending on the CPU.
+- `VLLM_CPU_DTYPE` overrides the data type on CPUs (default: `bfloat16` or
+  `float32`, depending on the CPU).
 - `VLLM_GPU_MEMORY_UTILIZATION` sets the fraction of each GPU's memory that
   vLLM may use (default: 0.92).
 - `--plan-only` prints the host's resources and whether each model fits in
@@ -253,10 +253,10 @@ The fixed settings remain as
 older results.
 
 An early version also scaled the throughput stage's ramp-up with the vCPU
-count, which left almost no time at peak concurrency on hosts with more than
-96 vCPUs. The ramp-up is now a share of the stage, capped at 8 seconds on CPUs
-and 10 seconds on GPUs. See the [changelog](./CHANGELOG.md) for the details of
-both changes.
+count. On hosts with more than 96 vCPUs, the ramp-up left almost no time at
+peak concurrency. The ramp-up is now a share of the stage, capped at 8 seconds
+on CPUs and 10 seconds on GPUs. See the [changelog](./CHANGELOG.md) for the
+details of both changes.
 
 ## References
 
