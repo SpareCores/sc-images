@@ -4,11 +4,11 @@
 
 In December 2026, the production run times moved here from the usage docs.
 
-A production run on an AWS (Amazon Web Services)
+In August 2026, a production run on an AWS (Amazon Web Services)
 [`m9g.16xlarge`](https://sparecores.com/server/aws/m9g.16xlarge) with 64 vCPUs
 and no GPUs measured every CPU and audio scenario at 1, 32, and 64 workers.
 It took about 10 minutes
-([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/main/data/aws/m9g.16xlarge/0/ffmpeg)).
+([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/04391b85cfeef3671492eba799d947eecd98e6cb/data/aws/m9g.16xlarge/0/ffmpeg)).
 
 Across the production runs that finished by November 30, 2026, with harness
 versions 3.2.1 and 3.3.0, run time ranged from about 3 minutes on servers with 2

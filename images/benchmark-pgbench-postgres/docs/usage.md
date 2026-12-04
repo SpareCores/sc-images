@@ -173,7 +173,7 @@ Spare Cores Navigator runs the images.
 | `SC_DB_PASSWORD` | Database password. | `postgres` |
 | `SC_DB_NAME` | Admin database used for setup and settings queries. | `postgres` |
 | `SC_PGBENCH_DB` | Database used by this benchmark; its contents are dropped and recreated. | `pgbench` |
-| `SC_DB_SSLMODE` | SSL (Secure Sockets Layer) mode for the dataset restore, `pg_dump`, and the connection that drops and recreates the benchmark database. The `pgbench` tool, the `psql` setup, and the `SHOW` queries use the PostgreSQL client default (`prefer`) instead; pass `-e PGSSLMODE=require` to require SSL for them. | `prefer` |
+| `SC_DB_SSLMODE` | SSL (Secure Sockets Layer) mode for the dataset restore, `pg_dump`, and the connection that drops and recreates the benchmark database.<br>The `pgbench` tool, the `psql` setup, and the `SHOW` queries use the PostgreSQL client default (`prefer`) instead; pass `-e PGSSLMODE=require` to require SSL for them.<br>With `disable`, the connection that recreates the database omits the setting and can still use SSL; pass `-e PGSSLMODE=disable` as well to turn SSL off everywhere. | `prefer` |
 | `SC_CPU_SCALE` | `pgbench_ro` transaction work multiplier, passed to `pgbench` as `N` in `-D scale=N`; a whole number. | `1` |
 | `SC_SCALEFACTORS` | Comma-separated `pgbench_tpcb` scale factors. | Unset |
 | `SC_SCALEFACTOR` | `pgbench_tpcb` scale factor when `SC_SCALEFACTORS` is unset or empty. | `65` |

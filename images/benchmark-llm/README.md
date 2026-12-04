@@ -145,11 +145,12 @@ tokens at 7.71 tokens/s
 <!-- embed -->
 [LLM Prompt Processing of m7i.2xlarge](https://sparecores.com/embed/server/aws/m7i.2xlarge/llm_prompt)
 
-The container exits with the benchmark's exit code, `0` on success. The
-benchmark exits with code 0 even when it skipped models or token counts, so
-check which lines are present, and the reasons logged to stderr. An interrupted
-run (`docker stop`, Ctrl+C) exits `0` with partial or no output. Resource usage
-is recorded with `resource-tracker`, which
+When the benchmark finishes, the container exits with the benchmark's exit
+code, `0` on success. The benchmark exits with code 0 even when it skipped
+models or token counts, so check which lines are present, and the reasons logged
+to stderr. An interrupted run (`docker stop`, Ctrl+C) exits `0` with partial or
+no output; see [Interrupted Runs](docs/usage.md#interrupted-runs). Resource
+usage is recorded with `resource-tracker`, which
 [streams it](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
 to the
 [Spare Cores Sentinel](https://sentinel.sparecores.com/) monitoring platform

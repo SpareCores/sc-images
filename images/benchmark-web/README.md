@@ -106,9 +106,12 @@ The image needs or recommends the following `docker run` options:
   `nice: cannot set niceness: Permission denied` to stderr and the benchmark
   runs at normal priority.
 - `--ulimit nofile=1048576`: The harness raises its open-file limit to
-  1,048,576 at startup and does not catch a failure. Without this option, a
-  plain `docker run` stops with `ValueError: not allowed to raise maximum limit`
-  before it prints any output, and the container exits with code 1.
+  1,048,576 at startup and does not catch a failure. If both of the following
+  are true, the run stops with `ValueError: not allowed to raise maximum limit`
+  before it prints any output, and the container exits with code 1:
+  - The container's hard limit is lower than 1,048,576.
+  - The container lacks the `CAP_SYS_RESOURCE` capability, which
+    `--privileged` grants.
 
 With the command above, the traffic stays on loopback inside the container.
 With host networking (`--network host`), `binserve` listens on port 8080 of

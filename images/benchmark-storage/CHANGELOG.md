@@ -4,13 +4,13 @@
 
 In December 2026, the production run times moved here from the usage docs.
 
-A run took about 21 minutes on GCP (Google Cloud Platform)
+In October 2026, a run took about 21 minutes on GCP (Google Cloud Platform)
 [`c4a-standard-16-lssd`](https://sparecores.com/server/gcp/c4a-standard-16-lssd)
-([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/main/data/gcp/c4a-standard-16-lssd/0/storage)),
+([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/04391b85cfeef3671492eba799d947eecd98e6cb/data/gcp/c4a-standard-16-lssd/0/storage)),
 with four local NVMe (Non-Volatile Memory Express) drives. It took about 22
 minutes on OVHcloud
 [`i1-90`](https://sparecores.com/server/ovh/i1-90)
-([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/main/data/ovh/i1-90/0/storage)),
+([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/04391b85cfeef3671492eba799d947eecd98e6cb/data/ovh/i1-90/0/storage)),
 with two NVMe drives.
 
 ## Host PID Namespace Check

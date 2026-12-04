@@ -60,8 +60,9 @@ application throughput. The main limitations are:
   at least 2 GiB of RAM. The image enforces no minimum, so on smaller hosts disk
   reads can influence the score.
 - **[Single Sample](./docs/limitations.md#a-single-5-minute-sample):** Each
-  concurrency point is measured once, for 5 minutes. Repeated runs on the same
-  server type varied by about 0.5-4%, so treat smaller differences as noise.
+  concurrency point is measured once, for 5 minutes. In earlier tests with
+  BenchBase's Wikipedia workload and `pgbench -S`, repeated runs on the same
+  server type varied by about 0.5-4%. No such figures exist for `pgbench_ro`.
 - **[Engine Tuning](./docs/usage.md#standalone-mode):** When `SC_DB_HOST` is
   unset, the image starts PostgreSQL locally and tunes it with `pgtune`'s rules
   (ported in [`pgtune_leopard.py`](./pgtune_leopard.py)). A remote `SC_DB_HOST`

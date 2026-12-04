@@ -29,11 +29,14 @@ follows, excluding dataset preparation:
 | 3 | 1, 3, 6 | 19 minutes (120 + 2 × 60 + 3 × 300)s |
 | 4 or more | 1, V/2, V, 2·V | 25 minutes (120 + 3 × 60 + 4 × 300)s |
 
+**Note:** `V/2` is rounded down, so a server with 5 vCPUs measures 1, 2, 5,
+and 10 clients.
+
 For example, a production run in August 2026 on an AWS (Amazon Web Services)
 [`m9g.24xlarge`](https://sparecores.com/server/aws/m9g.24xlarge) server
 with 96 vCPUs measured 1, 48, 96, and 192 clients, with 25 minutes of warmup
 and measurement
-([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/m9g.24xlarge/0/pgbench_postgres_ro_durable/stdout)).
+([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/04391b85cfeef3671492eba799d947eecd98e6cb/data/aws/m9g.24xlarge/0/pgbench_postgres_ro_durable/stdout)).
 Preparing the dataset and starting the server add to the total run time.
 
 `pgbench_tpcb` prepares and measures each scale factor in `SC_SCALEFACTORS` in

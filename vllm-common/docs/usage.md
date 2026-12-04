@@ -66,12 +66,14 @@ docker run --rm --shm-size=4g -e HF_TOKEN -v "$PWD/models:/models" ghcr.io/spare
 If `/models` has less than 1 GB of free space at startup, the harness exits
 with code 1. Before each model, it checks that the model's weights plus 20 GB
 fit in the free space of `/models`, and skips the model otherwise. After a
-model's run, it deletes that model's cache, so a run needs room for its
+model's run, it tries to delete that model's cache, so a run needs room for its
 largest model plus 20 GB: 49.3 GB on CPUs for `phi-4` (29.3 GB), and 59.5 GB
 on GPUs for `llama-70b` (39.5 GB). Production logs show these sizes
 ([CPU log](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c5.12xlarge/0/vllm/stderr),
 [GPU log](https://github.com/SpareCores/sc-inspector-data/blob/main/data/ovh/h100-380/0/vllm/stderr)).
-The models are not kept between runs. The harness also caches the memory
+The harness ignores deletion errors and logs the cache as removed anyway, so a
+failed deletion leaves the files in `/models`, where they take up space in
+later runs. The harness also caches the memory
 footprint it computes for each model in `.vllm-footprints/` under `/models`.
 
 ## Run Duration

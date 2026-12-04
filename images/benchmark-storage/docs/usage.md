@@ -63,9 +63,12 @@ The image needs the following `docker run` options:
 - `--privileged`: gives the container raw access to the host's disks, which
   the tests, `blkdiscard`, and `smartctl` need.
 - `--pid=host`: lets the container read the host's mount table and unmount
-  filesystems in the host's mount namespace. Without it, the benchmark refuses
-  to run and exits with a non-zero code, unless
-  `SC_STORAGE_ALLOW_NO_HOST_PID=1` is set. See [Disk Safety](#disk-safety).
+  filesystems in the host's mount namespace. Without it, PID 1 shares the
+  benchmark's mount namespace, so the benchmark refuses to run and exits with a
+  non-zero code, unless `SC_STORAGE_ALLOW_NO_HOST_PID=1` is set. The check
+  cannot tell the host from another container: `--pid=container:<name>` passes
+  it, but the benchmark then reads that container's mount table, not the
+  host's. See [Disk Safety](#disk-safety).
 
 See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
 Navigator runs the images.

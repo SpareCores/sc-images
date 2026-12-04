@@ -34,11 +34,15 @@ no resources.
 
 ### Docker Options
 
-The image needs the following `docker run` option:
+The image needs one of the following `docker run` options:
 
-- `--privileged`: gives the container access to the host's `/dev/kvm`.
-  Without it, `/dev/kvm` does not exist in the container, so `kvm-ok`
-  reports that and `kvm` is `false`, even on a server that supports KVM.
+- `--privileged`: gives the container access to all host devices, including
+  `/dev/kvm`.
+- `--device=/dev/kvm`: gives the container access to the host's `/dev/kvm`
+  only.
+
+Without either, `/dev/kvm` does not exist in the container, so `kvm-ok`
+reports that and `kvm` is `false`, even on a server that supports KVM.
 
 See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
 Navigator runs the images.

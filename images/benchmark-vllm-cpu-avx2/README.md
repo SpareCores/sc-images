@@ -121,8 +121,10 @@ unchanged, on the five default models that run on CPUs; see the manual's
 
 ### Data Type
 
-The harness runs a model in bfloat16 only on a CPU with the `bf16` or
-`avx512_bf16` flag, and in float32 otherwise. An AMD64 CPU without AVX-512 has
+By default, the harness runs a model in bfloat16 on a CPU with the `bf16` or
+`avx512_bf16` flag, and in float32 otherwise; the
+[`VLLM_CPU_DTYPE`](../../vllm-common/docs/usage.md#environment-variables)
+environment variable overrides this. An AMD64 CPU without AVX-512 has
 no `avx512_bf16` flag. On such a CPU, this image runs the models in float32 by
 default; see the manual's
 [Data Type](../../vllm-common/docs/workloads.md#data-type) for what this

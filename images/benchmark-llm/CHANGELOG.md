@@ -4,23 +4,24 @@
 
 In December 2026, the production run times moved here from the usage docs.
 
-As of November 2026, sample production runs on AWS (Amazon Web Services) took
-about 18 to 31 minutes. Each server type links to its LLM scores in
+Sample production runs on AWS (Amazon Web Services) between April 2025 and
+November 2026 took about 18 to 31 minutes. Each server type links to its LLM
+scores in
 [Spare Cores Navigator](https://docs.sparecores.com/overview), and each run to
 its production output:
 
 - [`c7g.large`](https://sparecores.com/server/aws/c7g.large#llm_prompt_chart):
-  18 min, stopped at the 7B model
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c7g.large/0/llm/meta.json))
+  18 min in April 2025, stopped at the 7B model
+  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/04391b85cfeef3671492eba799d947eecd98e6cb/data/aws/c7g.large/0/llm/meta.json))
 - [`c9g.48xlarge`](https://sparecores.com/server/aws/c9g.48xlarge#llm_prompt_chart):
-  26 min, stopped at the 70B model's download
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c9g.48xlarge/0/llm/meta.json))
+  26 min in August 2026, stopped at the 70B model's download
+  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/04391b85cfeef3671492eba799d947eecd98e6cb/data/aws/c9g.48xlarge/0/llm/meta.json))
 - [`m7i.2xlarge`](https://sparecores.com/server/aws/m7i.2xlarge#llm_prompt_chart):
-  31 min
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/m7i.2xlarge/0/llm/meta.json))
+  31 min in April 2025
+  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/04391b85cfeef3671492eba799d947eecd98e6cb/data/aws/m7i.2xlarge/0/llm/meta.json))
 - [`g4dn.xlarge`](https://sparecores.com/server/aws/g4dn.xlarge#llm_prompt_chart)
-  with an NVIDIA GPU: 30 min
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/g4dn.xlarge/0/llm/meta.json))
+  with an NVIDIA GPU: 30 min in November 2026
+  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/522378147bccd6625e8caa83bd3fba0f30cb85ea/data/aws/g4dn.xlarge/0/llm/meta.json))
 
 ## Model Deletion and Disk Check
 

@@ -102,8 +102,9 @@ This benchmark runs the following workloads:
   vCPU.
 - **[CPU Scaling Loop](./docs/workloads.md#cpu-scaling-loop):** The `cpu`
   stressor with the stress-ng div16 method (16-bit integer division) runs for 10
-  seconds at each worker count from 1 up to the vCPU count; the counts come
-  from [`count.awk`](./count.awk).
+  seconds at each worker count that [`count.awk`](./count.awk) selects: every
+  count from 1 to the vCPU count on servers with up to 32 vCPUs, and a subset
+  of them on larger servers.
 
 For more information on stressor categories and run order, see
 [Workloads](./docs/workloads.md).
