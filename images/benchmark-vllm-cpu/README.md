@@ -1,10 +1,10 @@
 # vLLM CPU
 
 This benchmark measures how fast AMD64 and Arm64 CPUs serve LLMs to many
-concurrent requests. It is
-the CPU image of the vLLM benchmarks: it starts each default model with vLLM
-(`vllm serve`) on the CPU and sends synthetic requests to it with GuideLLM,
-from one request at a time up to peak load.
+concurrent requests. It is one of the two CPU images of the vLLM benchmarks:
+it starts each default model with vLLM (`vllm serve`) on the CPU and sends
+synthetic requests to it with GuideLLM, from one request at a time up to peak
+load.
 
 The [vLLM family manual](../../vllm-common/README.md) describes the
 methodology, settings, and output that all vLLM benchmarks share, and this
@@ -18,8 +18,12 @@ throughput metrics of each model under load; see the manual's
 
 This image runs the vLLM benchmarks on CPUs, with the
 [official vLLM CPU server images](https://hub.docker.com/r/vllm/vllm-openai-cpu)
-from Docker Hub. Production tries it on every server type where
-[`benchmark-vllm-gpu`](../benchmark-vllm-gpu/README.md) does not run.
+from Docker Hub. In production, the
+[Inspector](https://docs.sparecores.com/overview#how-it-works) of Spare Cores
+Navigator tries this image when the
+[`benchmark-vllm-gpu`](../benchmark-vllm-gpu/README.md) probe fails or is
+skipped; see
+[Production Setup](../../vllm-common/docs/usage.md#production-setup).
 
 It also runs on AMD64 CPUs with AVX2 (Advanced Vector Extensions 2) but
 without AVX-512 (Advanced Vector Extensions 512), the CPUs that
