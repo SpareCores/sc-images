@@ -67,7 +67,12 @@ If `/models` has less than 1 GB of free space at startup, the harness exits
 with code 1. Before each model, it checks that the model's weights plus 20 GB
 fit in the free space of `/models`, and skips the model otherwise. After a
 model's run, it deletes that model's cache, so a run needs room for its
-largest model plus 20 GB, and the models are not kept between runs. It also
+largest model plus 20 GB: 49.3 GB on CPUs, where `phi-4` (29.3 GB) is the
+largest, and 59.5 GB on GPUs, where `llama-70b` (39.5 GB) is, as logged in
+production
+([CPU log](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c5.12xlarge/0/vllm/stderr),
+[GPU log](https://github.com/SpareCores/sc-inspector-data/blob/main/data/ovh/h100-380/0/vllm/stderr)).
+The models are not kept between runs. It also
 caches the memory footprint it computes for each model in `.vllm-footprints/`
 under `/models`.
 
