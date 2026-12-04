@@ -18,10 +18,9 @@ throughput metrics of each model under load; see the manual's
 
 This image runs the vLLM benchmarks on NVIDIA GPUs, with the
 [official vLLM server image](https://hub.docker.com/r/vllm/vllm-openai) from
-Docker Hub. Production tries it first on every server type, and runs the CPU
-images only where it does not run. See the manual's
-[Purpose](../../vllm-common/README.md#purpose) for how the vLLM benchmarks
-relate to the LLM inference speed that Spare Cores Navigator publishes.
+Docker Hub. See the manual's [Purpose](../../vllm-common/README.md#purpose)
+for how the vLLM benchmarks relate to the LLM inference speed that Spare Cores
+Navigator publishes.
 
 ## Limitations
 

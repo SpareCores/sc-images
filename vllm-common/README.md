@@ -191,10 +191,11 @@ stderr. It exits with code 1 when no model could run or no line was written;
 see [Exit Codes](./docs/usage.md#exit-codes) for the other codes and the log
 messages of skipped models.
 
-Resource usage is recorded with `resource-tracker`, which
+In production, `resource-tracker` records the resource usage and
 [streams it](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
 to the [Spare Cores Sentinel](https://sentinel.sparecores.com/) platform for
-the Spare Cores team's own monitoring. The resource usage is not published.
+the Spare Cores team's own monitoring. The resource usage is not published. A
+`docker run` without `SENTINEL_API_TOKEN` sends nothing to Sentinel.
 
 ## Workloads
 
@@ -228,6 +229,9 @@ Before it starts the server for each model, the harness does the following:
 - It checks that the model fits in the memory of each NUMA node or each GPU;
   see [CPU Memory Fit](./docs/workloads.md#cpu-memory-fit) and
   [GPU Memory Fit](./docs/workloads.md#gpu-memory-fit).
+- It checks that the model's weights plus 20 GB fit in the free space of
+  `/models`, and downloads the weights before the model's first server; see
+  [Run Sequence](./docs/workloads.md#run-sequence).
 - On CPUs, it picks a data type that the CPU supports; see
   [Data Type](./docs/workloads.md#data-type).
 - It derives the load from the host's vCPU count, and on CPUs also the vLLM

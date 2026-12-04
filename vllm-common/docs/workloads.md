@@ -48,24 +48,37 @@ short names above.
 ## Run Sequence
 
 For each model, the harness first checks that the model fits in memory; see
-[CPU Memory Fit](#cpu-memory-fit) and [GPU Memory Fit](#gpu-memory-fit). Then
-it runs the following steps for each workload:
+[CPU Memory Fit](#cpu-memory-fit) and [GPU Memory Fit](#gpu-memory-fit). It
+then checks that the model's weights plus 20 GB fit in the free space of
+`/models`; see
+[Hugging Face Access and Model Cache](./usage.md#hugging-face-access-and-model-cache).
+Then it runs the following steps for each workload:
 
 1. Computes the [load settings](#load-settings) for the workload's context
    length.
 2. Skips the workload if the model's memory plan for that context length does
    not fit.
-3. Starts `vllm serve` and waits for its health check, up to 10 minutes on
+3. Before the model's first workload that passes step 2, downloads the
+   model's weight files from Hugging Face to `/models`, for up to 30 minutes.
+   The download does not count toward the server's health check wait. If it
+   fails, the harness logs a warning and starts the server anyway, which
+   downloads the files itself.
+4. Starts `vllm serve` and waits for its health check, up to 10 minutes on
    CPUs and 5 minutes on GPUs.
-4. Runs one [GuideLLM sweep](#guidellm-sweep), and converts its results into
+5. Runs one [GuideLLM sweep](#guidellm-sweep), and converts its results into
    JSON lines.
-5. Stops the server: it sends `SIGTERM` to the server's process group, and
+6. Stops the server: it sends `SIGTERM` to the server's process group, and
    `SIGKILL` after 30 seconds.
+
+After the model's runs, the harness deletes the model's cache from `/models`,
+also when the model failed.
 
 The following rules skip models or stop the run early:
 
 - If a model does not fit in memory, it is skipped, and the run continues with
   the next model.
+- If a model's weights plus 20 GB do not fit in the free space of `/models`,
+  it is skipped, and the run continues with the next model.
 - If a model's server fails its health check, the run stops, and no larger
   model is tried.
 - If a model's highest mean output throughput is above 0 but below 1 token per
