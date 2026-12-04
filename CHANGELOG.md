@@ -9,6 +9,11 @@ Fixes:
   downloaded before the vLLM server starts, outside its memory and its start timeout;
   CPU runs that failed on the KV cache allocation with only a few hundred MiB missing
   (e.g. gemma-2-2b on 32 GiB servers) run again (#49)
+- `benchmark-vllm-cpu`, `benchmark-vllm-cpu-avx2`, `benchmark-vllm-gpu`: the
+  `--models-dir` option is removed; models are always cached in `/models`, the images'
+  Hugging Face cache. A directory other than `/models` was not passed to `vllm serve`
+  or GuideLLM, so their downloads bypassed the disk check and the cleanup. To keep the
+  models on another disk, mount it on `/models` (#53)
 
 ## November 2026
 
