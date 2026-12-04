@@ -13,8 +13,9 @@ GuideLLM version, with pip. It also copies the following files:
 The images share the [harness](../benchmark.py) and the version files, so
 their build context is the root of the
 [`sc-images` repository](https://github.com/SpareCores/sc-images), as each
-image's `CONTEXT` file sets. The container entrypoint of each image is
-`resource-tracker -- python3 /benchmark.py`.
+image's [`CONTEXT`](../../images/benchmark-vllm-gpu/CONTEXT) file sets. The
+[container entrypoint](../../images/benchmark-vllm-gpu/Dockerfile#L22) of each
+image is `resource-tracker -- python3 /benchmark.py`.
 
 | Image | Base image | Architectures |
 | --- | --- | --- |

@@ -93,7 +93,7 @@ pages use. Common terms
 - **TPS** (Tokens per Second): The number of tokens an LLM server processes or
   generates per second. Benchmarks count it in different ways, over output
   tokens only or over prompt and output tokens, per request or summed over all
-  concurrent requests, so a TPS figure is compared only with one counted the
+  concurrent requests, so a TPS figure is comparable only with one counted the
   same way.
   [NVIDIA NIM docs](https://docs.nvidia.com/nim/benchmarking/llm/latest/metrics.html)
 - **`VLLM_CPU_OMP_THREADS_BIND`**: The environment variable of vLLM's CPU

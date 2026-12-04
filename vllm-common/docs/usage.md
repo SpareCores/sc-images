@@ -12,8 +12,11 @@ required; `--privileged` matches production.
 Each image's `Dockerfile` sets `BENCHMARK_VLLM_MODE`, so the
 [harness](../benchmark.py) always runs in that image's mode: `gpu` in
 [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md), even
-without GPUs, and `cpu` in the CPU images, even on a server with GPUs. Each
-image checks its hardware at startup; see its page.
+without GPUs, and `cpu` in
+[`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md) and
+[`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md),
+even on a server with GPUs. Each image checks its hardware at startup; see its
+page.
 
 The `--version` option prints the pinned vLLM and GuideLLM versions and exits.
 For example:
@@ -22,9 +25,10 @@ For example:
 docker run --rm ghcr.io/sparecores/benchmark-vllm-cpu:main --version
 ```
 
-It prints `vllm=0.27.1 guidellm=0.7.3`, read from the version files built into
-the image. All three images take their versions from the same files in
-`vllm-common/`.
+It prints `vllm=0.27.1 guidellm=0.7.3`, read from the version files
+[`VLLM_VERSION`](../VLLM_VERSION) and [`GUIDELLM_VERSION`](../GUIDELLM_VERSION)
+built into the image. All three images take their versions from the same files
+in `vllm-common/`.
 
 ## Hugging Face Access and Model Cache
 
@@ -34,7 +38,9 @@ model's metadata and downloads its weights from it. Pass an
 `HF_TOKEN`, which the harness uses for both; production passes the host's
 access token too.
 
-The [default models](./workloads.md#models) `gemma-2b` and `llama-8b` are gated
+The [default models](./workloads.md#models)
+[`gemma-2b`](https://huggingface.co/google/gemma-2-2b-it) and
+[`llama-8b`](https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct) are gated
 models, so they need an access token from an account that has accepted their
 licenses. The harness needs one to read a gated model's metadata. Without one,
 it logs `metadata lookup failed for <model_id>`, skips the model unless
@@ -218,8 +224,8 @@ Production picks the image as follows:
 - The first image that exits with code 0 runs the full benchmark, with no
   fallback after that.
 
-To reproduce the memory limit, pass `--memory=<limit> --memory-swap=<limit>
---memory-swappiness=0`, with `<limit>` set to 85% of the host's available
+To reproduce the memory limit, pass `--memory=<limit>`, `--memory-swap=<limit>`,
+and `--memory-swappiness=0`, with `<limit>` set to 85% of the host's available
 memory; the same value for `--memory-swap` disables swap. Production reads
 the memory that Linux reports as available, the `available` column of
 `free -g` in GiB. Write the limit with a unit: for example, with 40 GiB

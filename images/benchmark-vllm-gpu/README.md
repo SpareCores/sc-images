@@ -1,10 +1,10 @@
 # vLLM GPU
 
 This benchmark measures how fast NVIDIA GPUs serve LLMs to many concurrent
-requests. It is the GPU image of the vLLM benchmarks: it starts each default
-model with vLLM (`vllm serve`), from the smallest to the largest, and sends
-synthetic requests to it with GuideLLM, from one request at a time up to peak
-load.
+requests. It is the GPU image of the vLLM benchmarks: it starts each
+[default model](../../vllm-common/docs/workloads.md#models) with vLLM
+(`vllm serve`), from the smallest to the largest, and sends synthetic requests
+to it with GuideLLM, from one request at a time up to peak load.
 
 The [vLLM family manual](../../vllm-common/README.md) describes the
 methodology, settings, and output that all vLLM benchmarks share, and this
@@ -16,17 +16,18 @@ throughput metrics of each model under load; see the manual's
 
 ## Purpose
 
-`benchmark-vllm-gpu` runs the vLLM benchmarks on NVIDIA GPUs, with the
+On NVIDIA GPUs, `benchmark-vllm-gpu` runs the vLLM benchmarks with the
 [official vLLM server image](https://hub.docker.com/r/vllm/vllm-openai) from
 Docker Hub. See the manual's [Purpose](../../vllm-common/README.md#purpose)
-for how the vLLM benchmarks relate to the LLM inference speed that Spare Cores
-Navigator publishes.
+for how the vLLM benchmarks relate to the
+[LLM inference speed](../benchmark-llm/README.md) that
+[Spare Cores Navigator](https://docs.sparecores.com/overview) publishes.
 
 ## Limitations
 
 The results of this benchmark share the
 [limitations](../../vllm-common/README.md#limitations) of the vLLM benchmarks
-on GPUs. Note the following limitation of `benchmark-vllm-gpu` in addition:
+on GPUs. In addition, `benchmark-vllm-gpu` has the following limitation:
 
 - **[NVIDIA GPUs Only](#gpu-requirements):** This benchmark needs NVIDIA GPUs
   with CUDA (Compute Unified Device Architecture) compute capability 8.0 or
@@ -44,7 +45,9 @@ docker run --rm --gpus all --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmar
 
 See the manual's [Usage](../../vllm-common/README.md#usage) for the Hugging
 Face token, the model cache, the 2-hour time budget, and the
-[settings](../../vllm-common/docs/usage.md#options) that this image takes.
+[options](../../vllm-common/docs/usage.md#options) and
+[environment variables](../../vllm-common/docs/usage.md#environment-variables)
+that this benchmark takes.
 
 ### GPU Requirements
 
@@ -79,8 +82,8 @@ GPU runs.
 This benchmark runs all three workloads of the vLLM benchmarks, `chat`, `rag`,
 and `long`, on the six default models; see the manual's
 [Workloads](../../vllm-common/README.md#workloads). The
-[Load Settings](../../vllm-common/docs/workloads.md#load-settings) give the
-settings of production runs on GPU server types.
+[Load Settings](../../vllm-common/docs/workloads.md#load-settings) section
+gives the GPU load formulas, with production examples.
 
 ## References
 

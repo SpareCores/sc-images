@@ -136,12 +136,14 @@ On CPUs, the harness uses the following formulas for the load, where
 `workers`, the number of vLLM workers, is the tensor-parallel size times the
 data-parallel size:
 
-- **Maximum concurrency:** `max(min_concurrency, int(6 * v ** 0.65))`, where
-  `min_concurrency` is `max(1, min(32, 4 * v), 4 * workers)`
-- **GuideLLM worker processes:** `max(1, min(32, v, max_concurrency // 8))`
-- **Sweep size:** `max(2, min(4, 2 + floor(log2(v) / 3)))`, that is, 2 below
-  8 vCPUs, 3 from 8 to 63 vCPUs, and 4 from 64 vCPUs, then reduced, to no less
-  than 2, as long as the stages would otherwise be shorter than their minimum
+- **Maximum concurrency:** max(`min_concurrency`, (6 × `v`^0.65) rounded down),
+  where `min_concurrency` is max(1, min(32, 4 × `v`), 4 × `workers`)
+- **GuideLLM worker processes:** max(1, min(32, `v`,
+  (`max_concurrency` / 8) rounded down))
+- **Sweep size:** max(2, min(4, 2 + (log₂(`v`) / 3) rounded down)), that is, 2
+  below 8 vCPUs, 3 from 8 to 63 vCPUs, and 4 from 64 vCPUs, then reduced, to no
+  less than 2, as long as the stages would otherwise be shorter than their
+  minimum
 - **Seconds per stage:** the [time limit](#time-budget) of the sweep divided
   by the sweep size, at most 240 seconds, and at least 25 seconds for `chat`
   and 44 seconds for `rag`, a minimum that grows with the context length
@@ -158,8 +160,8 @@ passes them to `vllm serve`:
   memory
 - **`--max-num-batched-tokens`:** the most tokens, prompt and generated
   together, that vLLM processes in one step:
-  `min(max_model_len, max(2048, int(64 * v ** 0.5)))`, where `max_model_len`
-  is the workload's context length
+  min(`max_model_len`, max(2048, (64 × √`v`) rounded down)), where
+  `max_model_len` is the workload's context length
 - **`--dtype`:** the data type; see [Data Type](#data-type)
 - **`--gpu-memory-utilization`:** the memory fraction of each vLLM worker; see
   [CPU Memory Fit](#cpu-memory-fit)
@@ -170,15 +172,17 @@ passes them to `vllm serve`:
 
 On GPUs, the harness uses the following formulas for the load:
 
-- **Maximum concurrency:** `max(64, int(8 * v ** 0.60))`
-- **GuideLLM worker processes:** `min(max(8, int(3 * v ** 0.50)), max(4, v))`
-- **Sweep size:** `max(2, min(3 + floor(log2(v) / 2), 6 + floor(log2(v) / 3)))`,
-  then reduced until the sweep fits the [time budget](#time-budget) of the run
+- **Maximum concurrency:** max(64, (8 × `v`^0.60) rounded down)
+- **GuideLLM worker processes:**
+  min(max(8, (3 × √`v`) rounded down), max(4, `v`))
+- **Sweep size:** max(2, min(3 + (log₂(`v`) / 2) rounded down,
+  6 + (log₂(`v`) / 3) rounded down)), then reduced until the sweep fits the
+  [time budget](#time-budget) of the run
 - **Seconds per stage:** the [time limit](#time-budget) of the sweep divided
   by the sweep size, at least
-  `max(25, 22 * max_model_len / 2048)`, and at most 240
+  max(25, 22 × `max_model_len` / 2048), and at most 240
 - **Throughput-stage ramp-up in seconds:**
-  `min(10, max(2, 0.15 * seconds per stage))`
+  min(10, max(2, 0.15 × seconds per stage))
 - **Warmup:** `0.05`, so GuideLLM leaves the first 5% of each stage out of
   the results, to exclude startup effects
   ([GuideLLM](https://github.com/vllm-project/guidellm/blob/v0.7.3/README.md))
@@ -376,7 +380,7 @@ bfloat16.
 
 The harness does not fall back to float16: on AWS Graviton2 CPUs, which lack
 `bf16`, the vLLM server hangs with float16, as recorded in the
-[harness](../benchmark.py).
+[harness](../benchmark.py#L1344).
 
 On GPUs, the harness does not pass `--dtype`, so vLLM picks the data type.
 
@@ -391,7 +395,7 @@ of the formulas in [Load Settings](#load-settings):
 | Maximum concurrency | 512 | 512 |
 | GuideLLM worker processes | 10 | 10 |
 | Throughput-stage ramp-up | None | None |
-| Seconds per stage | `45 + 12 * <parameters in billions>` | `40 + 8 * <parameters in billions>` |
+| Seconds per stage | `45 + 12 × <parameters in billions>` | `40 + 8 × <parameters in billions>` |
 | Request cap per stage | 25, set with `GUIDELLM_MAX_REQUESTS_CPU` | 120, set with `GUIDELLM_MAX_REQUESTS` |
 
 Legacy runs also use one vLLM server for all workloads, unless

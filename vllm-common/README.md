@@ -45,7 +45,8 @@ them:
   with AVX2 (Advanced Vector Extensions 2) or AVX-512 (Advanced Vector
   Extensions 512), and Arm64 CPUs
 - [`benchmark-vllm-cpu-avx2`](../images/benchmark-vllm-cpu-avx2/README.md):
-  AMD64 CPUs with AVX2 but without AVX-512, on vLLM built from source
+  AMD64 CPUs with AVX2 but without AVX-512, on
+  [vLLM built from source](../images/vllm-cpu-base-avx2/README.md)
 
 Each image's own page covers what differs: its base image, hardware check, and
 run command. This manual covers the shared methodology, with CPU and GPU
@@ -59,8 +60,8 @@ image:
 
 - **[Load Follows vCPU Count](./docs/workloads.md#load-settings):**
   Concurrency, GuideLLM workers, and the number of load stages scale with the
-  host's vCPU count, on GPUs too: not with the GPU count, GPU model, or GPU
-  memory. On CPUs, the vLLM batch limits (`--max-num-seqs` and
+  host's vCPU count, on GPUs too, and not with the GPU count, GPU model, or
+  GPU memory. On CPUs, the vLLM batch limits (`--max-num-seqs` and
   `--max-num-batched-tokens`) scale with it as well.
 - **[Data Type Follows the CPU](./docs/workloads.md#data-type):** On CPUs,
   models run in bfloat16 where the CPU supports it, and in float32
@@ -115,7 +116,9 @@ before comparing results with production.
 
 The vLLM benchmarks download the models from Hugging Face while they run, and
 use `HF_TOKEN` for the downloads and the model metadata. Two
-[default models](./docs/workloads.md#models), `gemma-2b` and `llama-8b`, are
+[default models](./docs/workloads.md#models),
+[`gemma-2b`](https://huggingface.co/google/gemma-2-2b-it) and
+[`llama-8b`](https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct), are
 gated models: they need an access token from an account that has accepted
 their licenses. Without one, the vLLM benchmarks skip them and run the other
 models.
@@ -172,7 +175,7 @@ stdout or stderr. The main fields of each line are the following:
 | `model` | The short name, such as `llama-8b`; for a `--models` entry outside the default list, the last part of its Hugging Face ID |
 | `model_id` | Holds the Hugging Face model ID |
 | `workload` | The workload name: `chat`, `rag`, or `long` |
-| `strategy` | The GuideLLM load stage, `synchronous`, `throughput`, or `constant` |
+| [`strategy`](./docs/workloads.md#guidellm-sweep) | The GuideLLM load stage, `synchronous`, `throughput`, or `constant` |
 | `concurrency` | The mean number of concurrent requests of the stage |
 | `target_rate` | The request rate of a `constant` stage, and `null` when GuideLLM gives no rate, as in production `synchronous` stages |
 | `mode` | `cpu` or `gpu` |
