@@ -35,9 +35,8 @@ The results of this image share the
 on CPUs. Note the following limitations of this image in addition:
 
 - **[Data Type and Memory](#data-type):** On CPUs without AVX-512, the models
-  run in float32 by default. The memory check counts the weights of a
-  bfloat16 model at twice their size, because they run in float32, so a host
-  can fit fewer models than a host with the same memory and bfloat16 support.
+  run in float32 by default, so a host fits fewer models; see the manual's
+  [CPU Memory Fit](../../vllm-common/docs/workloads.md#cpu-memory-fit).
 - **[Separate vLLM Build](#requirements-and-versions):** This image runs vLLM
   built from source, not the official Docker Hub image that
   `benchmark-vllm-cpu` runs. Both images use the same vLLM version.
@@ -124,18 +123,12 @@ the five default models that run on CPUs, unchanged; see the manual's
 ### Data Type
 
 An AMD64 CPU without AVX-512 has no `avx512_bf16` flag, so on such a CPU, this
-image runs the models in float32 by default, and the
-[memory check](../../vllm-common/docs/workloads.md#cpu-memory-fit) doubles the
-size of a bfloat16 model's weights; see
-[Data Type](../../vllm-common/docs/workloads.md#data-type).
+image runs the models in float32 by default; see the manual's
+[Data Type](../../vllm-common/docs/workloads.md#data-type) for what this
+changes in the memory check.
 
-Setting `VLLM_CPU_DTYPE`, such as `-e VLLM_CPU_DTYPE=bfloat16`, overrides the
-data type, and the memory check then uses the data type set.
-
-To see which models fit on a host before a full run, start this image with
-the [`--plan-only`](../../vllm-common/docs/usage.md#plan-and-probe-modes)
-option. It prints the host's resources and whether each model fits in memory,
-as JSON, without starting vLLM:
+To see which models fit on a host before a full run, use the
+[`--plan-only`](../../vllm-common/docs/usage.md#plan-and-probe-modes) option:
 
 ```bash
 docker run --rm -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu-avx2:main --plan-only
