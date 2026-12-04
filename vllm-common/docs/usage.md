@@ -145,7 +145,9 @@ how many requests failed.
 
 ## Exit Codes
 
-The harness exits with one of the following codes:
+Exit code 0 does not mean that every model ran, so check which lines are
+present in stdout and which of the messages below are in stderr. The harness
+exits with one of the following codes:
 
 - **0:** it wrote at least one JSON line, even if it skipped models or
   workloads, or stopped early.
@@ -157,8 +159,7 @@ The harness exits with one of the following codes:
   - On GPUs, the GPUs have a compute capability below 8.0; see
     [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md).
 
-Check which lines are present in stdout, and look for the following messages
-in stderr:
+The following messages in stderr explain a skipped model or an early stop:
 
 - `metadata lookup failed for <model_id>`: the model's Hugging Face metadata
   could not be read; see
@@ -199,7 +200,7 @@ memory from this task. The task uses the following settings:
 
 | Setting | Production | Plain `docker run` |
 | --- | --- | --- |
-| Image | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md) first, then [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md), then [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md). The GPU image is skipped on servers without GPUs or with GPUs below compute capability 8.0, and `benchmark-vllm-cpu-avx2` on Arm64. Each image first runs `--probe-only`, for at most 18 minutes, and the first that exits with code 0 runs the full benchmark, with no fallback after that. | Only the image passed to `docker run`, with no `--probe-only` step first and no fallback to another image |
+| Image | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md) first, then [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md), then [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md); see the rules below the table | Only the image passed to `docker run`, with no `--probe-only` step first and no fallback to another image |
 | GPUs | All GPUs | As passed with `--gpus` |
 | Shared memory | 4 GiB | 64 MiB, unless `--shm-size` is passed |
 | Privileges | Privileged | Not privileged, unless `--privileged` is passed |
@@ -208,6 +209,14 @@ memory from this task. The task uses the following settings:
 | Environment | The host's `HF_TOKEN` and the `resource-tracker` settings | As passed with `-e`, such as `-e HF_TOKEN`, without the `resource-tracker` settings |
 | Overall timeout | 3 hours | None, only the harness's own 2-hour budget |
 | Other tasks | Not run in parallel with other benchmarks | Whatever else runs on the host at the same time |
+
+Production picks the image as follows:
+
+- The GPU image is skipped on servers without GPUs or with GPUs below compute
+  capability 8.0, and `benchmark-vllm-cpu-avx2` on Arm64.
+- Each image first runs `--probe-only`, for at most 18 minutes.
+- The first image that exits with code 0 runs the full benchmark, with no
+  fallback after that.
 
 To reproduce the memory limit, pass `--memory=<limit> --memory-swap=<limit>
 --memory-swappiness=0`, with `<limit>` set to 85% of the host's available
