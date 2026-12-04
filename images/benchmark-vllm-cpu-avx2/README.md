@@ -3,9 +3,10 @@
 This benchmark measures how fast AMD64 CPUs with AVX2 (Advanced Vector
 Extensions 2) but without AVX-512 (Advanced Vector Extensions 512) serve LLMs
 to many concurrent requests. It runs the vLLM benchmarks on vLLM built from
-source: it starts each default model with `vllm serve` on the CPU and
-sends synthetic requests to it with GuideLLM, from one request at a time up to
-peak load.
+source: it starts each of the five
+[default models](../../vllm-common/docs/workloads.md#models) that run on CPUs
+with `vllm serve` and sends synthetic requests to it with GuideLLM, from one
+request at a time up to peak load.
 
 The [vLLM family manual](../../vllm-common/README.md) describes the
 methodology, settings, and output that all vLLM benchmarks share, and this
@@ -23,7 +24,8 @@ This image runs the same measurements as
 source instead of the
 [official vLLM CPU server image](https://hub.docker.com/r/vllm/vllm-openai-cpu)
 from Docker Hub. Production tries this image after `benchmark-vllm-cpu`; see
-[Production Setup](#production-setup).
+the manual's
+[Production Setup](../../vllm-common/docs/usage.md#production-setup).
 See the manual's
 [Purpose](../../vllm-common/README.md#purpose) for how the vLLM benchmarks
 relate to the LLM inference speed that Spare Cores Navigator publishes.
@@ -59,6 +61,13 @@ options of the first command only reproduce production:
 docker run --rm --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu-avx2:main > results.jsonl 2> results.log
 ```
 
+To check that this image starts on a server type before a full run, use the
+[`--probe-only`](../../vllm-common/docs/usage.md#plan-and-probe-modes) option:
+
+```bash
+docker run --rm --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu-avx2:main --probe-only
+```
+
 See the manual's [Usage](../../vllm-common/README.md#usage) for the Hugging
 Face token, the model cache, and the 2-hour time budget.
 
@@ -71,11 +80,14 @@ and its base are published for AMD64 only. This image and `benchmark-vllm-cpu`
 take the vLLM version from the same pin, 0.27.1.
 
 The [`Dockerfile`](./Dockerfile) sets `BENCHMARK_VLLM_ALLOW_AVX2_ONLY=true`,
-which marks the results of this image; see [Results](#results).
+which sets `avx2_only_image` to `true` in each result line and changes nothing
+else; see [Results](#results).
 
-At startup, the log in stderr lists the CPU flags that the harness found, such
-as `cpu_flag_avx2=yes`, and `cpu_bf16=False` on a CPU without bfloat16 support.
-On a CPU without AVX-512, the log has no `cpu_flag_avx512f` line.
+At startup, the harness logs to stderr which of the CPU flags `avx512f`,
+`avx512_bf16`, `avx2`, `asimd`, and `bf16` the CPU has, each as
+`cpu_flag_<name>=yes`. For example, the log has `cpu_flag_avx2=yes` on a CPU
+with AVX2, and `cpu_bf16=False` on a CPU without bfloat16 support. On a CPU
+without AVX-512, the log has no `cpu_flag_avx512f` line.
 
 ### Settings
 
@@ -101,18 +113,6 @@ CPU runs. The following fields read differently in this image:
 
 The process exits with the codes of the manual's
 [Exit Codes](../../vllm-common/docs/usage.md#exit-codes).
-
-### Production Setup
-
-Production tries this image last of the three vLLM images, without checking
-the CPU flags of an AMD64 server type first; see the manual's
-[Production Setup](../../vllm-common/docs/usage.md#production-setup). To test
-this image on a server type before a full run, run its
-[`--probe-only`](../../vllm-common/docs/usage.md#plan-and-probe-modes) check:
-
-```bash
-docker run --rm --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu-avx2:main --probe-only
-```
 
 ## Workloads
 
