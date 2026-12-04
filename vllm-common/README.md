@@ -3,8 +3,8 @@
 The vLLM benchmarks measure how fast CPUs and NVIDIA GPUs serve LLMs to many
 concurrent requests. Each run starts the default models with vLLM
 (`vllm serve`), from the smallest to the largest. GuideLLM sends synthetic
-requests to each over HTTP, from one request at a time up to peak load.
-Three images run the same [harness](./benchmark.py), each on its
+requests to each model's server over HTTP, from one request at a time up to
+peak load. Three images run the same [harness](./benchmark.py), each on its
 own hardware.
 
 The vLLM benchmarks write one JSON line per model, workload, load stage,
@@ -75,12 +75,11 @@ image:
   of each vLLM worker stay on one NUMA (Non-Uniform Memory Access) node.
 - **[Partial GPU Use](./docs/workloads.md#gpu-parallelism):** A model can run
   on fewer GPUs than the server has, because its tensor-parallel size must
-  divide its attention head count. On more than one GPU, the 70B model,
-  [`llama-70b`](./docs/workloads.md#models), uses pipeline parallelism
-  instead.
+  divide its attention head count. On more than one GPU,
+  [`llama-70b`](./docs/workloads.md#models) uses pipeline parallelism instead.
 - **[Skipped Models and Workloads](./docs/workloads.md#cpu-memory-fit):** A
-  model or workload that does not fit in the memory it would use, of each NUMA
-  node on CPUs or of each GPU on GPUs, is skipped. The 4-bit `llama-70b`
+  model or workload is skipped when it does not fit in the memory of each NUMA
+  node on CPUs, or of each GPU on GPUs. The 4-bit `llama-70b`
   model and the
   [`long`](./docs/workloads.md#prompt-and-output-lengths) workload never run
   on CPUs. The run still exits with code 0 as long as another model or
@@ -141,8 +140,9 @@ and their defaults:
   `--models qwen-0.5b <owner>/<model>`.
 - `BENCHMARK_VLLM_WORKLOADS` selects workloads by name, such as `chat`.
 - `BENCHMARK_VLLM_CPU_TP` and `BENCHMARK_VLLM_GPU_TP` override the
-  tensor-parallel size, and `BENCHMARK_VLLM_CPU_DP` and
-  `BENCHMARK_VLLM_GPU_DP` the data-parallel size.
+  tensor-parallel size.
+- `BENCHMARK_VLLM_CPU_DP` and `BENCHMARK_VLLM_GPU_DP` override the
+  data-parallel size.
 - `VLLM_CPU_DTYPE` overrides the data type on CPUs, which is `bfloat16` or
   `float32` by default, depending on the CPU.
 - `VLLM_GPU_MEMORY_UTILIZATION` sets the fraction of each GPU's memory that
@@ -221,7 +221,7 @@ time budget allows, constant-rate stages between the two. On CPUs, hosts with
 fewer than 8 vCPUs run no constant-rate stages.
 
 See [Models](./docs/workloads.md#models) for the six default models, from 135
-million to 70 billion parameters, five of which run on CPUs, and
+million to 70 billion parameters. Five of them run on CPUs. See
 [Run Sequence](./docs/workloads.md#run-sequence) for when a model is skipped
 or stops the run.
 
@@ -238,8 +238,8 @@ Before it starts the server for each model, the harness does the following:
   [Run Sequence](./docs/workloads.md#run-sequence).
 - On CPUs, it picks a data type that the CPU supports; see
   [Data Type](./docs/workloads.md#data-type).
-- It derives the load from the host's vCPU count, and on CPUs also the vLLM
-  batch limits; see [Load Settings](./docs/workloads.md#load-settings).
+- It derives the load, and on CPUs also the vLLM batch limits, from the host's
+  vCPU count; see [Load Settings](./docs/workloads.md#load-settings).
 
 ## Design History
 

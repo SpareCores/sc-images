@@ -142,10 +142,10 @@ The following fields read the same in both modes:
   in tokens, and the `--kv-cache-memory-bytes` value that vLLM suggests, as
   read from the server's log. It is empty when the log has none of them.
 
-The scores cover only the requests that succeeded. For a metric that GuideLLM
-gives no separate statistics of successful requests for, they cover all
-requests, failed ones included. The output does not record how many requests
-failed.
+The scores cover only the requests that succeeded. When GuideLLM gives no
+separate statistics of successful requests for a metric, the scores of that
+metric cover all requests, failed ones included. The output does not record
+how many requests failed.
 
 ## Exit Codes
 

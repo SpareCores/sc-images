@@ -6,8 +6,8 @@ change their versions, and their tests.
 ## Image Layout
 
 The three vLLM images differ only in their `Dockerfile` and base image. Each
-`Dockerfile` installs `psutil`, and `guidellm[recommended]` at the pinned
-GuideLLM version, with pip, and copies the following files:
+`Dockerfile` installs `psutil` and `guidellm[recommended]`, at the pinned
+GuideLLM version, with pip. It also copies the following files:
 
 - the `resource-tracker` binary, from the image set by `RESOURCE_TRACKER_IMAGE`
 - [`benchmark.py`](../benchmark.py), [`VLLM_VERSION`](../VLLM_VERSION), and
@@ -72,15 +72,15 @@ docker run --rm <image> --version
 
 ## Version Changes
 
-The version files in `vllm-common/`, `VLLM_VERSION` and `GUIDELLM_VERSION`,
-pin the vLLM and GuideLLM versions for all vLLM images. Before changing
+The `VLLM_VERSION` and `GUIDELLM_VERSION` files in `vllm-common/` pin the vLLM
+and GuideLLM versions for all vLLM images. Before changing
 `VLLM_VERSION`, confirm on Docker Hub that the new tags exist for both
 architectures, because CI builds the images for both:
 
 - [`vllm/vllm-openai`](https://hub.docker.com/r/vllm/vllm-openai/tags), for
-  both `linux/amd64` and `linux/arm64`
+  both the `linux/amd64` and `linux/arm64` platforms
 - [`vllm/vllm-openai-cpu`](https://hub.docker.com/r/vllm/vllm-openai-cpu/tags),
-  both the `-x86_64` and the `-arm64` tag
+  both the `-x86_64` and `-arm64` tags
 
 Changing either version makes new results incomparable with earlier ones, so
 every server type would need a rerun. We do not plan to change the pinned
