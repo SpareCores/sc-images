@@ -86,6 +86,10 @@ image:
   on CPUs. The run still exits with code 0 as long as another model or
   workload wrote results. See also
   [GPU Memory Fit](./docs/workloads.md#gpu-memory-fit).
+- **[No Failed-Request Count](./docs/usage.md#output-fields):** The lines do
+  not record how many requests failed. Their scores cover the successful
+  requests where GuideLLM gives separate statistics for them, and all requests
+  otherwise, so a run with many failed requests looks like any other.
 - **[One Host, Synthetic Prompts](./docs/workloads.md#guidellm-sweep):** The
   vLLM benchmarks measure serving latency and throughput on one host, with
   synthetic prompts of fixed lengths, sent by GuideLLM from the same container

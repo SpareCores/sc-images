@@ -82,8 +82,8 @@ runs took the following times:
 | UpCloud [`GPU-32xCPU-384GB-3xL40S`](https://sparecores.com/server/upcloud/GPU-32xCPU-384GB-3xL40S), three NVIDIA L40S GPUs | `benchmark-vllm-gpu` | 1 hour 40 minutes ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/upcloud/GPU-32xCPU-384GB-3xL40S/0/vllm/meta.json)) |
 
 The `--benchmark-timeout-scale` option takes a whole number of 1 or more, and
-mainly extends the time limit of each GuideLLM process. It does not let a run
-go past 2 hours; see [Time Budget](./workloads.md#time-budget).
+extends the time limit of each GuideLLM process and of each sweep, up to 240
+seconds per sweep; see [Time Budget](./workloads.md#time-budget).
 
 ## Plan and Probe Modes
 
@@ -235,7 +235,7 @@ Pass the following options after the image name. See
 | Option | Meaning | Default |
 | --- | --- | --- |
 | `--models` | Hugging Face model IDs, or short names of the [default models](./workloads.md#models), to run instead of the default models, separated by spaces, such as `qwen-0.5b <owner>/<model>` | The six default models on GPUs, and the five that run on CPUs |
-| `--benchmark-timeout-scale` | Whole number of 1 or more that multiplies the time limits of GuideLLM, but not the 2-hour stop; see [Time Budget](./workloads.md#time-budget) | `1` |
+| `--benchmark-timeout-scale` | Whole number of 1 or more that multiplies the time limits of GuideLLM and of each sweep; see [Time Budget](./workloads.md#time-budget) | `1` |
 | `--probe-only` | Start the probe model, wait for its health check, and exit | Off |
 | `--plan-only` | Print the host's resources and whether each model fits in memory, as JSON, without starting vLLM | Off |
 | `--version` | Print the pinned vLLM and GuideLLM versions and exit | Off |

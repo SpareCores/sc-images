@@ -228,14 +228,10 @@ per sweep pushes the plan past 2 hours.
 The `--benchmark-timeout-scale` option takes a whole number, and values below
 1 act as 1. It multiplies the following limits:
 
-- The overall budget, before the split above. Each sweep stays limited to 240
-  seconds, so its stages get longer only when its budget was below 240
-  seconds without the scale.
+- The time limit of each sweep, up to 240 seconds, so its stages get longer
+  only when its limit was below 240 seconds without the scale.
 - The time limit of each GuideLLM process.
 - With `BENCHMARK_VLLM_AUTOCONFIG=0`, the time limit of each stage.
-
-The option leaves the 2-hour stop as it is, so a value above 1 does not let a
-run go on longer.
 
 ## CPU Parallelism
 
@@ -331,7 +327,7 @@ once. The harness splits
 the fraction among the workers that share a NUMA node, so that together they
 reserve at most 70% of the node's free memory, and caps each worker's
 fraction at 0.50. It leaves 0.8 GiB of each node for startup, and when several
-workers share a node, it lowers the 70% budget by a further 10%.
+workers share a node, it multiplies the 70% budget by 0.90.
 
 Set `VLLM_CPU_GPU_MEMORY_UTILIZATION` to override the fraction. Run the image
 with `--plan-only` to see the plan of each model on a host.
@@ -349,8 +345,9 @@ needs on each GPU, without downloading the weights:
   - the key-value cache of one sequence of the full context length, rounded
     up to blocks of 16 tokens
   - 0.5 GiB
-- A model fits when every GPU it uses has that much memory, both within 92% of
-  its total memory and within 95% of its free memory. Each GPU is checked on its
+- A model fits when every GPU it uses has that much memory, both within the
+  fraction of its total memory that `VLLM_GPU_MEMORY_UTILIZATION` sets
+  (default: 0.92) and within 95% of its free memory. Each GPU is checked on its
   own, not the total memory of all GPUs.
 
 A model that does not fit is skipped, and the run continues with the next one.
