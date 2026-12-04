@@ -31,8 +31,8 @@ on GPUs. Note the following limitation of this image in addition:
 
 - **[NVIDIA GPUs Only](#gpu-run):** This benchmark needs NVIDIA GPUs with CUDA
   (Compute Unified Device Architecture) compute capability 8.0 or newer, the
-  Ampere generation or later. If no GPU is visible or every visible GPU is
-  older, it exits with code 1.
+  Ampere generation or later. If no GPU is visible or the GPUs are older, it
+  exits with code 1.
 
 ## Usage
 
@@ -61,9 +61,9 @@ and its `:main` tag has variants for AMD64 and Arm64.
 
 At startup, this benchmark reads the CUDA compute capability of each visible
 GPU. It needs compute capability 8.0 or newer, the Ampere generation or
-later, such as the NVIDIA A10G or L40S, but not the older T4G. If every
-visible GPU has compute capability below 8.0, the benchmark logs an error and
-exits with code 1.
+later, such as the NVIDIA A10G or L40S, but not the older T4G. If the GPUs
+have compute capability below 8.0, the benchmark logs an error and exits with
+code 1.
 
 If no GPU is visible (for example, when `--gpus` is missing) or the GPUs'
 compute capability cannot be read, the capability check passes. The later
