@@ -34,9 +34,9 @@ The results of this image share the
 [limitations](../../vllm-common/README.md#limitations) of the vLLM benchmarks
 on CPUs. Note the following limitation of this image in addition:
 
-- **[No CPU Feature Check](#requirements-and-versions):** On AMD64, vLLM needs
-  at least AVX2, but this benchmark does not check for it. On a CPU without
-  AVX2, the vLLM server fails to start.
+- **[No CPU Feature Check](#requirements-and-versions):** On AMD64, vLLM
+  0.27.1 has no build of its CPU extension for CPUs without AVX2, and this
+  benchmark does not check for AVX2.
 
 ## Usage
 
@@ -48,6 +48,9 @@ describes:
 ```bash
 docker run --rm --privileged --network host --shm-size=4g --memory=<limit> --memory-swap=<limit> --memory-swappiness=0 -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu:main > results.jsonl 2> results.log
 ```
+
+With `--network host`, the vLLM server listens on port 8000 of the host, so
+that port must be free.
 
 A minimal run needs only `--shm-size=4g` and `-e HF_TOKEN`; the other
 options of the first command only reproduce production:
@@ -71,8 +74,9 @@ On AMD64, vLLM 0.27.1 ships three variants of its CPU extension: for
 AVX-512 with AMX (Advanced Matrix Extensions), for AVX-512, and for AVX2. It
 loads the best one that the CPU supports at startup
 ([`cpu.py`](https://github.com/vllm-project/vllm/blob/v0.27.1/vllm/platforms/cpu.py#L426-L459)),
-so the image runs on AMD64 CPUs with AVX2, with or without AVX-512. A CPU
-without AVX2 is not supported, and this benchmark does not check for AVX2.
+so the image runs on AMD64 CPUs with AVX2, with or without AVX-512. vLLM has
+no build for AMD64 CPUs without AVX2, and this benchmark does not check for
+AVX2.
 
 This benchmark does not check the Arm64 CPU generation either. On CPUs
 without the `bf16` flag on Arm64 or the `avx512_bf16` flag on AMD64, it runs
