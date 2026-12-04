@@ -41,13 +41,6 @@ Run the image via Docker with the GPUs passed and 4 GiB of shared memory:
 docker run --rm --gpus all --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-gpu:main > results.jsonl
 ```
 
-To reproduce the container settings of production, except the memory limit,
-run the following command:
-
-```bash
-docker run --rm --privileged --network host --gpus all --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-gpu:main > results.jsonl
-```
-
 See the manual's [Usage](../../vllm-common/README.md#usage) for the Hugging
 Face token, the model cache, the 2-hour time budget, and the
 [settings](../../vllm-common/docs/usage.md#options) that this image takes.

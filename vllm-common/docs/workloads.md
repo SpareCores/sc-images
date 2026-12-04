@@ -176,7 +176,8 @@ On GPUs, the harness uses the following formulas for the load:
 - **GuideLLM worker processes:** `min(max(8, int(3 * v ** 0.50)), max(4, v))`
 - **Sweep size:** `max(2, min(3 + floor(log2(v) / 2), 6 + floor(log2(v) / 3)))`,
   then reduced until the sweep fits the [time budget](#time-budget) of the run
-- **Seconds per stage:** the run budget divided by the sweep size, at least
+- **Seconds per stage:** the [time limit](#time-budget) of the sweep divided
+  by the sweep size, at least
   `max(25, 22 * max_model_len / 2048)`, and at most 240
 - **Throughput-stage ramp-up in seconds:**
   `min(10, max(2, 0.15 * seconds per stage))`
@@ -187,7 +188,7 @@ On GPUs, the harness uses the following formulas for the load:
 Production runs used the following settings. The workload columns give the
 sweep size times the seconds per stage:
 
-| Server type | vCPUs | Maximum concurrency | Workers | `chat` | `rag` | `long` |
+| Server type | vCPUs | Maximum concurrency | GuideLLM workers | `chat` | `rag` | `long` |
 | --- | --- | --- | --- | --- | --- | --- |
 | AWS `g5.16xlarge` | 64 | 97 | 24 | 6 x 40s | 5 x 48s | 2 x 120s |
 | AWS `g5.8xlarge` | 32 | 64 | 16 | 5 x 48s | 5 x 48s | 2 x 120s |
@@ -195,8 +196,8 @@ sweep size times the seconds per stage:
 The `long` workload also ran two stages of 120 seconds on the UpCloud
 [`GPU-32xCPU-384GB-3xL40S`](https://sparecores.com/server/upcloud/GPU-32xCPU-384GB-3xL40S)
 ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/upcloud/GPU-32xCPU-384GB-3xL40S/0/vllm/stdout)).
-Its minimum of 88 seconds per stage leaves room for only two stages in a run
-budget of 240 seconds.
+The `long` workload's minimum of 88 seconds per stage leaves room for only two
+stages in the sweep's time limit of 240 seconds.
 
 On GPUs, the harness also computes the vLLM server settings `max_num_seqs`,
 `max_num_batched_tokens`, `dtype`, and `kv_memory_util`, and records them in

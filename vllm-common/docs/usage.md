@@ -45,8 +45,16 @@ it logs `metadata lookup failed for <model_id>`, skips the model unless
 model.
 
 The harness keeps the models it downloads in `/models`, the Hugging Face
-cache that the images set (`HF_HOME` and `HUGGINGFACE_HUB_CACHE`). To keep the
-models on another disk, mount a host directory there with `-v`, such as:
+cache that the images set (`HF_HOME` and `HUGGINGFACE_HUB_CACHE`). To put the
+downloads on another disk, mount a host directory there with `-v`, such as an
+empty `models` directory:
+
+> [!CAUTION]
+> After each model's run, the harness deletes that model's folder from
+> `/models`. If you mount a Hugging Face cache that already holds a default
+> model, the harness deletes that model from it.
+>
+> To keep an existing cache, mount an empty directory instead.
 
 ```bash
 docker run --rm --shm-size=4g -e HF_TOKEN -v "$PWD/models:/models" ghcr.io/sparecores/benchmark-vllm-cpu:main > results.jsonl 2> results.log
