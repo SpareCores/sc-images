@@ -28,7 +28,7 @@ Manual testing:
   - [ ] a manual run on a local machine
   - [ ] a manual run on a cloud server
   - [ ] a small-scale cloud deployment on a few server types
-- [ ] If an image's code or build changed: compared its results with the published `main` image on the same servers, and put the comparison (or a link to it) in the description, showing whether the scores stay comparable with earlier measurements
+- [ ] If a benchmark image's code or build changed: compared its results with the published `main` image on the same servers, and put the comparison (or a link to it) in the description, showing whether the scores stay comparable with earlier measurements
 
 Downstream:
 
