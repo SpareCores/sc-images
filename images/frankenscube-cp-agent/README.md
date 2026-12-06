@@ -22,7 +22,7 @@ the rest of the work (every 30 s):
   the lease at 40 s. The watchdog does that on a monotonic clock, independently of the other
   loops; every renewal call is bounded by the time left; the slow work of becoming the holder
   (certificate, litestream restore, start) is a background job.
-- **Holder:** restores headscale from the highest `gen-*` litestream replica, replicates to the
+- **Holder:** restores headscale from the highest `gen-*` litestream replica (deleting litestream's local state directory `.db.sqlite-litestream` first), replicates to the
   prefix of its own lease epoch, writes the optional `headscale.derp_map` to `derp.yaml`, serves with the certificate stored in S3 (issued once with
   `lego` through DNS-01 when none is stored or it has under 30 days left), and bootstraps an
   empty replica only under the `headscale_bootstrap` directive.

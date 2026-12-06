@@ -117,6 +117,18 @@ holder_ready() {
   [ "$(cat "$TMP/cp2/hs/db.sqlite")" = "replica of gen-4" ]
 }
 
+@test "restore: litestream's local state of an earlier stint is removed before the restore" {
+  holder_ready
+  put_replica 4
+  mkdir -p "$TMP/cp2/hs/.db.sqlite-litestream/ltx/0"
+  echo old >"$TMP/cp2/hs/.db.sqlite-litestream/ltx/0/0000000000005000-0000000000005000.ltx"
+  jq -n --arg e "$(iso $((START_NOW - 100)))" '{holder: "cp3", instance_uuid: "u3", epoch: 4, expires_at: $e}' | s3_write lease/headscale.json
+  agent cp2 lease
+  [ "$(lease_epoch)" -eq 5 ]
+  ls_running cp2
+  [ ! -e "$TMP/cp2/hs/.db.sqlite-litestream" ]
+}
+
 @test "stale holder: never writes a newer prefix and stops when the lease was taken (412)" {
   holder_ready
   agent cp1 lease
