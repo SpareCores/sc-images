@@ -52,7 +52,7 @@ holder_ready() {
     [ "$(lease_holder)" = cp1 ]
     [ "$(lease_epoch)" -eq 1 ]
   done
-  [ "$(lease | jq -r .expires_at)" = "$(iso $(($(now) + 30)))" ]
+  [ "$(lease | jq -r .expires_at)" = "$(iso $(($(now) + 40)))" ]
   [ ! -e "$TMP/cp2/run/agent/lease-state.json" ]
 }
 
@@ -77,7 +77,7 @@ holder_ready() {
   not hs_running cp1
   not ls_running cp1
   [ ! -e "$TMP/cp1/run/agent/lease-state.json" ]
-  # S3 is back at t0+25; cp2 must not take over before expires_at (t0+30) + 10 s skew
+  # S3 is back at t0+25; cp2 must not take over before expires_at (t0+40) + 10 s skew
   rm "$FAKE_S3/.down"
   [ "$(now)" -eq $((t0 + 25)) ]
   agent cp2 lease
@@ -85,7 +85,7 @@ holder_ready() {
   advance 10
   agent cp2 lease
   [ "$(lease_holder)" = cp1 ]
-  advance 5 # t0+40: not yet (needs now > t0+40)
+  advance 15 # t0+50: not yet (needs now > t0+50)
   agent cp2 lease
   [ "$(lease_holder)" = cp1 ]
   advance 1
@@ -237,7 +237,7 @@ holder_ready() {
   agent cp1 lease
   [ "$(lease_epoch)" -eq 1 ]
   [ ! -e "$TMP/cp1/run/agent/lease-state.json" ]
-  advance 31
+  advance 41
   agent cp1 lease
   [ "$(lease_epoch)" -eq 2 ]
 }
@@ -734,13 +734,13 @@ JSON
   echo 30 >"$FAKE_S3/.slow"
   SECONDS=0
   agent cp1 lease
-  # three attempts of timeout(25 - 23) = 2 s (the fake clock stands still) plus 2 s of pauses; full
-  # attempts would take 17 s
-  [ "$SECONDS" -lt 12 ]
+  # three attempts of timeout(25 - 23) = 2 s (the fake clock stands still); full 7 s attempts
+  # would take 21 s
+  [ "$SECONDS" -lt 10 ]
   # no success: the state is unchanged (still held, last renewal 23 s ago) and headscale still serves
   [ -e "$TMP/cp1/run/agent/lease-state.json" ]
   hs_running cp1
-  # at 20 s the next check fences
+  # at 25 s the next check fences
   advance 2
   agent cp1 watchdog
   not hs_running cp1
@@ -771,7 +771,7 @@ JSON
   not hs_running cp2 # still restoring
   advance 10
   NOWAIT=1 agent cp2 lease # the lease is renewed while the restore job runs
-  [ "$(lease | jq -r .expires_at)" = "$(iso $(($(now) + 30)))" ]
+  [ "$(lease | jq -r .expires_at)" = "$(iso $(($(now) + 40)))" ]
   wait_start_job cp2
   hs_running cp2
   [ "$(cat "$TMP/cp2/hs/db.sqlite")" = "replica of gen-4" ]
@@ -902,7 +902,7 @@ JSON
   # the next ticks neither resurrect headscale nor refuse to start it later: once the lease expired
   # it is taken with epoch + 1 and headscale starts again from the replica
   put_replica 1
-  advance 45
+  advance 55
   agent cp1 lease
   [ "$(lease_epoch)" -eq 2 ]
   hs_running cp1
@@ -929,24 +929,25 @@ JSON
 
 # --- retries: one slow renewal must not cost the lease ------------------------------------------
 
-@test "renewal: a slow call is cut off after 5 s and retried; the lease is kept" {
+@test "renewal: a slow call is cut off after 7 s and retried; the lease is kept" {
   holder_ready
   agent cp1 lease
   advance 10
   echo 30 >"$FAKE_S3/.slow" # the first attempt hangs
   (
-    sleep 6
+    sleep 5
     rm "$FAKE_S3/.slow" # the retry goes through
   ) &
   bgpid=$!
   SECONDS=0
   agent cp1 lease
   wait "$bgpid"
-  [ "$SECONDS" -lt 15 ]
-  grep -q 'lease renew attempt 1 failed' "$TMP/cp1.log"
+  [ "$SECONDS" -lt 20 ]
+  grep -q 'lease renew attempt 1: rc=1 after' "$TMP/cp1.log"
+  grep -q 'lease renew attempt 2: rc=0 after' "$TMP/cp1.log"
   hs_running cp1
   jq -e '.last_renew_mono == '"$(now)" "$TMP/cp1/run/agent/lease-state.json"
-  [ "$(lease | jq -r .expires_at)" = "$(iso $(($(now) + 30)))" ]
+  [ "$(lease | jq -r .expires_at)" = "$(iso $(($(now) + 40)))" ]
   not grep -q 'FENCE' "$TMP/cp1.log"
 }
 
@@ -956,7 +957,7 @@ JSON
   touch "$FAKE_S3/.down"
   advance 10
   agent cp1 lease
-  [ "$(grep -c 'lease renew attempt . failed' "$TMP/cp1.log")" -eq 3 ]
+  [ "$(grep -c 'lease renew attempt .: rc=1 after' "$TMP/cp1.log")" -eq 3 ]
   hs_running cp1
   advance 14 # 24 s since the last renewal
   agent cp1 watchdog
@@ -972,10 +973,11 @@ JSON
   agent cp1 lease
   advance 10
   # what a timed-out but written renewal leaves behind: our lease, a new etag
-  lease | jq -c '.expires_at = "'"$(iso $(($(now) + 30)))"'"' | s3_write lease/headscale.json
+  lease | jq -c '.expires_at = "'"$(iso $(($(now) + 40)))"'"' | s3_write lease/headscale.json
   agent cp1 lease
   hs_running cp1
-  grep -q 'lease renew attempt' "$TMP/cp1.log" && return 1
+  grep -q 'lease renew attempt 1: rc=12 after' "$TMP/cp1.log"
+  grep -q 'lease renew attempt 2: rc=0 after' "$TMP/cp1.log"
   not grep -q 'lease taken over' "$TMP/cp1.log"
   # the retry within the same tick renewed it
   jq -e '.last_renew_mono == '"$(now)" "$TMP/cp1/run/agent/lease-state.json"
@@ -992,16 +994,53 @@ JSON
   grep -q 'lease taken over' "$TMP/cp1.log"
 }
 
+@test "renewal: a 412 with this instance's uuid but another epoch fences (no adoption)" {
+  holder_ready
+  agent cp1 lease
+  advance 10
+  jq -n --arg e "$(iso $(($(now) + 40)))" --arg u "$(cat "$TMP/cp1/state/instance-uuid")" \
+    '{holder: "cp1", instance_uuid: $u, epoch: 9, expires_at: $e}' | s3_write lease/headscale.json
+  agent cp1 lease
+  not hs_running cp1
+  [ ! -e "$TMP/cp1/run/agent/lease-state.json" ]
+  grep -q 'lease taken over' "$TMP/cp1.log"
+}
+
+@test "renewal: a late attempt after a fence and a takeover gets a 412 and is not adopted" {
+  holder_ready
+  age_generation cp2
+  agent cp1 lease
+  cp "$TMP/cp1/run/agent/lease-state.json" "$TMP/old-state.json"
+  advance 25
+  agent cp1 watchdog
+  not hs_running cp1
+  advance 26 # t0+51: expired + skew
+  agent cp2 lease
+  [ "$(lease_holder)" = cp2 ]
+  # the attempt that was in flight during the fence still holds the old state
+  cp "$TMP/old-state.json" "$TMP/cp1/run/agent/lease-state.json"
+  agent cp1 lease
+  [ "$(lease_holder)" = cp2 ]
+  [ ! -e "$TMP/cp1/run/agent/lease-state.json" ]
+  not hs_running cp1
+}
+
 @test "lease timing: the invariant holds for the defaults and is refused when broken" {
-  run bash -c ". '$IMAGE_DIR/lib/shared/common.sh'; . '$IMAGE_DIR/lib/agent.sh'; lease_timing_check"
+  local pre=". '$IMAGE_DIR/lib/shared/common.sh'; . '$IMAGE_DIR/lib/agent.sh';"
+  run bash -c "$pre lease_timing_check"
   [ "$status" -eq 0 ]
   # a fence at the TTL leaves no stop margin before the earliest takeover
-  run bash -c ". '$IMAGE_DIR/lib/shared/common.sh'; . '$IMAGE_DIR/lib/agent.sh'; LEASE_FENCE_SECONDS=35; lease_timing_check"
+  run bash -c "$pre LEASE_FENCE_SECONDS=45; lease_timing_check"
   [ "$status" -eq 1 ]
   # no room for a retry between two renewals
-  run bash -c ". '$IMAGE_DIR/lib/shared/common.sh'; . '$IMAGE_DIR/lib/agent.sh'; LEASE_FENCE_SECONDS=18; lease_timing_check"
+  run bash -c "$pre LEASE_FENCE_SECONDS=18; lease_timing_check"
   [ "$status" -eq 1 ]
-  # an attempt longer than the budget allows twice
-  run bash -c ". '$IMAGE_DIR/lib/shared/common.sh'; . '$IMAGE_DIR/lib/agent.sh'; LEASE_ATTEMPT_SECONDS=8; lease_timing_check"
+  # an attempt longer than half the retry budget
+  run bash -c "$pre LEASE_ATTEMPT_SECONDS=8; lease_timing_check"
   [ "$status" -eq 1 ]
+  # only the stop-margin clause fails: fence 25 + margin 10 + clock offset 10 = 45 > TTL 34 + skew 10
+  run bash -c "$pre LEASE_TTL_SECONDS=34; lease_timing_check"
+  [ "$status" -eq 1 ]
+  run bash -c "$pre LEASE_TTL_SECONDS=35; lease_timing_check"
+  [ "$status" -eq 0 ]
 }

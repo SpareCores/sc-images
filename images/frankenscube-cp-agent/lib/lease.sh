@@ -3,15 +3,17 @@
 # The headscale lease (PLAN 2.5): one S3 object, conditional writes, self-fence at 25 s.
 #
 # Fencing (the safety rule): the holder must stop headscale and litestream when its last successful
-# renewal is 25 s old, so before anyone can take the lease (expires_at + 10 s skew = 40 s after the
-# renewal started; 10 s are left to stop the containers). Timing, in agent.sh:
-#   renew 10 < retry budget 15 < fence 25 < TTL 30, fence 25 + stop margin 10 <= TTL 30 + skew 10.
-# A renewal tick makes up to three attempts of at most 5 s each, so one stalled S3 call (the aws
+# renewal is 25 s old, so before anyone can take the lease (expires_at + 10 s skew = 50 s after the
+# renewal started, minus up to 10 s of clock offset; 10 s are left to stop the containers). Timing,
+# in agent.sh:
+#   renew 10 < retry budget 15 < fence 25 < TTL 40,
+#   fence 25 + stop margin 10 + max clock offset 10 <= TTL 40 + skew 10.
+# A renewal tick makes up to three attempts of at most 7 s each, each capped by the fence, so one stalled S3 call (the aws
 # CLI took more than 10 s now and then) is retried instead of costing the lease. Three things make
 # the fence independent of how slow the rest of the agent is:
 #   - the watchdog (cp-agent watchdog, its own process, every second) checks the age on a
 #     monotonic clock (fc_mono_epoch) and kills the containers; the lease tick also checks it;
-#   - every renewal attempt is bounded by timeout(min(5, fence - age)), so none outlives the fence;
+#   - every renewal attempt is bounded by timeout(min(7, fence - age)), so none outlives the fence;
 #   - the lease tick runs nothing but the lease step; the holder's other work (container start and
 #     restart, certificate) is in its own loop and background jobs.
 # A SIGKILL of the whole agent container cannot be caught here: the unit stops the sibling
@@ -230,6 +232,7 @@ lease_renew() {
     rc=0
     new=$(AWS_CALL_TIMEOUT=$limit s3_put "$LEASE_KEY" "$tmp" if-match "$etag") || rc=$?
     rm -f "$tmp"
+    fc_log "lease renew attempt $attempt: rc=$rc after $(($(fc_mono_epoch) - mono)) s (limit ${limit} s), last renewal ${age} s ago"
     case "$rc" in
       0)
         if ! lease_state_renew_cas "$epoch" "$etag" "$new" "$mono"; then
@@ -243,9 +246,7 @@ lease_renew() {
           return 0
         fi
         ;;
-      *) fc_log "lease renew attempt $attempt failed (rc=$rc), last renewal ${age} s ago" ;;
     esac
-    [ "$attempt" -lt 3 ] && sleep 1
   done
   return 0
 }
