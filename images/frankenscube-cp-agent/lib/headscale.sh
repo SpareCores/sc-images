@@ -119,6 +119,9 @@ holder_start_full() {
   local epoch=$1 highest rc=0 empty=0 directive
   containers_stop
   rm -f "$HS_DB" "$HS_DB-wal" "$HS_DB-shm"
+  # litestream numbers its local LTX files from the state it finds here: state left by an earlier stint
+  # on this node does not match the restored database or the empty replica of this epoch
+  rm -rf "$FC_HS_DIR/.db.sqlite-litestream"
   highest=$(r2_highest_gen) || rc=$?
   if [ "$rc" -ne 0 ]; then
     fc_log "cannot list litestream generations: not starting headscale"
