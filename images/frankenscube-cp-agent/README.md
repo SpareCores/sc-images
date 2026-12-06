@@ -11,17 +11,20 @@ and restore credentials, the tailnet key) in the desired-state documents at run 
 
 ## What it does
 
-The agent runs three independent loops: a watchdog (every second), the lease tick (every 10 s) and
-the rest of the work (every 30 s):
+The agent runs four independent loops: a watchdog (every second), the lease renewal and the holder
+reconcile (every 10 s each) and the rest of the work (every 30 s):
 
 - **Documents:** fetches and validates `desired.json` and `desired-secrets.json`. An invalid
   document is logged and ignored, the last valid one stays in force.
 - **Lease:** holds one S3 object (`lease/headscale.json`) with conditional writes
   (`If-None-Match` to acquire, `If-Match` to take over or renew). The holder renews every 10 s
-  and stops headscale and litestream when its last renewal is 20 s old, before anyone can take
-  the lease at 40 s. The watchdog does that on a monotonic clock, independently of the other
-  loops; every renewal call is bounded by the time left; the slow work of becoming the holder
-  (certificate, litestream restore, start) is a background job.
+  (lease 40 s) with up to three attempts of at most 7 s, so a single slow S3 call is retried. It
+  stops headscale and litestream when no attempt succeeded for 25 s, before anyone can take the
+  lease at 50 s. The watchdog does that on a monotonic clock, independently of the other loops;
+  every attempt is bounded by the time left; the slow work of becoming the holder (certificate,
+  litestream restore, start) is a background job. Timing invariant: renew 10 < retry budget 15 <
+  fence 25 < TTL 40, and fence 25 + stop margin 10 + max clock offset 10 <= TTL 40 + skew 10; the agent refuses to start
+  otherwise.
 - **Holder:** restores headscale from the highest `gen-*` litestream replica (deleting litestream's local state directory `.db.sqlite-litestream` first), replicates to the
   prefix of its own lease epoch, writes the optional `headscale.derp_map` to `derp.yaml`, serves with the certificate stored in S3 (issued once with
   `lego` through DNS-01 when none is stored or it has under 30 days left), and bootstraps an
