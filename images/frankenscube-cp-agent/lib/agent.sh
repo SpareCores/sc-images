@@ -8,14 +8,35 @@ FC_K3S_DIR="${FC_K3S_DIR:-/var/lib/rancher/k3s}"
 FC_K3S_BIN="${FC_K3S_BIN:-/opt/bin/k3s}"
 FC_LEGO_DIR="${FC_LEGO_DIR:-/var/lib/frankenscube/lego}"
 
-# Timing (PLAN 2.5): renew every 10 s, lease 30 s, self-fence at 20 s, 10 s skew margin on takeover.
+# Lease timing (PLAN 2.5). A renewal is tried every LEASE_RENEW_SECONDS; a failed or slow attempt
+# is cut off after LEASE_ATTEMPT_SECONDS and retried, so one stalled S3 call does not cost the
+# lease. The holder fences only when no attempt succeeded for LEASE_FENCE_SECONDS. Takeover needs
+# TTL + SKEW seconds after the last renewal started, which leaves LEASE_STOP_MARGIN_SECONDS for the
+# watchdog (1 s loop) and docker to stop the containers.
+#   renew 10 < retry budget 15 (= fence - renew: three 5 s attempts) < fence 25 < TTL 30
+#   fence 25 + stop margin 10 <= TTL 30 + skew 10 (earliest takeover at 40 s)
 LEASE_RENEW_SECONDS=10
+LEASE_ATTEMPT_SECONDS=5
 LEASE_TTL_SECONDS=30
-LEASE_FENCE_SECONDS=20
+LEASE_FENCE_SECONDS=25
 LEASE_SKEW_SECONDS=10
+LEASE_STOP_MARGIN_SECONDS=10
 GENERATION_DELAY_SECONDS=240
 
+# Refuses to start with timings that break the fencing rule (see above).
+lease_timing_check() {
+  local budget=$((LEASE_FENCE_SECONDS - LEASE_RENEW_SECONDS))
+  if [ "$LEASE_RENEW_SECONDS" -lt "$budget" ] && [ "$budget" -ge $((2 * LEASE_ATTEMPT_SECONDS)) ] \
+    && [ "$LEASE_FENCE_SECONDS" -lt "$LEASE_TTL_SECONDS" ] \
+    && [ $((LEASE_FENCE_SECONDS + LEASE_STOP_MARGIN_SECONDS)) -le $((LEASE_TTL_SECONDS + LEASE_SKEW_SECONDS)) ]; then
+    return 0
+  fi
+  fc_log "invalid lease timing: renew ${LEASE_RENEW_SECONDS}, attempt ${LEASE_ATTEMPT_SECONDS}, fence ${LEASE_FENCE_SECONDS}, ttl ${LEASE_TTL_SECONDS}, skew ${LEASE_SKEW_SECONDS}"
+  return 1
+}
+
 agent_init() {
+  lease_timing_check || exit 1
   FC_NODE_ENV="${FC_NODE_ENV:-/etc/frankenscube/node.env}"
   if [ -r "$FC_NODE_ENV" ]; then
     set -a
@@ -50,7 +71,7 @@ agent_init() {
 }
 
 # Monotonic seconds. Every fencing decision uses this clock, never the wall clock (NTP steps must
-# not stretch the 20 s). FC_NOW_FILE (tests) stands in for it.
+# not stretch the fence time). FC_NOW_FILE (tests) stands in for it.
 fc_mono_epoch() {
   if [ -n "${FC_NOW_FILE:-}" ] && [ -r "$FC_NOW_FILE" ]; then
     cat "$FC_NOW_FILE"
@@ -75,7 +96,7 @@ step() {
   return 0
 }
 
-# --- background jobs (slow work must never block the 10 s lease tick) --------------------------
+# --- background jobs (slow work must never block the lease renewal) --------------------------
 
 bg_dir() { printf '%s/bg' "$AGENT_RUN"; }
 

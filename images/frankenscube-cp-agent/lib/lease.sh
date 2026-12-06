@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2016  # globals are shared between the sourced files
-# The headscale lease (PLAN 2.5): one S3 object, conditional writes, self-fence at 20 s.
+# The headscale lease (PLAN 2.5): one S3 object, conditional writes, self-fence at 25 s.
 #
 # Fencing (the safety rule): the holder must stop headscale and litestream when its last successful
-# renewal is 20 s old, so before anyone can take the lease (expires_at + 10 s skew = 40 s). Three
-# things make that independent of how slow the rest of the agent is:
+# renewal is 25 s old, so before anyone can take the lease (expires_at + 10 s skew = 40 s after the
+# renewal started; 10 s are left to stop the containers). Timing, in agent.sh:
+#   renew 10 < retry budget 15 < fence 25 < TTL 30, fence 25 + stop margin 10 <= TTL 30 + skew 10.
+# A renewal tick makes up to three attempts of at most 5 s each, so one stalled S3 call (the aws
+# CLI took more than 10 s now and then) is retried instead of costing the lease. Three things make
+# the fence independent of how slow the rest of the agent is:
 #   - the watchdog (cp-agent watchdog, its own process, every second) checks the age on a
 #     monotonic clock (fc_mono_epoch) and kills the containers; the lease tick also checks it;
-#   - every renewal attempt is bounded by timeout(20 - age), so none outlives the fence time;
-#   - slow work (certificate, restore, container start) runs as a background job, never on the
-#     lease path.
+#   - every renewal attempt is bounded by timeout(min(5, fence - age)), so none outlives the fence;
+#   - the lease tick runs nothing but the lease step; the holder's other work (container start and
+#     restart, certificate) is in its own loop and background jobs.
 # A SIGKILL of the whole agent container cannot be caught here: the unit stops the sibling
 # containers in ExecStopPost (docs/frankenscube/NODE-RUNTIME.md in sc-infra).
 #
@@ -182,32 +186,68 @@ lease_release() {
   fc_log "lease released ($LEASE_WHY, put rc=$rc)"
 }
 
-# lease_renew <wall now> <monotonic now>. The call is bounded by the time left until the fence.
+# A renewal put that failed with 412 may still be ours: an earlier attempt can have been written
+# by S3 after our client timed out, which changed the etag. Adopt the stored etag when the object
+# is still this instance's lease of this epoch (the last renewal time stays as it was); anything
+# else means someone took over. Returns 0 when the lease is still ours.
+lease_adopt_etag() {
+  local epoch=$1 old_etag=$2 mono=$3 cur new rc=0
+  cur=$(mktemp)
+  new=$(AWS_CALL_TIMEOUT=$LEASE_ATTEMPT_SECONDS s3_get "$LEASE_KEY" "$cur") || rc=$?
+  if [ "$rc" -eq 0 ] \
+    && [ "$(jq -r '.instance_uuid // empty' "$cur")" = "$INSTANCE_UUID" ] \
+    && [ "$(jq -r '.epoch // empty' "$cur")" = "$epoch" ]; then
+    lease_state_renew_cas "$epoch" "$old_etag" "$new" "$mono"
+    rc=$?
+  else
+    rc=1
+  fi
+  rm -f "$cur"
+  return "$rc"
+}
+
+# lease_renew: up to three attempts (the retry budget), each bounded by LEASE_ATTEMPT_SECONDS and by the
+# time left until the fence. Every attempt stamps its own start (wall time for expires_at, monotonic
+# time for the fence): the lease can only be shorter than the server's copy, never longer.
 lease_renew() {
-  local now=$1 mono=$2 tmp etag epoch new rc=0 age remaining
-  age=$(lease_age) || return 0
-  remaining=$((LEASE_FENCE_SECONDS - age))
-  if [ "$remaining" -lt 1 ]; then
-    return 0 # the next watchdog check or tick fences
-  fi
-  if [ "$remaining" -gt 12 ]; then
-    remaining=12
-  fi
-  etag=$(lease_field etag)
-  epoch=$(lease_field epoch)
-  tmp=$(mktemp)
-  lease_body "$NODE_NAME" "$INSTANCE_UUID" "$epoch" $((now + LEASE_TTL_SECONDS)) >"$tmp"
-  new=$(AWS_CALL_TIMEOUT=$remaining s3_put "$LEASE_KEY" "$tmp" if-match "$etag") || rc=$?
-  rm -f "$tmp"
-  case "$rc" in
-    0)
-      if ! lease_state_renew_cas "$epoch" "$etag" "$new" "$mono"; then
-        fc_log "renewal succeeded after a fence: the state stays cleared, the lease expires on its own"
-      fi
-      ;;
-    "$S3_PRECONDITION") lease_fence "lease taken over (412 on renew)" ;;
-    *) fc_log "lease renew failed (rc=$rc), last renewal ${age} s ago" ;;
-  esac
+  local tmp etag epoch new rc age remaining limit now mono attempt
+  for attempt in 1 2 3; do
+    age=$(lease_age) || return 0 # fenced meanwhile
+    remaining=$((LEASE_FENCE_SECONDS - age))
+    if [ "$remaining" -lt 1 ]; then
+      return 0 # the next watchdog check or tick fences
+    fi
+    limit=$LEASE_ATTEMPT_SECONDS
+    if [ "$remaining" -lt "$limit" ]; then
+      limit=$remaining
+    fi
+    etag=$(lease_field etag)
+    epoch=$(lease_field epoch)
+    now=$(fc_now_epoch)
+    mono=$(fc_mono_epoch)
+    tmp=$(mktemp)
+    lease_body "$NODE_NAME" "$INSTANCE_UUID" "$epoch" $((now + LEASE_TTL_SECONDS)) >"$tmp"
+    rc=0
+    new=$(AWS_CALL_TIMEOUT=$limit s3_put "$LEASE_KEY" "$tmp" if-match "$etag") || rc=$?
+    rm -f "$tmp"
+    case "$rc" in
+      0)
+        if ! lease_state_renew_cas "$epoch" "$etag" "$new" "$mono"; then
+          fc_log "renewal succeeded after a fence: the state stays cleared, the lease expires on its own"
+        fi
+        return 0
+        ;;
+      "$S3_PRECONDITION")
+        if ! lease_adopt_etag "$epoch" "$etag" "$(lease_field last_renew_mono)"; then
+          lease_fence "lease taken over (412 on renew)"
+          return 0
+        fi
+        ;;
+      *) fc_log "lease renew attempt $attempt failed (rc=$rc), last renewal ${age} s ago" ;;
+    esac
+    [ "$attempt" -lt 3 ] && sleep 1
+  done
+  return 0
 }
 
 lease_acquire() {
