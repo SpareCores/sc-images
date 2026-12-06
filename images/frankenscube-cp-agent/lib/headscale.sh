@@ -60,6 +60,7 @@ dbs:
         endpoint: $endpoint
         region: auto
         sync-interval: $sync
+        auto-recover: true
 CFG
 }
 
