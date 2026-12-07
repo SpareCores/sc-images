@@ -142,8 +142,8 @@ Standalone mode starts the local server and needs or recommends these
   `io_uring` (`io_method`), which Docker's default seccomp profile blocks.
 - `--ulimit nofile=1048576`: required, also for `io_uring`. Without it, the
   server fails to start with too many open files.
-- `--ulimit memlock=-1`: recommended. It lifts the locked-memory limit for huge
-  pages and `io_uring`. The server also started without it in a local test.
+- `--ulimit memlock=-1`: recommended. It lifts the locked-memory limit
+  (`memlock`) for huge pages and `io_uring`. The server also started without it in a local test.
 - `--privileged`: recommended. It lets the harness start `postgres` at a higher
   priority (`nice -n -20`); without it, the server runs at normal priority.
 
