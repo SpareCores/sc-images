@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # cp-agent: control-plane node agent (PLAN WP-03).
 #
-#   cp-agent agent     three loops: watchdog (1 s), lease tick (10 s), everything else (30 s)
+#   cp-agent agent     four loops: watchdog (1 s), lease renewal (10 s), holder reconcile (10 s),
+#                      everything else (30 s)
 #   cp-agent full      one pass of everything (docs, markers, heartbeats, lease, holder, directives, ...)
 #   cp-agent lease     one lease tick (lease step and holder reconcile only)
-#   cp-agent watchdog  one watchdog check (fences a holder whose last renewal is 20 s old)
+#   cp-agent watchdog  one watchdog check (fences a holder whose last renewal is 25 s old)
 #
 # Fail-static: a failing step is logged and the loop continues with the last valid state. The one
 # exception is the headscale lease: a holder that cannot renew stops headscale (lease.sh).
@@ -22,14 +23,25 @@ for f in agent s3 docs lease cert headscale tailscale directives health; do
   . "$AGENT_LIB/$f.sh"
 done
 
-# The lease tick (every 10 s): lease step and holder reconcile. Nothing slow runs here.
-cycle_lease() {
+# The lease loop (every 10 s): the lease step and nothing else, so no other work (docker, certificate)
+# can delay a renewal.
+cycle_lease_step() {
   # right after a start the first tick may come before the first full cycle
   if ! desired_present; then
     step docs docs_sync
   fi
   step lease lease_step
+}
+
+# The holder loop (every 10 s): start, restart and stop of headscale and litestream.
+cycle_holder() {
   step holder holder_reconcile
+}
+
+# One lease tick followed by the holder reconcile (tests, manual runs).
+cycle_lease() {
+  cycle_lease_step
+  cycle_holder
 }
 
 cycle_docs() {
@@ -91,8 +103,9 @@ shutdown() {
   exit 0
 }
 
-# Three independent loops: the watchdog (1 s), the lease tick (10 s) and the rest (30 s). A slow or
-# stuck S3 call in one of them cannot delay the others, and the fence never waits for a renewal.
+# Four independent loops: the watchdog (1 s), the lease renewal (10 s), the holder reconcile (10 s)
+# and the rest (30 s). A slow or stuck call in one of them cannot delay the others, and the fence
+# never waits for a renewal.
 cmd_agent() {
   if [ "$DISABLE_AGENT" = true ]; then
     fc_log "DISABLE_AGENT=true: idle"
@@ -102,7 +115,9 @@ cmd_agent() {
   trap shutdown TERM INT
   loop_watchdog &
   LOOP_PIDS+=("$!")
-  loop_every "$LEASE_RENEW_SECONDS" cycle_lease &
+  loop_every "$LEASE_RENEW_SECONDS" cycle_lease_step &
+  LOOP_PIDS+=("$!")
+  loop_every "$LEASE_RENEW_SECONDS" cycle_holder &
   LOOP_PIDS+=("$!")
   loop_every 30 cycle_slow &
   LOOP_PIDS+=("$!")

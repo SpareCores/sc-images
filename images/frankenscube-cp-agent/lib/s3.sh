@@ -7,7 +7,7 @@ S3_NOTFOUND=44
 S3_PRECONDITION=12
 
 _aws() {
-  timeout "${AWS_CALL_TIMEOUT:-12}" aws --cli-connect-timeout 3 --cli-read-timeout 8 "$@"
+  timeout -k 1 "${AWS_CALL_TIMEOUT:-12}" aws --cli-connect-timeout 3 --cli-read-timeout 8 "$@"
 }
 
 _s3_classify() {
