@@ -66,3 +66,12 @@ servers, and the [docs site](https://docs.sparecores.com/images) publishes their
   `internal` images are not listed.
 - Read `.agents/changelog.md` before editing `CHANGELOG.md`; it defines the sections,
   entry style and formatting.
+
+## Pull Requests
+
+- Open PRs as drafts, and never mark one ready for review.
+- Use `.github/pull_request_template.md` for the PR description. Leave the Summary for
+  the author to write in their own words, and put your own text under Details, marked
+  as AI-generated (e.g. "From AI:").
+- Tick only the checks that were actually done, and never tick "Read every changed line
+  myself" for the author.

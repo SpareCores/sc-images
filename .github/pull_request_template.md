@@ -1,21 +1,46 @@
-## Description
+# Summary
 
-<!-- In your own words: what changed and why, and what the reviewer should look at first. Link the Linear issue if there is one. -->
+<!-- In your own words: what this PR changes, and what the reviewer should focus on. -->
 
-## Details
+# Details
 
-<!-- Optional: a longer description, e.g. per image. Mark AI-written text, e.g. "From AI:". -->
+<!-- Optional: a longer description, e.g. an AI-generated overview. Mark AI-generated text, e.g. "From AI:". -->
 
-## Checks
+# Checks
 
-<!-- Tick only what you did. Leave a check whose condition doesn't hold unticked, without comment; explain any other unticked check in the Description. The AI review and reading checks can't be skipped. -->
+<!--
+Tick only what was done. Leave a check that starts with "If …" unticked when its
+condition doesn't hold. Where a line lists options below it, tick the ones you did.
+Explain any other unticked check in the description.
+The AI review and reading checks can't be skipped: without them, the PR isn't ready for review.
+-->
 
-- [ ] If an AI session made the change: an AI review was run in that session
-- [ ] An AI review was run in a fresh session or a subagent
-- [ ] I read every changed line
-- [ ] If docs changed: with this branch checked out next to [sc-docusaurus](https://github.com/SpareCores/sc-docusaurus), ran `npm run build`, `npm run check-links`, and `npm run serve` there, checked the build's warnings for the changed images, then opened every changed page and checked its links, anchors, glossary tooltips, and Navigator chart embeds
-- [ ] If a claim in the docs isn't in the code (e.g. a maintainer's answer or production data): the Description or Details name its source
-- [ ] If the docs use a new common term: it's added to `glossary.yaml` in an sc-docusaurus PR, linked in the Description
-- [ ] If an image's code changed: built the image locally, ran it as its README says, and checked its output and exit code
-- [ ] If an image's code changed: its docs are updated
-- [ ] If an image's behavior changed, or history was cut from its docs: its `CHANGELOG.md` is updated
+AI review:
+
+- [ ] If an AI session implemented the change: ran an AI review in that session
+- [ ] Ran an AI review in a fresh session or a subagent, without the implementing session's context
+- [ ] Read every changed line myself
+
+Manual testing:
+
+- If an image's code or build changed, tested it with:
+  - [ ] unit tests
+  - [ ] a manual run on a local machine
+  - [ ] a manual run on a cloud server
+  - [ ] a small-scale cloud deployment on a few server types
+- [ ] If a benchmark image's code or build changed: compared its results with the published `main` image on the same servers, and put the comparison (or a link to it) in the description, showing whether the scores stay comparable with earlier measurements
+
+Downstream:
+
+- [ ] If sc-inspector, k8s-inspector or sc-infra need a change (e.g. a new or renamed image, new arguments, new image digests): named it in the description, with the follow-up PR or ticket
+
+Documentation:
+
+- If an image's behavior, usage or results changed, its docs (`README.md`, `docs/`):
+  - [ ] are updated in this PR
+  - [ ] are left to a linked ticket (e.g. for the technical writer), which also names the sparecores.com articles to update
+- [ ] If docs changed: checked the changed pages on a locally built docs site, including their links, glossary tooltips and Navigator chart embeds
+- [ ] If the docs use a new common term: added it to `glossary.yaml` in an sc-docusaurus PR, linked in the description
+- [ ] If a claim in the docs isn't in the code (e.g. a maintainer's answer or production data): named its source in the description
+- [ ] If the change is a product change (see `.agents/changelog.md`): updated `CHANGELOG.md` following `.agents/changelog.md`
+- [ ] If the design of an image with its own `CHANGELOG.md` changed: added the change or experiment there
