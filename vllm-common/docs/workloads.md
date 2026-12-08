@@ -269,26 +269,37 @@ frontend
 On GPUs, the harness does not always use every GPU of the server. It splits
 each model across the GPUs as follows:
 
-- **Tensor parallelism:** The tensor-parallel size is the largest value, up to
-  the GPU count, that divides the model's attention head count. The server
-  starts with `--tensor-parallel-size <size> --gpu-memory-utilization 0.92`.
-- **Data parallelism:** One replica, unless `BENCHMARK_VLLM_GPU_DP` sets more.
+- **Tensor parallelism:** The tensor-parallel size is the smallest of 1, 2, 4
+  and 8, up to the GPU count, that divides both the model's attention head
+  count and its key-value head count, and at which the model fits in the
+  memory of each GPU (see [GPU Memory Fit](#gpu-memory-fit)). vLLM also accepts
+  more ranks than key-value heads, but the harness does not use that. A model
+  with no such size is skipped, and the `--plan-only` output gives the reason.
+  The server starts with `--tensor-parallel-size <size> --gpu-memory-utilization 0.92`.
+- **Data parallelism:** The GPUs that tensor parallelism leaves over host whole
+  copies of the model, so the data-parallel size is the GPU count divided by
+  the tensor-parallel size, passed as `--data-parallel-size` when above 1.
+  vLLM applies `--max-num-seqs` to each replica, so the maximum concurrency of
+  the load is raised to the replica count times `--max-num-seqs` if it is lower.
+  The results are those of the whole server, as GuideLLM measures them from
+  the client side. `BENCHMARK_VLLM_GPU_TP` and `BENCHMARK_VLLM_GPU_DP` override
+  the sizes.
 - **Pipeline parallelism:** On more than one GPU, the `bitsandbytes`-quantized
   `llama-70b` starts with `--pipeline-parallel-size <GPU count>` instead, and
   without `--gpu-memory-utilization`. `VLLM_GPU_MEMORY_UTILIZATION` then
   affects only its memory fit check.
 
-For example, on the UpCloud server with three NVIDIA L40S GPUs, `smol-135m`
-(9 attention heads) ran on all three GPUs, and `qwen-0.5b` (14 heads) and the
-models up to `phi-4` on two
-([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/upcloud/GPU-32xCPU-384GB-3xL40S/0/vllm/stdout)).
-The `llama-70b` model ran with `--pipeline-parallel-size 3`
+For example, on a server with eight 80 GB GPUs, every model up to `phi-4` fits
+on one GPU, so it runs as eight replicas with a tensor-parallel size of 1. On
+four 24 GB GPUs, `phi-4` (40 attention heads, 10 key-value heads) needs two
+GPUs for its weights, and 4 does not divide 10, so it runs as two replicas with
+a tensor-parallel size of 2. `llama-70b` runs with `--pipeline-parallel-size 3`
+on the UpCloud server with three NVIDIA L40S GPUs
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/main/data/upcloud/GPU-32xCPU-384GB-3xL40S/0/vllm/stderr)).
 
 For `llama-70b` on more than one GPU, read `pipeline_parallel` in the output:
-`tensor_parallel` still shows the size that the head-count rule gives, and the
-log line of the parallel settings shows it too, although the server runs
-without tensor parallelism.
+`tensor_parallel` and `data_parallel` are 1, as the server runs without tensor
+or data parallelism.
 
 ## CPU Memory Fit
 
@@ -331,7 +342,9 @@ needs on each GPU, without downloading the weights:
   count, attention and key-value heads, hidden size, and data type from the
   model's `config.json`.
 - Each GPU needs the following, added together:
-  - (weight size × 1.1) / (tensor-parallel size × pipeline-parallel size)
+  - (weight size × 1.1) / (tensor-parallel size × pipeline-parallel size);
+    the tensor-parallel size is the smallest one that fits, see
+    [GPU Parallelism](#gpu-parallelism)
   - the key-value cache of one sequence of the full context length, rounded
     up to blocks of 16 tokens
   - 0.5 GiB

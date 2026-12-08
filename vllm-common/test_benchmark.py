@@ -12,6 +12,8 @@ SMOL = b.DEFAULT_MODELS[0]
 QWEN = b.DEFAULT_MODELS[1]
 GEMMA = b.DEFAULT_MODELS[2]
 LLAMA8 = b.DEFAULT_MODELS[3]
+PHI4 = b.DEFAULT_MODELS[4]
+LLAMA70 = b.DEFAULT_MODELS[5]
 
 ENV_KEYS = (
     "BENCHMARK_VLLM_VCPUS",
@@ -132,11 +134,12 @@ class CpuScalingTest(unittest.TestCase):
 
     def test_smol_adds_dp_replicas_on_large_boxes(self) -> None:
         self._host(896, 8)
-        self.assertEqual(b.cpu_tensor_parallel_size(SMOL), 1)
-        dp = b.cpu_data_parallel_size(SMOL)
+        with mock.patch.object(b, "virtual_memory", lambda: FakeMemory(2000.0, 1800.0)):
+            self.assertEqual(b.cpu_tensor_parallel_size(SMOL), 1)
+            dp = b.cpu_data_parallel_size(SMOL)
+            bind = b.cpu_omp_threads_bind(SMOL)
         self.assertGreaterEqual(dp, 8)
         self.assertLessEqual(dp, b.MAX_CPU_DP)
-        bind = b.cpu_omp_threads_bind(SMOL)
         parts = bind.split("|")
         self.assertEqual(len(parts), dp)
         self.assertEqual(len(bind_cpu_ids(bind)), 895)
@@ -235,12 +238,6 @@ class CpuScalingTest(unittest.TestCase):
             tuning = b.compute_tuning("cpu", SMOL, chat_budget(), max_model_len=2048)
             self.assertGreaterEqual(tuning.kv_memory_util, 0.39)
             self.assertLessEqual(tuning.kv_memory_util, 0.43)
-
-    def test_gpu_dp_override(self) -> None:
-        os.environ["BENCHMARK_VLLM_GPU_DP"] = "4"
-        self.assertEqual(b.gpu_data_parallel_size(SMOL), 4)
-        os.environ.pop("BENCHMARK_VLLM_GPU_DP")
-        self.assertEqual(b.gpu_data_parallel_size(SMOL), 1)
 
     def test_kv_bytes_come_from_model_config(self) -> None:
         metadata = b.ModelMetadata(
@@ -642,11 +639,12 @@ class SplitRunTest(unittest.TestCase):
             mock.patch.object(b, "requested_models", return_value=[SMOL, GEMMA]),
             mock.patch.object(b, "model_supported_on_mode", return_value=True),
             mock.patch.object(b, "model_fits", side_effect=lambda spec, mode: spec is SMOL),
+            mock.patch.object(b, "model_host_plan", return_value={"reason": "too big"}),
             mock.patch.object(b, "autoconfig_enabled", return_value=True),
             mock.patch.object(b, "compute_budget", return_value=chat_budget()),
         ):
             result = b.setup_result("cpu")
-        self.assertEqual(result["skip"], {GEMMA.model_id: "insufficient memory"})
+        self.assertEqual(result["skip"], {GEMMA.model_id: "too big"})
         self.assertEqual(result["env"], {"BENCHMARK_VLLM_PER_RUN_BUDGET_SEC": "240"})
 
     def test_budget_env_overrides_the_computed_budget(self) -> None:
@@ -693,6 +691,190 @@ class SplitRunTest(unittest.TestCase):
         self.assertTrue(unsupported)
         self.assertEqual(set(result["skip"]), unsupported)
         self.assertEqual(result["env"], {})
+
+
+# Hugging Face config values of the default models: (weight GiB, layers, heads, KV heads, hidden).
+MODEL_CONFIGS = {
+    "HuggingFaceTB/SmolLM2-135M-Instruct": (0.25, 30, 9, 3, 576),
+    "Qwen/Qwen2.5-0.5B-Instruct": (0.92, 24, 14, 2, 896),
+    "google/gemma-2-2b-it": (4.9, 26, 8, 4, 2304),
+    "meta-llama/Llama-3.1-8B-Instruct": (15.0, 32, 32, 8, 4096),
+    "microsoft/phi-4": (27.3, 40, 40, 10, 5120),
+    "unsloth/Llama-3.3-70B-Instruct-bnb-4bit": (39.0, 80, 64, 8, 8192),
+}
+
+
+def fake_metadata(spec: b.ModelSpec) -> b.ModelMetadata:
+    weight_gib, layers, heads, kv_heads, hidden = MODEL_CONFIGS[spec.model_id]
+    return b.ModelMetadata(
+        weight_bytes=int(weight_gib * 1024**3),
+        num_hidden_layers=layers,
+        num_attention_heads=heads,
+        num_key_value_heads=kv_heads,
+        hidden_size=hidden,
+        torch_dtype="bfloat16",
+        source="test",
+    )
+
+
+def fake_gpus(count: int, vram_gb: float) -> dict[str, object]:
+    return {
+        "gpu_count": count,
+        "gpu_model": "test",
+        "vram_gb": vram_gb,
+        "total_vram_gb": vram_gb * count,
+        "vram_per_device_gb": [vram_gb] * count,
+        "available_vram_per_device_gb": [vram_gb] * count,
+    }
+
+
+class GpuLayoutTest(unittest.TestCase):
+    """TP/DP layout of GPU servers, with mocked GPUs and model configs (no network)."""
+
+    def setUp(self) -> None:
+        patcher = mock.patch.dict(os.environ)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for key in ENV_KEYS + ("VLLM_GPU_MEMORY_UTILIZATION", "BENCHMARK_VLLM_WORKLOADS"):
+            os.environ.pop(key, None)
+        patcher = mock.patch.object(b, "model_metadata", fake_metadata)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def layout(self, spec: b.ModelSpec, gpus: int, vram_gb: float) -> tuple[int, int] | None:
+        with mock.patch.object(b, "gpu_info", lambda: fake_gpus(gpus, vram_gb)):
+            return b.gpu_layout(spec)
+
+    def test_every_model_gets_a_valid_layout_or_is_skipped_with_a_reason(self) -> None:
+        for spec in b.DEFAULT_MODELS:
+            meta = fake_metadata(spec)
+            for gpus in (1, 2, 4, 8):
+                for vram_gb in (24, 48, 80):
+                    with self.subTest(model=spec.short_name, gpus=gpus, vram_gb=vram_gb):
+                        gpu = fake_gpus(gpus, vram_gb)
+                        with mock.patch.object(b, "gpu_info", return_value=gpu):
+                            layout = b.gpu_layout(spec)
+                            plan = b.model_host_plan(spec, "gpu")
+                            if b.model_requires_gpu(spec) and gpus > 1:
+                                self.assertEqual(layout, (1, 1))  # pipeline parallel
+                                continue
+                            self.assertEqual(plan["runnable"], layout is not None)
+                            if layout is None:
+                                self.assertTrue(plan["reason"])
+                                continue
+                            tp, dp = layout
+                            self.assertEqual(meta.num_attention_heads % tp, 0)
+                            self.assertEqual(meta.num_key_value_heads % tp, 0)
+                            self.assertEqual(dp, gpus // tp)
+                            self.assertTrue(
+                                b.gpu_layout_memory_plan(
+                                    spec, tp=tp, dp=dp, max_model_len=2048
+                                )["fits"]
+                            )
+
+    def test_small_models_run_one_copy_per_gpu(self) -> None:
+        self.assertEqual(self.layout(SMOL, 8, 80), (1, 8))  # 9 heads: the old rule gave TP 3
+        self.assertEqual(self.layout(QWEN, 8, 80), (1, 8))  # 14 heads: the old rule gave TP 7
+
+    def test_phi4_on_four_gpus_never_uses_tp_4(self) -> None:
+        self.assertEqual(self.layout(PHI4, 4, 80), (1, 4))
+        self.assertEqual(self.layout(PHI4, 4, 24), (2, 2))  # 10 KV heads do not divide by 4
+
+    def test_llama_70b_spans_all_gpus_with_pipeline_parallelism(self) -> None:
+        self.assertEqual(self.layout(LLAMA70, 8, 80), (1, 1))
+        self.assertEqual(self.layout(LLAMA70, 4, 24), (1, 1))
+
+    def test_model_that_fits_no_tp_is_skipped(self) -> None:
+        gpu = fake_gpus(4, 8)
+        with mock.patch.object(b, "gpu_info", lambda: gpu):
+            self.assertIsNone(b.gpu_layout(PHI4))
+            plan = b.model_host_plan(PHI4, "gpu")
+        self.assertFalse(plan["runnable"])
+        self.assertIn("footprint", plan["reason"])
+
+    def test_model_without_a_valid_tp_is_skipped_with_that_reason(self) -> None:
+        odd = (1.0, 24, 7, 7, 896)  # 7 heads: only TP 1 divides them; sizes (2, 4) leave no TP
+        with (
+            mock.patch.dict(MODEL_CONFIGS, {SMOL.model_id: odd}),
+            mock.patch.object(b, "GPU_TP_SIZES", (2, 4)),
+            mock.patch.object(b, "gpu_info", lambda: fake_gpus(4, 80)),
+        ):
+            self.assertIsNone(b.gpu_layout(SMOL))
+            self.assertIn("divides", b.model_host_plan(SMOL, "gpu")["reason"])
+
+    def test_single_gpu_is_unchanged(self) -> None:
+        for spec in (SMOL, QWEN, GEMMA, LLAMA8):
+            self.assertEqual(self.layout(spec, 1, 80), (1, 1))
+
+    def test_env_overrides(self) -> None:
+        with mock.patch.object(b, "gpu_info", lambda: fake_gpus(8, 80)):
+            os.environ["BENCHMARK_VLLM_GPU_TP"] = "2"
+            self.assertEqual(b.gpu_layout(SMOL), (2, 4))
+            os.environ["BENCHMARK_VLLM_GPU_DP"] = "1"
+            self.assertEqual(b.gpu_layout(SMOL), (2, 1))
+            os.environ.pop("BENCHMARK_VLLM_GPU_TP")
+            self.assertEqual(b.gpu_layout(SMOL), (1, 1))
+
+    def test_server_command_passes_the_layout(self) -> None:
+        for gpus, expected in ((8, ["--data-parallel-size", "8"]), (1, None)):
+            with (
+                mock.patch.object(b, "gpu_info", return_value=fake_gpus(gpus, 80)),
+                mock.patch.object(b, "Popen") as popen,
+                mock.patch.object(b.os, "makedirs"),
+                mock.patch.object(b.tempfile, "NamedTemporaryFile"),
+            ):
+                b._TUNING = None
+                b.start_server(QWEN.model_id, "gpu", 2048, QWEN)
+            cmd = popen.call_args.args[0]
+            self.assertEqual(cmd[cmd.index("--tensor-parallel-size") + 1], "1")
+            if expected:
+                self.assertEqual(cmd[cmd.index("--data-parallel-size") :][:2], expected)
+            else:
+                self.assertNotIn("--data-parallel-size", cmd)
+
+    def test_load_covers_every_dp_replica(self) -> None:
+        with (
+            mock.patch.object(b, "gpu_info", lambda: fake_gpus(8, 80)),
+            mock.patch.object(b, "host_profile", lambda: b.HostProfile(8, 64.0, 60.0)),
+        ):
+            tuning = b.compute_tuning("gpu", SMOL, chat_budget(), max_model_len=2048)
+        self.assertGreaterEqual(tuning.max_concurrency, 8 * tuning.max_num_seqs)
+
+
+class ExitCodeTest(unittest.TestCase):
+    """Exit code of main() when the only model's server fails or the ladder stops."""
+
+    def run_main(self, result: str, keep_models: bool) -> int | None:
+        env = {"BENCHMARK_VLLM_KEEP_MODELS": "1"} if keep_models else {}
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(b.cli_args, "version", False),
+            mock.patch.object(b.cli_args, "plan_only", False),
+            mock.patch.object(b.cli_args, "probe_only", False),
+            mock.patch.object(b, "log_cpu_details"),
+            mock.patch.object(b, "detect_mode", return_value="gpu"),
+            mock.patch.object(b.shutil, "which", return_value="/bin/guidellm"),
+            mock.patch.object(b, "check_gpu_compat"),
+            mock.patch.object(b, "disk_usage", return_value=mock.Mock(free=1e12)),
+            mock.patch.object(b, "autoconfig_enabled", return_value=False),
+            mock.patch.object(b, "models_to_run", return_value=[SMOL]),
+            mock.patch.object(b, "model_fits", return_value=True),
+            mock.patch.object(b, "model_fits_disk", return_value=True),
+            mock.patch.object(b, "remove_model_cache"),
+            mock.patch.object(b, "run_model", return_value=result),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            b.main()
+        return raised.exception.code
+
+    def test_unhealthy_server_exits_1_for_a_controller_subtask(self) -> None:
+        self.assertEqual(self.run_main(b.MODEL_UNHEALTHY, keep_models=True), 1)
+
+    def test_slow_model_exits_3_for_a_controller_subtask(self) -> None:
+        self.assertEqual(self.run_main(b.MODEL_STOP, keep_models=True), b.EXIT_STOP_LADDER)
+
+    def test_standalone_unhealthy_server_keeps_exit_1_without_rows(self) -> None:
+        self.assertEqual(self.run_main(b.MODEL_UNHEALTHY, keep_models=False), 1)
 
 
 if __name__ == "__main__":

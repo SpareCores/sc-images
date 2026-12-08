@@ -117,7 +117,7 @@ GPU runs, or read differently on each:
 | `avx512` | Whether an AMD64 CPU has AVX-512 (Advanced Vector Extensions 512); `null` on Arm64 | Describes CPU runs; ignore it |
 | `avx2_only_image` | `true` only when `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` is set, as in [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md) | Describes CPU runs; ignore it |
 | `tensor_parallel`, `data_parallel` | The model's split across the NUMA nodes; see [CPU Parallelism](./workloads.md#cpu-parallelism) | The model's split across the GPUs; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
-| `pipeline_parallel` | Always 1 | The GPU count for `llama-70b` on more than one GPU, while `tensor_parallel` still holds the size that the head-count rule gives |
+| `pipeline_parallel` | Always 1 | The GPU count for `llama-70b` on more than one GPU, with `tensor_parallel` and `data_parallel` 1 |
 | `omp_threads_bind` | The CPUs of each vLLM worker, separated by vertical bars, such as `0-15\|16-31\|32-46` for three workers | `null` |
 | `gpu_count` | 0 | The number of GPUs |
 | `gpu_model`, `total_vram_gb` | Describe GPU runs; ignore them | The name of the first GPU, and the memory of all GPUs together in GiB |
@@ -158,6 +158,14 @@ The harness exits with one of the following codes:
   - No JSON line was written.
   - On GPUs, every visible GPU has a compute capability below 8.0; see
     [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md).
+  - With `BENCHMARK_VLLM_KEEP_MODELS=1`, the server of a model did not become
+    healthy. The caller records the failure of that model and runs the next
+    ones.
+- **3:** with `BENCHMARK_VLLM_KEEP_MODELS=1`, a model stopped the ladder
+  because its peak output throughput was below the minimum, or the 2-hour
+  limit was reached, so the caller skips the remaining models. Without that
+  variable, the run stops at the same point and exits with code 0 if it wrote
+  a JSON line.
 
 Check which lines are present in stdout, and look for the following messages
 in stderr:
@@ -229,7 +237,7 @@ Pass the following options after the image name. See
 A default marked "legacy" applies with `BENCHMARK_VLLM_AUTOCONFIG=0`; see
 [Legacy Settings](./workloads.md#legacy-settings). If a row lists two
 variables and both are set, the first wins. The harness does not check the GPU tensor-parallel override against
-the GPU count or the head count of the model.
+the GPU count or the head counts of the model.
 
 | Variable | Meaning | Default |
 | --- | --- | --- |
@@ -253,11 +261,11 @@ the GPU count or the head count of the model.
 | `VLLM_CPU_GPU_MEMORY_UTILIZATION` | On CPUs: value of `--gpu-memory-utilization` for each vLLM worker | Computed |
 | `VLLM_CPU_KVCACHE_SPACE` | On CPUs: passed to vLLM, the key-value cache size of its CPU backend in GiB | Unset |
 | `VLLM_CPU_DTYPE` | On CPUs: value of `--dtype` | `bfloat16` or `float32`, depending on the CPU |
-| `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size | From the GPU count and the model's attention heads |
-| `BENCHMARK_VLLM_GPU_DP`, `VLLM_GPU_DATA_PARALLEL_SIZE` | On GPUs: data-parallel size | `1` |
+| `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size | The smallest of 1, 2, 4 and 8 that divides the attention and key-value heads of the model and fits in each GPU; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
+| `BENCHMARK_VLLM_GPU_DP`, `VLLM_GPU_DATA_PARALLEL_SIZE` | On GPUs: data-parallel size | The GPU count divided by the tensor-parallel size |
 | `VLLM_GPU_MEMORY_UTILIZATION` | On GPUs: value of `--gpu-memory-utilization`, also used by the memory fit check | `0.92` |
 | `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC` | Fixed time budget of each model and workload run in seconds, instead of the one computed from the models of this run | Computed |
-| `BENCHMARK_VLLM_KEEP_MODELS` | `1`: an external fetcher owns the model files, so the harness neither downloads nor deletes them (the config lookups of the plan use a temporary cache, not `/models`), and exits with code 3 when a model stops the ladder, so the caller skips the remaining models | Unset |
+| `BENCHMARK_VLLM_KEEP_MODELS` | `1`: an external fetcher owns the model files, so the harness neither downloads nor deletes them (the config lookups of the plan use a temporary cache, not `/models`), and exits with code 3 when a model stops the ladder, so the caller skips the remaining models, or with code 1 when its server does not become healthy; see [Exit Codes](#exit-codes) | Unset |
 | `VLLM_PROBE_MODEL` | Model of `--probe-only` | `smol-135m` |
 | `VLLM_PROBE_HEALTH_TIMEOUT_CPU_SEC` | On CPUs: health check wait of `--probe-only` in seconds | `900` |
 | `VLLM_PROBE_HEALTH_TIMEOUT_GPU_SEC` | On GPUs: health check wait of `--probe-only` in seconds | `480` |
