@@ -249,6 +249,42 @@ class FetcherTest(unittest.TestCase):
         self.assertEqual(target.read_bytes(), b"x" * 7)
         self.assertFalse(tmp.exists())
 
+    def test_hf_url_with_slash_revision_uses_urllib(self) -> None:
+        url = "https://huggingface.co/org/repo/resolve/refs/pr/3/m.gguf"
+        self.assertIsNone(fetcher.HF_RESOLVE_URL.match(url))
+
+    def test_hf_url_is_unquoted_for_hf_but_the_target_keeps_its_name(self) -> None:
+        artifact = {"id": "g", "url": "https://huggingface.co/org/repo/resolve/abc/a%2Bb.gguf"}
+        target, _, tmp = fetcher.artifact_files(artifact, self.models)
+        self.assertEqual(target.name, "a%2Bb.gguf")
+
+        def fake_hf(cmd: list[str], **kwargs: object) -> None:
+            tmp.mkdir()
+            (tmp / "a+b.gguf").write_bytes(b"x")
+
+        with mock.patch.object(fetcher, "download", fetcher_download_real):
+            with mock.patch.object(fetcher.subprocess, "run", side_effect=fake_hf) as run:
+                fetcher.download(artifact, self.models)
+        self.assertEqual(run.call_args.args[0][3], "a+b.gguf")
+        self.assertEqual(run.call_args.kwargs["timeout"], fetcher.HF_DOWNLOAD_TIMEOUT_SEC)
+        self.assertTrue(target.exists())
+
+    def test_size_head_of_hf_url_sends_the_token_and_never_logs_it(self) -> None:
+        hf = {"id": "g", "url": "https://huggingface.co/org/repo/resolve/abc/m.gguf"}
+        other = {"id": "o", "url": "https://example.com/m.gguf"}
+        resp = mock.MagicMock()
+        resp.__enter__.return_value.headers = {"Content-Length": "5"}
+        with mock.patch.dict(fetcher.os.environ, {"HF_TOKEN": "hf_secret"}):
+            with mock.patch.object(fetcher.urllib.request, "urlopen", return_value=resp) as urlopen:
+                self.assertEqual(fetcher_size_real(hf), 5)
+                self.assertEqual(urlopen.call_args.args[0].get_header("Authorization"), "Bearer hf_secret")
+                fetcher_size_real(other)
+                self.assertIsNone(urlopen.call_args.args[0].get_header("Authorization"))
+            with mock.patch.object(fetcher.urllib.request, "urlopen", side_effect=OSError("401")):
+                with self.assertLogs("fetcher", "WARNING") as logs:
+                    self.assertIsNone(fetcher_size_real(hf))
+        self.assertNotIn("hf_secret", "\n".join(logs.output))
+
     def test_other_url_downloads_with_urllib(self) -> None:
         resp = mock.MagicMock()
         resp.__enter__.return_value.read.side_effect = [b"abc", b""]

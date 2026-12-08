@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import time
+import urllib.parse
 import urllib.request
 from fnmatch import fnmatch
 from pathlib import Path
@@ -28,12 +29,15 @@ GIB = 1024**3
 HEADROOM = 20 * GIB  # free space that stays untouched next to a download (the kubelet evicts Pods on a full disk)
 DISK_RECHECK_SEC = 10
 NETWORK_TIMEOUT_SEC = 60
+HF_DOWNLOAD_TIMEOUT_SEC = 2 * 3600  # a stalled `hf download` is killed and retried (matches the sc-run artifact timeout)
 RETRY_BACKOFF_SEC = (5, 30)  # waits between the 3 download attempts
 # the files vLLM deploys, like vllm-common's download_weights (weights, config, tokenizer)
 DEFAULT_HF_INCLUDE = ["*.safetensors", "*.json", "*.model", "*.txt", "tokenizer*"]
 IDLE_SEC = 2
-# https://huggingface.co/<org>/<repo>/resolve/<revision>/<path/to/file>
-HF_RESOLVE_URL = re.compile(r"^https://huggingface\.co/(?P<repo>[^/]+/[^/]+)/resolve/(?P<revision>[^/]+)/(?P<file>.+)$")
+# https://huggingface.co/<org>/<repo>/resolve/<revision>/<path/to/file>; refs/... revisions contain slashes, so they use urllib
+HF_RESOLVE_URL = re.compile(
+    r"^https://huggingface\.co/(?P<repo>[^/]+/[^/]+)/resolve/(?!refs/)(?P<revision>[^/]+)/(?P<file>.+)$"
+)
 QUEUE_FILE = re.compile(r"^(?P<seq>\d{6})-(?P<id>[a-z0-9_]+)--(?P<holder>[a-z0-9_-]+)\.json$")
 
 
@@ -102,6 +106,9 @@ def artifact_size(artifact: dict) -> int | None:
     try:
         if "url" in artifact:
             request = urllib.request.Request(artifact["url"], method="HEAD")
+            if token := os.environ.get("HF_TOKEN"):
+                if HF_RESOLVE_URL.match(artifact["url"]):  # gated repos need the token that `hf download` uses
+                    request.add_header("Authorization", f"Bearer {token}")
             with urllib.request.urlopen(request, timeout=NETWORK_TIMEOUT_SEC) as resp:
                 return int(resp.headers["Content-Length"])
         from huggingface_hub import HfApi
@@ -135,11 +142,12 @@ def download(artifact: dict, models_dir: Path) -> None:
 
 def download_hf_file(match: re.Match, target: Path, tmp: Path) -> None:
     """Download one file of a Hugging Face repo with `hf download` (xet is much faster than plain HTTP) to target."""
-    cmd = ["hf", "download", match["repo"], match["file"], "--revision", match["revision"], "--local-dir", str(tmp)]
+    file, revision = urllib.parse.unquote(match["file"]), urllib.parse.unquote(match["revision"])
+    cmd = ["hf", "download", match["repo"], file, "--revision", revision, "--local-dir", str(tmp)]
     # the xet chunk cache goes into tmp too, so it is removed with it and never counts against the disk
     env = {**os.environ, "HF_XET_CACHE": str(tmp / ".xet")}
-    subprocess.run(cmd, check=True, capture_output=True, text=True, env=env)
-    (tmp / match["file"]).rename(target)
+    subprocess.run(cmd, check=True, capture_output=True, text=True, env=env, timeout=HF_DOWNLOAD_TIMEOUT_SEC)
+    (tmp / file).rename(target)
     shutil.rmtree(tmp)
 
 

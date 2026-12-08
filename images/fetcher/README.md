@@ -16,7 +16,7 @@ Everything lives on the node's models directory (`/models`, or `MODELS_DIR`), in
   downloaded with `hf download <org>/<repo> <file> --revision <revision> --local-dir <target>.hf`
   (xet, several times faster than plain HTTP) and the file is then renamed to the same
   `/models/<last path segment>` as any other url; the `<target>.hf` scratch folder, which also holds
-  the xet cache (`HF_XET_CACHE`) and the `.cache/huggingface` metadata, is removed. Other urls use plain HTTPS.
+  the xet cache (`HF_XET_CACHE`) and the `.cache/huggingface` metadata, is removed. The file path and revision are URL-decoded for `hf`; the file name under `/models` stays as in the url. An `hf download` is killed after 2 hours and retried like any failed download. Urls with a `refs/...` revision and all other urls use plain HTTPS. With `HF_TOKEN` set, the size request for such a url sends it too (gated repositories).
   A URL with a query string or fragment is refused (`.failed`). An HF artifact downloads only
   the files that vLLM deploys, by default `*.safetensors`, `*.json`, `*.model`, `*.txt` and
   `tokenizer*` (override with an `"include"` list of patterns); its size is the sum of those files.
