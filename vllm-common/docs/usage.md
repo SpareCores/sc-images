@@ -257,7 +257,7 @@ the GPU count or the head count of the model.
 | `BENCHMARK_VLLM_GPU_DP`, `VLLM_GPU_DATA_PARALLEL_SIZE` | On GPUs: data-parallel size | `1` |
 | `VLLM_GPU_MEMORY_UTILIZATION` | On GPUs: value of `--gpu-memory-utilization`, also used by the memory fit check | `0.92` |
 | `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC` | Fixed time budget of each model and workload run in seconds, instead of the one computed from the models of this run | Computed |
-| `BENCHMARK_VLLM_KEEP_MODELS` | `1`: an external fetcher owns the model files, so the harness neither downloads nor deletes them, and exits with code 3 when a model stops the ladder, so the caller skips the remaining models | Unset |
+| `BENCHMARK_VLLM_KEEP_MODELS` | `1`: an external fetcher owns the model files, so the harness neither downloads nor deletes them (the config lookups of the plan use a temporary cache, not `/models`), and exits with code 3 when a model stops the ladder, so the caller skips the remaining models | Unset |
 | `VLLM_PROBE_MODEL` | Model of `--probe-only` | `smol-135m` |
 | `VLLM_PROBE_HEALTH_TIMEOUT_CPU_SEC` | On CPUs: health check wait of `--probe-only` in seconds | `900` |
 | `VLLM_PROBE_HEALTH_TIMEOUT_GPU_SEC` | On GPUs: health check wait of `--probe-only` in seconds | `480` |

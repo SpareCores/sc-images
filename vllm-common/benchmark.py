@@ -1468,9 +1468,19 @@ def _metadata_cache_path(spec: ModelSpec) -> Path:
 def _weight_files_from_repo(model_id: str) -> tuple[list[tuple[str, int]], dict[str, Any]]:
     """Return the exact deployed weight-format files and config from HF metadata.
 
-    File sizes come from the Hub API (no weight download). Prefer safetensors;
+    With an external model owner (`keep_models`) the config files go to a temporary cache: a model that
+    never runs must not leave a config-only folder in `MODELS_DIR`.
+    """
+    if not keep_models():
+        return _weight_files_in(model_id, MODELS_DIR)
+    with tempfile.TemporaryDirectory() as scratch:
+        return _weight_files_in(model_id, scratch)
+
+
+def _weight_files_in(model_id: str, cache_dir: str) -> tuple[list[tuple[str, int]], dict[str, Any]]:
+    """File sizes come from the Hub API (no weight download). Prefer safetensors;
     use an index's weight_map when present so repos carrying duplicate formats
-    are never double-counted.
+    are never double-counted. The config files are fetched into `cache_dir`.
     """
     from huggingface_hub import HfApi, hf_hub_download
 
@@ -1485,7 +1495,7 @@ def _weight_files_from_repo(model_id: str) -> tuple[list[tuple[str, int]], dict[
     config_path = hf_hub_download(
         repo_id=model_id,
         filename="config.json",
-        cache_dir=MODELS_DIR,
+        cache_dir=cache_dir,
         token=token,
     )
     config = json.loads(Path(config_path).read_text(encoding="utf-8"))
@@ -1496,7 +1506,7 @@ def _weight_files_from_repo(model_id: str) -> tuple[list[tuple[str, int]], dict[
         path = hf_hub_download(
             repo_id=model_id,
             filename=index_name,
-            cache_dir=MODELS_DIR,
+            cache_dir=cache_dir,
             token=token,
         )
         index = json.loads(Path(path).read_text(encoding="utf-8"))

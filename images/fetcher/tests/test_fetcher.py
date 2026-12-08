@@ -55,6 +55,10 @@ class FetcherTest(unittest.TestCase):
     def ready(self, id: str) -> dict:
         return json.loads((self.fetch_dir / f"{id}.ready").read_text())
 
+    def test_holder_may_contain_hyphens(self) -> None:
+        self.seed(entry(999999, "vllm-setup-benchmark-vllm-cpu", HF))
+        self.assertEqual([id for id, _, _ in fetcher.read_queue(self.queue_dir)], ["smol"])
+
     def test_seed_writes_queue_files_named_by_seq_id_holder(self) -> None:
         self.seed(entry(1, "llm__a", URL), entry(2, "llm__b", URL))
         names = sorted(p.name for p in self.queue_dir.iterdir())
@@ -100,6 +104,20 @@ class FetcherTest(unittest.TestCase):
         self.assertEqual(failed, {"id": "tiny", "error": "boom"})
         self.assertFalse((self.models / "tiny.gguf.part").exists())
         self.assertFalse((self.fetch_dir / "tiny.ready").exists())
+
+    def test_releases_are_processed_while_a_download_backs_off(self) -> None:
+        self.seed(entry(1, "llm__a", URL))
+        fetcher.run_once(self.models)
+        self.seed(entry(2, "llm__b", {"id": "bad", "url": "https://example.com/x/bad.gguf"}))
+        (self.fetch_dir / "tiny--llm__a.release").touch()
+        deleted_during_backoff = []
+        fetcher.time.sleep.side_effect = lambda seconds: deleted_during_backoff.append(
+            not (self.models / "tiny.gguf").exists()
+        )
+        with mock.patch.object(fetcher, "download", side_effect=OSError("404")):
+            fetcher.run_once(self.models)
+        self.assertTrue(deleted_during_backoff[0])
+        self.assertTrue((self.fetch_dir / "bad.failed").exists())
 
     def test_download_succeeding_on_a_retry_is_ready(self) -> None:
         self.seed(entry(1, "llm__a", URL))

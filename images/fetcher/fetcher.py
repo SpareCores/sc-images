@@ -32,7 +32,7 @@ RETRY_BACKOFF_SEC = (5, 30)  # waits between the 3 download attempts
 # the files vLLM deploys, like vllm-common's download_weights (weights, config, tokenizer)
 DEFAULT_HF_INCLUDE = ["*.safetensors", "*.json", "*.model", "*.txt", "tokenizer*"]
 IDLE_SEC = 2
-QUEUE_FILE = re.compile(r"^(?P<seq>\d{6})-(?P<id>[a-z0-9_]+)--(?P<holder>[a-z0-9_]+)\.json$")
+QUEUE_FILE = re.compile(r"^(?P<seq>\d{6})-(?P<id>[a-z0-9_]+)--(?P<holder>[a-z0-9_-]+)\.json$")
 
 
 def write_json(path: Path, doc: dict) -> None:
@@ -149,6 +149,14 @@ def fail(fetch_dir: Path, id: str, error: str) -> None:
     write_json(fetch_dir / f"{id}.failed", {"id": id, "error": error[-1000:]})
 
 
+def backoff(models_dir: Path, fetch_dir: Path, seconds: int) -> None:
+    """Wait between download attempts, deleting released artifacts every second (their disk space is needed)."""
+    for _ in range(seconds):
+        released = released_ids(fetch_dir, read_queue(fetch_dir / "queue"))
+        release_done(models_dir, fetch_dir, released)
+        time.sleep(1)
+
+
 def fetch(artifact: dict, models_dir: Path, fetch_dir: Path) -> None:
     """Download one artifact and write its .ready or .failed marker."""
     id = artifact["id"]
@@ -166,7 +174,7 @@ def fetch(artifact: dict, models_dir: Path, fetch_dir: Path) -> None:
             if attempt == len(RETRY_BACKOFF_SEC):
                 fail(fetch_dir, id, error)
                 return
-            time.sleep(RETRY_BACKOFF_SEC[attempt])
+            backoff(models_dir, fetch_dir, RETRY_BACKOFF_SEC[attempt])
     seconds = time.monotonic() - started
     path = artifact_files(artifact, models_dir)[0]
     size = tree_bytes(path)

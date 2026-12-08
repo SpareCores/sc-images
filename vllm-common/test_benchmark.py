@@ -673,6 +673,15 @@ class SplitRunTest(unittest.TestCase):
         listing.assert_not_called()
         rmtree.assert_not_called()
 
+    def test_keep_models_reads_the_config_outside_the_models_dir(self) -> None:
+        with mock.patch.object(b, "_weight_files_in", return_value=([], {})) as listing:
+            b._weight_files_from_repo("org/model")
+            with mock.patch.dict(os.environ, {"BENCHMARK_VLLM_KEEP_MODELS": "1"}):
+                b._weight_files_from_repo("org/model")
+        standalone, owned = (call.args[1] for call in listing.call_args_list)
+        self.assertEqual(standalone, b.MODELS_DIR)
+        self.assertNotEqual(owned, b.MODELS_DIR)
+
     def test_setup_skips_models_unsupported_on_the_host_type(self) -> None:
         with (
             mock.patch.object(b.cli_args, "models", None),

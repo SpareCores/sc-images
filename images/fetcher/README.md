@@ -19,14 +19,15 @@ Everything lives on the node's models directory (`/models`, or `MODELS_DIR`), in
   `.fetch/attempt`, the fetcher deletes the queue, release and `.failed` files of the earlier attempt
   and writes the new id. At every start it drops the `.ready` markers whose files are gone.
 - `FETCH_QUEUE` (environment variable) is the controller's ordered JSON list of
-  `{"seq": N, "holder": "<subtask key>", "artifact": {...}}`. At start, the fetcher writes
+  `{"seq": N, "holder": "<[a-z0-9_-]+>", "artifact": {...}}`. At start, the fetcher writes
   each entry as `queue/<seq:06d>-<id>--<holder>.json` unless it exists. Anyone with access to
   the directory may add such files later (sequence number `999999`). The fetcher lists the
   queue before every download, so it takes files in name order, including the late ones.
 - A finished artifact gets `<id>.ready` (`{"id", "path", "bytes", "seconds", "mb_s"}`), a
   failed one `<id>.failed` (`{"id", "error"}`). An artifact with a marker is not downloaded
   again. URL downloads go to `<target>.part` and are renamed when complete. A download has
-  3 attempts, with 5 s and 30 s waits, and a 60 s network timeout.
+  3 attempts, with 5 s and 30 s waits (releases are still processed during the waits), and a 60 s
+  network timeout. `mb_s` is MB/s of 10^6 bytes.
 - A holder that no longer needs an artifact creates `<id>--<holder>.release`. When every
   holder queued for the id has released it, the fetcher deletes the `.ready` marker, then the
   artifact's files. The queue and release files stay, so a restarted container does not
