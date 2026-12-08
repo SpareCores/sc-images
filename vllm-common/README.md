@@ -73,9 +73,10 @@ image:
   CPUs, vLLM runs with one thread on each physical core, so it does not use
   the second SMT (Simultaneous Multithreading) thread of a core. The threads
   of each vLLM worker stay on one NUMA (Non-Uniform Memory Access) node.
-- **[Partial GPU Use](./docs/workloads.md#gpu-parallelism):** A model can run
-  on fewer GPUs than the server has, because its tensor-parallel size must
-  divide its attention head count. On more than one GPU, the 70B model,
+- **[GPU Layout](./docs/workloads.md#gpu-parallelism):** A model runs with the
+  smallest tensor-parallel size (1, 2, 4 or 8) that divides its attention and
+  key-value head counts and fits in each GPU, and one copy of it runs on each
+  group of GPUs, as data parallelism. On more than one GPU, the 70B model,
   [`llama-70b`](./docs/workloads.md#models), uses pipeline parallelism
   instead.
 - **[Skipped Models and Workloads](./docs/workloads.md#cpu-memory-fit):** A

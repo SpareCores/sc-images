@@ -42,7 +42,11 @@ TARGET_URL = f"http://127.0.0.1:{VLLM_PORT}"
 OVERALL_TIMEOUT_SEC = 2 * 60 * 60
 # Free disk kept untouched next to a model download; the kubelet starts evicting pods below 1 % free.
 DISK_HEADROOM_GB = 20
+GPU_TP_SIZES = (1, 2, 4, 8)
 EXIT_STOP_LADDER = 3  # the controller skips the remaining models (only with BENCHMARK_VLLM_KEEP_MODELS=1)
+# Results of run_model: the ladder goes on, stops because the model is too slow (or the time ran out),
+# or stops because its server did not become healthy.
+MODEL_OK, MODEL_STOP, MODEL_UNHEALTHY = "ok", "stop", "unhealthy"
 # Hugging Face model cache: the images set HF_HOME and HUGGINGFACE_HUB_CACHE to this path; mount a
 # volume here to keep the models on another disk.
 MODELS_DIR = "/models"
@@ -52,7 +56,7 @@ WEIGHT_DOWNLOAD_TIMEOUT_SEC = 30 * 60
 SERVER_START_TIMEOUT_PROBE_GPU_SEC = 8 * 60
 SERVER_START_TIMEOUT_PROBE_CPU_SEC = 15 * 60
 MIN_OUTPUT_TOKENS_PER_SEC = 1.0
-TUNING_VERSION = 9
+TUNING_VERSION = 10
 BUDGET_RESERVE_STARTUP_SEC = 600
 BUDGET_MIN_PER_RUN_SEC = 45
 BUDGET_MAX_PER_RUN_SEC = 240
@@ -959,8 +963,10 @@ def compute_tuning(
     if max_model_len is None:
         max_model_len = max(w.max_model_len for w in workloads_for_mode(mode))
 
-    tp = cpu_tensor_parallel_size(spec) if mode == "cpu" else 1
-    dp = cpu_data_parallel_size(spec) if mode == "cpu" else 1
+    if mode == "cpu":
+        tp, dp = cpu_tensor_parallel_size(spec), cpu_data_parallel_size(spec)
+    else:
+        tp, dp = gpu_layout(spec, max_model_len) or (1, 1)
     replicas = max(1, tp * dp)
 
     if mode == "cpu":
@@ -1079,6 +1085,9 @@ def compute_tuning(
             gpu_memory_util_value=gpu_util,
         )
         max_num_seqs = max(1, min(max_num_seqs, memory_seq_cap))
+    if mode == "gpu" and dp > 1 and not _env_int("GUIDELLM__MAX_CONCURRENCY"):
+        # Every DP replica gets the client load of a single-GPU run.
+        max_conc *= dp
 
     return BenchmarkTuning(
         tuning_version=TUNING_VERSION,
@@ -1846,7 +1855,6 @@ def model_host_plan(spec: ModelSpec, mode: str) -> dict[str, Any]:
                 )
     else:
         gpus = max(1, int(gpu_info().get("gpu_count") or 1))
-        heads = metadata.num_attention_heads or spec.num_attention_heads
         if model_requires_gpu(spec) and gpus > 1:
             candidates.append(
                 gpu_layout_memory_plan(
@@ -1858,19 +1866,22 @@ def model_host_plan(spec: ModelSpec, mode: str) -> dict[str, Any]:
                 )
             )
         else:
-            for tp in range(1, gpus + 1):
-                if heads and heads % tp:
-                    continue
-                for dp in range(1, gpus // tp + 1):
-                    candidates.append(
-                        gpu_layout_memory_plan(
-                            spec,
-                            tp=tp,
-                            dp=dp,
-                            max_model_len=max_len,
-                        )
+            for tp in gpu_tp_candidates(spec):
+                candidates.append(
+                    gpu_layout_memory_plan(
+                        spec,
+                        tp=tp,
+                        dp=gpus // tp,
+                        max_model_len=max_len,
                     )
+                )
     runnable = any(candidate["fits"] for candidate in candidates)
+    reason = "weight+minimum-KV footprint exceeds host resources"
+    if not candidates:
+        reason = (
+            f"no tensor-parallel size in {GPU_TP_SIZES} divides the model's attention "
+            "and KV head counts"
+        )
     feasible = [
         {
             "tp": candidate["tp"],
@@ -1885,7 +1896,7 @@ def model_host_plan(spec: ModelSpec, mode: str) -> dict[str, Any]:
         "model_id": spec.model_id,
         "mode": mode,
         "runnable": runnable,
-        "reason": None if runnable else "weight+minimum-KV footprint exceeds host resources",
+        "reason": None if runnable else reason,
         "metadata": metadata.as_dict(),
         "feasible_layouts": feasible,
         "candidate_layouts": candidates,
@@ -2006,10 +2017,14 @@ def workload_kv_fits(
             if model_requires_gpu(spec)
             else 1
         )
+        layout = gpu_layout(spec, max_model_len)
+        if layout is None:
+            logger.info("No GPU layout fits %s max_model_len=%s", spec.short_name, max_model_len)
+            return False
         plan = gpu_layout_memory_plan(
             spec,
-            tp=tensor_parallel_size(mode, spec),
-            dp=gpu_data_parallel_size(spec),
+            tp=layout[0],
+            dp=layout[1],
             pp=pp,
             max_model_len=max_model_len,
         )
@@ -2350,36 +2365,68 @@ def log_server_start_failure(
     logger.error(" | ".join(hints))
 
 
-def gpu_data_parallel_size(spec: ModelSpec) -> int:
-    """GPU DP replicas. Default 1 (current fleet); override with BENCHMARK_VLLM_GPU_DP.
+def gpu_tp_candidates(spec: ModelSpec) -> list[int]:
+    """Tensor-parallel sizes the model supports on this host, smallest first.
 
-    vLLM applies ``--max-num-seqs`` per DP rank. Independent replicas are the
-    way to use leftover GPUs when attention heads are not divisible by GPU count
-    (e.g. SmolLM2's 9 heads on 2 GPUs).
+    vLLM shards the attention heads and the KV heads over the TP ranks, so a size
+    must divide both counts. vLLM also accepts more ranks than KV heads (it
+    replicates them); the harness does not use that. Unknown counts do not restrict.
     """
-    override = _env_int("BENCHMARK_VLLM_GPU_DP", "VLLM_GPU_DATA_PARALLEL_SIZE")
-    if override is not None:
-        return max(1, override)
-    return 1
+    meta = model_metadata(spec)
+    heads = meta.num_attention_heads or spec.num_attention_heads
+    kv_heads = meta.num_key_value_heads
+    gpus = max(1, int(gpu_info()["gpu_count"] or 1))
+    return [
+        tp
+        for tp in GPU_TP_SIZES
+        if tp <= gpus and not (heads and heads % tp) and not (kv_heads and kv_heads % tp)
+    ]
 
 
-def tensor_parallel_size(mode: str, spec: ModelSpec) -> int:
-    """Largest TP for the active backend (GPU count or CPU NUMA nodes)."""
+def gpu_layout(spec: ModelSpec, max_model_len: int | None = None) -> tuple[int, int] | None:
+    """GPU (tensor-parallel, data-parallel) sizes, or None when the model fits no layout.
+
+    TP is the smallest candidate whose per-GPU weights and KV cache fit; DP then
+    fills the GPUs with whole copies (``gpus // tp``), each serving its own requests.
+    ``BENCHMARK_VLLM_GPU_TP`` and ``BENCHMARK_VLLM_GPU_DP`` override either size.
+    A model that needs pipeline parallelism (bitsandbytes) spans all GPUs as one copy.
+    """
+    gpus = max(1, int(gpu_info()["gpu_count"] or 1))
+    if model_requires_gpu(spec) and gpus > 1:
+        return 1, 1
+    if max_model_len is None:
+        max_model_len = min(w.max_model_len for w in workloads_for_mode("gpu"))
+    tp = _env_int("BENCHMARK_VLLM_GPU_TP", "VLLM_GPU_TENSOR_PARALLEL_SIZE")
+    if tp is not None:
+        tp = max(1, tp)
+    else:
+        for candidate in gpu_tp_candidates(spec):
+            plan = gpu_layout_memory_plan(
+                spec, tp=candidate, dp=gpus // candidate, max_model_len=max_model_len
+            )
+            if plan["fits"]:
+                tp = candidate
+                break
+        else:
+            return None
+    if tp > gpus:
+        logger.warning("Tensor-parallel size %s exceeds the GPU count %s", tp, gpus)
+    dp = _env_int("BENCHMARK_VLLM_GPU_DP", "VLLM_GPU_DATA_PARALLEL_SIZE")
+    return tp, max(1, dp if dp is not None else gpus // tp)
+
+
+def gpu_data_parallel_size(spec: ModelSpec, max_model_len: int | None = None) -> int:
+    """GPU DP replicas; ``--max-num-seqs`` applies per replica."""
+    layout = gpu_layout(spec, max_model_len)
+    return layout[1] if layout else 1
+
+
+def tensor_parallel_size(mode: str, spec: ModelSpec, max_model_len: int | None = None) -> int:
+    """TP for the active backend (GPU layout or CPU NUMA nodes)."""
     if mode == "cpu":
         return cpu_tensor_parallel_size(spec)
-    override = _env_int("BENCHMARK_VLLM_GPU_TP", "VLLM_GPU_TENSOR_PARALLEL_SIZE")
-    if override is not None:
-        return max(1, override)
-    gpus = max(1, int(gpu_info()["gpu_count"] or 1))
-    if gpus <= 1:
-        return 1
-    heads = model_metadata(spec).num_attention_heads or spec.num_attention_heads
-    if not heads:
-        return 1
-    for tp in range(min(gpus, heads), 0, -1):
-        if heads % tp == 0:
-            return tp
-    return 1
+    layout = gpu_layout(spec, max_model_len)
+    return layout[0] if layout else 1
 
 
 def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) -> Popen[Any]:
@@ -2407,7 +2454,7 @@ def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) 
         if any("bitsandbytes" in a for a in spec.serve_extra_args) and gpus > 1:
             cmd.extend(["--pipeline-parallel-size", str(gpus)])
         else:
-            tp = tensor_parallel_size(mode, spec)
+            tp = tensor_parallel_size(mode, spec, max_model_len)
             cmd.extend(
                 [
                     "--tensor-parallel-size",
@@ -2416,7 +2463,7 @@ def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) 
                     f"{tuning.gpu_memory_util:.2f}",
                 ]
             )
-            dp = gpu_data_parallel_size(spec)
+            dp = gpu_data_parallel_size(spec, max_model_len)
             if dp > 1:
                 cmd.extend(["--data-parallel-size", str(dp)])
             if seqs_env := _env_int("BENCHMARK_VLLM_MAX_NUM_SEQS"):
@@ -2470,8 +2517,8 @@ def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) 
         logger.info(
             "gpu parallel: gpus=%s tp=%s dp=%s mem_util=%s",
             gpus,
-            tensor_parallel_size(mode, spec),
-            gpu_data_parallel_size(spec),
+            tensor_parallel_size(mode, spec, max_model_len),
+            gpu_data_parallel_size(spec, max_model_len),
             f"{tuning.gpu_memory_util:.2f}",
         )
     return Popen(
@@ -2670,7 +2717,7 @@ def report_to_jsonl(
         "model_torch_dtype": metadata.torch_dtype,
         "kv_bytes_per_token_per_tp_rank": kv_bytes_per_token(
             spec,
-            tensor_parallel_size(mode, spec),
+            tensor_parallel_size(mode, spec, tuning.max_model_len),
             dtype=tuning.dtype if mode == "cpu" else None,
         ),
         "runtime_memory": _server_memory_observed(),
@@ -2679,14 +2726,16 @@ def report_to_jsonl(
         in ("1", "true", "yes"),
         "vllm_version": read_vllm_version(),
         "guidellm_version": read_guidellm_version(),
-        "tensor_parallel": tensor_parallel_size(mode, spec),
+        "tensor_parallel": tensor_parallel_size(mode, spec, tuning.max_model_len),
         "pipeline_parallel": (
             max(1, int(gi["gpu_count"] or 1))
             if mode == "gpu" and model_requires_gpu(spec)
             else 1
         ),
         "data_parallel": (
-            cpu_data_parallel_size(spec) if mode == "cpu" else gpu_data_parallel_size(spec)
+            cpu_data_parallel_size(spec)
+            if mode == "cpu"
+            else gpu_data_parallel_size(spec, tuning.max_model_len)
         ),
         "omp_threads_bind": (
             cpu_omp_threads_bind(spec) if mode == "cpu" else None
@@ -2803,10 +2852,10 @@ def _run_guidellm_sweeps(
     return peak_output_tps
 
 
-def run_model(spec: ModelSpec, mode: str, start_time: float) -> bool:
+def run_model(spec: ModelSpec, mode: str, start_time: float) -> str:
     if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
         logger.warning("Overall timeout reached")
-        return False
+        return MODEL_STOP
 
     workloads = workloads_for_mode(mode)
     peak_output_tps = 0.0
@@ -2816,7 +2865,7 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> bool:
         downloaded = False
         for workload in workloads:
             if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
-                return False
+                return MODEL_STOP
             tuning = init_benchmark_tuning(mode, spec, max_model_len=workload.max_model_len)
             if not workload_kv_fits(spec, mode, workload.max_model_len, tuning.kv_memory_util):
                 logger.info(
@@ -2830,7 +2879,7 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> bool:
                 download_weights(spec, start_time)
                 downloaded = True
                 if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
-                    return False
+                    return MODEL_STOP
             server = None
             try:
                 server = start_server(
@@ -2864,13 +2913,13 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> bool:
             logger.warning(
                 "Server failed to become healthy for %s; stopping ladder", spec.short_name
             )
-            return False
+            return MODEL_UNHEALTHY
     else:
         max_len = max(w.max_model_len for w in workloads)
         tuning = init_benchmark_tuning(mode, spec, max_model_len=max_len)
         download_weights(spec, start_time)
         if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
-            return False
+            return MODEL_STOP
         server = None
         try:
             server = start_server(spec.model_id, mode, max_len, spec)
@@ -2882,10 +2931,10 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> bool:
                 log_server_start_failure(mode, spec, server=server)
                 # Same reasoning as the per-workload branch above: a rung that
                 # fails to come up healthy means don't push on to a bigger model.
-                return False
+                return MODEL_UNHEALTHY
             for workload in workloads:
                 if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
-                    return False
+                    return MODEL_STOP
                 peak_output_tps = max(
                     peak_output_tps,
                     _run_guidellm_sweeps(spec, workload, mode, tuning, start_time),
@@ -2898,8 +2947,8 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> bool:
             "Peak output %.2f tok/s below threshold; stopping ladder",
             peak_output_tps,
         )
-        return False
-    return True
+        return MODEL_STOP
+    return MODEL_OK
 
 
 def probe_health_timeout_sec(mode: str) -> float:
@@ -2948,7 +2997,7 @@ def setup_result(mode: str) -> dict[str, Any]:
         if not model_supported_on_mode(spec, mode):
             skip[spec.model_id] = "not supported on this host type"
         elif not model_fits(spec, mode):
-            skip[spec.model_id] = "insufficient memory"
+            skip[spec.model_id] = model_host_plan(spec, mode)["reason"] or "insufficient memory"
     env = {}
     if autoconfig_enabled():
         env["BENCHMARK_VLLM_PER_RUN_BUDGET_SEC"] = str(compute_budget(mode).per_run_sec)
@@ -3031,6 +3080,7 @@ def main() -> None:
 
     start = monotonic()
     stop_ladder = False
+    unhealthy = False
     attempted = 0
     for spec in models_to_run(mode):
         if stop_ladder:
@@ -3050,11 +3100,18 @@ def main() -> None:
             continue
         attempted += 1
         try:
-            if not run_model(spec, mode, start):
+            result = run_model(spec, mode, start)
+            if result != MODEL_OK:
                 stop_ladder = True
+            if result == MODEL_UNHEALTHY:
+                unhealthy = True
         finally:
             remove_model_cache(spec)
 
+    if unhealthy and keep_models():
+        # A failed model, not a reason to skip the next ones: the controller records the failure and goes on.
+        logger.error("The vLLM server did not become healthy")
+        sys_exit(1)
     if stop_ladder and keep_models():
         logger.error("Stopping the ladder: the remaining models are skipped")
         sys_exit(EXIT_STOP_LADDER)
