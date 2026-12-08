@@ -56,7 +56,7 @@ WEIGHT_DOWNLOAD_TIMEOUT_SEC = 30 * 60
 SERVER_START_TIMEOUT_PROBE_GPU_SEC = 8 * 60
 SERVER_START_TIMEOUT_PROBE_CPU_SEC = 15 * 60
 MIN_OUTPUT_TOKENS_PER_SEC = 1.0
-TUNING_VERSION = 9
+TUNING_VERSION = 10
 BUDGET_RESERVE_STARTUP_SEC = 600
 BUDGET_MIN_PER_RUN_SEC = 45
 BUDGET_MAX_PER_RUN_SEC = 240
@@ -1086,8 +1086,8 @@ def compute_tuning(
         )
         max_num_seqs = max(1, min(max_num_seqs, memory_seq_cap))
     if mode == "gpu" and dp > 1 and not _env_int("GUIDELLM__MAX_CONCURRENCY"):
-        # --max-num-seqs is per DP replica: keep every replica busy.
-        max_conc = max(max_conc, dp * max_num_seqs)
+        # Every DP replica gets the client load of a single-GPU run.
+        max_conc *= dp
 
     return BenchmarkTuning(
         tuning_version=TUNING_VERSION,
@@ -2409,6 +2409,8 @@ def gpu_layout(spec: ModelSpec, max_model_len: int | None = None) -> tuple[int, 
                 break
         else:
             return None
+    if tp > gpus:
+        logger.warning("Tensor-parallel size %s exceeds the GPU count %s", tp, gpus)
     dp = _env_int("BENCHMARK_VLLM_GPU_DP", "VLLM_GPU_DATA_PARALLEL_SIZE")
     return tp, max(1, dp if dp is not None else gpus // tp)
 

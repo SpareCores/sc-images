@@ -279,8 +279,9 @@ each model across the GPUs as follows:
 - **Data parallelism:** The GPUs that tensor parallelism leaves over host whole
   copies of the model, so the data-parallel size is the GPU count divided by
   the tensor-parallel size, passed as `--data-parallel-size` when above 1.
-  vLLM applies `--max-num-seqs` to each replica, so the maximum concurrency of
-  the load is raised to the replica count times `--max-num-seqs` if it is lower.
+  The maximum concurrency of the load is multiplied by the replica count, so
+  each replica gets the load of a single-GPU run (unless
+  `GUIDELLM__MAX_CONCURRENCY` is set).
   The results are those of the whole server, as GuideLLM measures them from
   the client side. `BENCHMARK_VLLM_GPU_TP` and `BENCHMARK_VLLM_GPU_DP` override
   the sizes.

@@ -815,6 +815,15 @@ class GpuLayoutTest(unittest.TestCase):
             os.environ.pop("BENCHMARK_VLLM_GPU_TP")
             self.assertEqual(b.gpu_layout(SMOL), (1, 1))
 
+    def test_tp_override_above_gpu_count_warns(self) -> None:
+        os.environ["BENCHMARK_VLLM_GPU_TP"] = "16"
+        with (
+            mock.patch.object(b, "gpu_info", return_value=fake_gpus(8, 80)),
+            self.assertLogs(b.logger, "WARNING") as logs,
+        ):
+            self.assertEqual(b.gpu_layout(SMOL), (16, 1))
+        self.assertIn("exceeds the GPU count", logs.output[0])
+
     def test_server_command_passes_the_layout(self) -> None:
         for gpus, expected in ((8, ["--data-parallel-size", "8"]), (1, None)):
             with (
@@ -833,12 +842,21 @@ class GpuLayoutTest(unittest.TestCase):
                 self.assertNotIn("--data-parallel-size", cmd)
 
     def test_load_covers_every_dp_replica(self) -> None:
+        tunings = {}
+        for gpus in (1, 8):
+            with (
+                mock.patch.object(b, "gpu_info", return_value=fake_gpus(gpus, 80)),
+                mock.patch.object(b, "host_profile", lambda: b.HostProfile(8, 64.0, 60.0)),
+            ):
+                tunings[gpus] = b.compute_tuning("gpu", SMOL, chat_budget(), max_model_len=2048)
+        self.assertEqual(tunings[8].max_concurrency, 8 * tunings[1].max_concurrency)
         with (
-            mock.patch.object(b, "gpu_info", lambda: fake_gpus(8, 80)),
+            mock.patch.dict(os.environ, {"GUIDELLM__MAX_CONCURRENCY": "50"}),
+            mock.patch.object(b, "gpu_info", return_value=fake_gpus(8, 80)),
             mock.patch.object(b, "host_profile", lambda: b.HostProfile(8, 64.0, 60.0)),
         ):
             tuning = b.compute_tuning("gpu", SMOL, chat_budget(), max_model_len=2048)
-        self.assertGreaterEqual(tuning.max_concurrency, 8 * tuning.max_num_seqs)
+        self.assertEqual(tuning.max_concurrency, 50)
 
 
 class ExitCodeTest(unittest.TestCase):
