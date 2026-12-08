@@ -1868,7 +1868,7 @@ def model_host_plan(spec: ModelSpec, mode: str) -> dict[str, Any]:
                 )
     else:
         gpus = max(1, int(gpu_info().get("gpu_count") or 1))
-        for tp, pp in (pair for group in gpu_parallel_candidates(spec, gpus) for pair in group):
+        for tp, pp in gpu_parallel_candidates(spec, gpus):
             candidates.append(
                 gpu_layout_memory_plan(
                     spec,
@@ -2377,29 +2377,20 @@ def gpu_tp_candidates(spec: ModelSpec) -> list[int]:
     ]
 
 
-def gpu_parallel_candidates(
-    spec: ModelSpec, gpus: int
-) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
-    """(tp, pp) pairs in two groups, each smallest world size first.
+def gpu_parallel_candidates(spec: ModelSpec, gpus: int) -> list[tuple[int, int]]:
+    """(tp, pp) pairs that fit in the GPU count, smallest world size first, TP before PP.
 
-    The first group is the preferred scale-out: tensor parallelism alone, or pipeline
-    parallelism alone for a bitsandbytes model. The second group, tensor times pipeline
-    parallelism, is tried only when nothing in the first group fits.
+    A bitsandbytes model gets pipeline parallelism only: vLLM 0.27.1 rejects a
+    pre-quantized checkpoint with TP > 1 ("Prequant BitsAndBytes models with tensor
+    parallelism is not supported. Please try with pipeline parallelism.").
     """
     layers = model_metadata(spec).num_hidden_layers
     max_pp = min(gpus, layers) if layers else gpus
-    if model_requires_gpu(spec):
-        # bitsandbytes: vLLM 0.27.1 rejects a pre-quantized checkpoint with TP > 1
-        # ("Prequant BitsAndBytes models with tensor parallelism is not supported.
-        # Please try with pipeline parallelism."), so only PP scales out.
-        return [(1, pp) for pp in range(1, max_pp + 1)], []
-    tps = gpu_tp_candidates(spec)
-    tp_only = [(tp, 1) for tp in tps]
-    tp_times_pp = sorted(
-        ((tp, pp) for tp in tps for pp in range(2, max_pp + 1) if tp * pp <= gpus),
+    tps = [1] if model_requires_gpu(spec) else gpu_tp_candidates(spec)
+    return sorted(
+        ((tp, pp) for tp in tps for pp in range(1, max_pp + 1) if tp * pp <= gpus),
         key=lambda pair: (pair[0] * pair[1], pair[1]),
     )
-    return tp_only, tp_times_pp
 
 
 @dataclass(frozen=True)
@@ -2415,10 +2406,18 @@ class GpuLayout:
 
 
 def _search_gpu_layout(spec: ModelSpec, gpus: int, max_model_len: int) -> tuple[int, int, str] | None:
-    """The smallest (tp, pp) that fits with GPU_MIN_KV_SEQUENCES of headroom, else the smallest that fits at all."""
-    for group in gpu_parallel_candidates(spec, gpus):
-        for min_sequences, choice in ((GPU_MIN_KV_SEQUENCES, "fits_well"), (1, "fallback")):
-            for tp, pp in group:
+    """The (tp, pp) to use, preferring layouts that fit well, then ones that use every GPU.
+
+    In order: fits with GPU_MIN_KV_SEQUENCES of headroom and tp * pp divides the GPU
+    count (no idle GPU), fits with that headroom, then the same two for a layout that
+    fits at all. Each step takes the smallest world size, TP before PP.
+    """
+    candidates = gpu_parallel_candidates(spec, gpus)
+    for min_sequences, choice in ((GPU_MIN_KV_SEQUENCES, "fits_well"), (1, "fallback")):
+        for whole_gpus_only in (True, False):
+            for tp, pp in candidates:
+                if whole_gpus_only and gpus % (tp * pp):
+                    continue
                 plan = gpu_layout_memory_plan(
                     spec,
                     tp=tp,
@@ -2435,9 +2434,9 @@ def _search_gpu_layout(spec: ModelSpec, gpus: int, max_model_len: int) -> tuple[
 def gpu_layout(spec: ModelSpec, max_model_len: int | None = None) -> GpuLayout | None:
     """GPU layout, or None when the model fits no layout.
 
-    The search is in `_search_gpu_layout`: the smallest TP that leaves room for
-    GPU_MIN_KV_SEQUENCES sequences, else the smallest TP that fits at all, else the
-    smallest TP x PP. A bitsandbytes model scales out with PP only. DP then fills the
+    The search is in `_search_gpu_layout`: the smallest layout that leaves room for
+    GPU_MIN_KV_SEQUENCES sequences and uses every GPU, else one that leaves GPUs idle,
+    else the smallest that fits at all. A bitsandbytes model scales out with PP only. DP then fills the
     GPUs with whole copies (``gpus // (tp * pp)``), each serving its own requests; GPUs
     that do not make another copy stay idle. DP replicas of a bitsandbytes model are
     not blocked by vLLM 0.27.1 (each replica is an independent engine with its own

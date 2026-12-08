@@ -764,11 +764,11 @@ LAYOUT_TABLE = {
     (1, 16): [(1, 1, 1), (1, 1, 1), (1, 1, 1), None, None, None],
     (1, 24): [(1, 1, 1), (1, 1, 1), (1, 1, 1), (1, 1, 1), None, None],
     (2, 24): [(1, 1, 2), (1, 1, 2), (1, 1, 2), (1, 1, 2), (2, 1, 1), None],
-    (3, 16): [(1, 1, 3), (1, 1, 3), (1, 1, 3), (2, 1, 1), (1, 3, 1), None],
-    (4, 22): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2), (1, 3, 1)],
+    (3, 16): [(1, 1, 3), (1, 1, 3), (1, 1, 3), (1, 3, 1), (1, 3, 1), None],
+    (4, 22): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2), (1, 4, 1)],
     (4, 32): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (1, 2, 2)],
     (4, 48): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 2, 2)],
-    (8, 24): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (2, 1, 4), (1, 3, 2)],
+    (8, 24): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (2, 1, 4), (1, 4, 2)],
     (8, 80): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
     (8, 141): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
     (16, 40): [(1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 2, 8)],
@@ -930,18 +930,27 @@ class GpuLayoutTest(unittest.TestCase):
         self.assertEqual(self.layout(LLAMA70, 8, 141), (1, 1, 8))  # fits one GPU: DP only
         self.assertEqual(self.layout(LLAMA70, 8, 80), (1, 1, 8))
         self.assertEqual(self.layout(LLAMA70, 8, 80, 8192), (1, 2, 4))
-        self.assertEqual(self.layout(LLAMA70, 4, 22), (1, 3, 1))
+        self.assertEqual(self.layout(LLAMA70, 4, 22), (1, 4, 1))  # 3 stages fit too, but idle 1 GPU
         os.environ["BENCHMARK_VLLM_GPU_TP"] = "2"  # vLLM rejects pre-quantized bitsandbytes TP
         self.assertEqual(self.layout(LLAMA70, 4, 32), (1, 2, 2))
 
+    def test_layouts_that_use_every_gpu_come_first(self) -> None:
+        # phi-4 at 8192 tokens on 8 x 24 GB: TP 5 fits well but leaves 3 GPUs idle, TP 2 x PP 2
+        # uses all 8 GPUs as two replicas.
+        found = self.full_layout(PHI4, 8, 24, 8192)
+        self.assertEqual((found.tp, found.pp, found.dp, found.idle_gpus), (2, 2, 2, 0))
+        self.assertEqual(found.choice, "fits_well")
+        # llama-8b on 3 x 16 GB: TP 2 would idle a GPU, PP 3 does not.
+        self.assertEqual(self.layout(LLAMA8, 3, 16), (1, 3, 1))
+
     def test_idle_gpus_are_recorded_and_logged(self) -> None:
-        found = self.full_layout(LLAMA70, 4, 22)
-        self.assertEqual((found.pp, found.dp, found.idle_gpus), (3, 1, 1))
+        os.environ["BENCHMARK_VLLM_GPU_TP"] = "3"
+        found = self.full_layout(SMOL, 8, 80)
+        self.assertEqual((found.tp, found.dp, found.idle_gpus), (3, 2, 2))
         with self.assertLogs(b.logger, "WARNING") as logs:
-            cmd = self.server_command(LLAMA70, 4, 22, 2048)
-        self.assertIn("1 of 4 GPUs stay idle", logs.output[0])
-        self.assertEqual(cmd[cmd.index("--pipeline-parallel-size") + 1], "3")
-        self.assertNotIn("--data-parallel-size", cmd)
+            cmd = self.server_command(SMOL, 8, 80, 2048)
+        self.assertIn("2 of 8 GPUs stay idle", logs.output[0])
+        self.assertEqual(cmd[cmd.index("--data-parallel-size") + 1], "2")
 
     def test_small_models_run_one_copy_per_gpu(self) -> None:
         self.assertEqual(self.layout(SMOL, 8, 80), (1, 1, 8))  # 9 heads: the old rule gave TP 3

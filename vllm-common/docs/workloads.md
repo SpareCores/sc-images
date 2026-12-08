@@ -270,27 +270,27 @@ On GPUs, the harness does not always use every GPU of the server. A layout is
 `tp` GPUs times `pp` pipeline stages for one copy of the model, and `dp` copies.
 The harness picks it for each workload's context length as follows:
 
-- **Tensor parallelism:** The candidates are all sizes from 1 up to the GPU
+- **Candidates:** the tensor-parallel sizes are all sizes from 1 up to the GPU
   count that divide both the model's attention head count and its key-value
   head count, not only powers of two; unknown head counts do not restrict.
   vLLM also accepts more ranks than key-value heads, but the harness does not
-  use that. A layout *fits well* when each GPU holds its share of the weights
+  use that. The pipeline-parallel size is any size up to the GPU count and the
+  layer count. A layout's *world size* is its tensor-parallel size times its
+  pipeline-parallel size. The 4-bit `llama-70b` is quantized with
+  `bitsandbytes`, and vLLM does not support tensor parallelism for such a
+  pre-quantized checkpoint, so it uses pipeline stages only.
+- **Choice:** a layout *fits well* when each GPU holds its share of the weights
   plus the key-value cache of 16 full-context sequences (see
   [GPU Memory Fit](#gpu-memory-fit)). 16 is the lower bound of the
   `--max-num-seqs` that [Load Settings](#load-settings) computes for GPUs at a
-  context length of 2048 tokens. The
-  harness takes the smallest size that fits well, and otherwise the smallest
-  that fits at all. The server starts with
-  `--tensor-parallel-size <size> --gpu-memory-utilization 0.92`.
-- **Pipeline parallelism:** When no tensor-parallel size fits, for example
-  because too few GPUs share the weights or the head counts leave no divisor,
-  the harness tries tensor times pipeline sizes, the smallest number of GPUs
-  first, and adds `--pipeline-parallel-size <stages>`. It uses pipeline
-  parallelism only then. The 4-bit `llama-70b` is quantized with
-  `bitsandbytes`, and vLLM does not support tensor parallelism for such a
-  pre-quantized checkpoint, so it scales out with pipeline stages only, the
-  smallest number that fits well, otherwise the smallest that fits. On one
-  GPU, it runs without them.
+  context length of 2048 tokens. The harness takes the first layout that
+  fits well and whose world size divides the GPU count, so that no GPU is
+  idle; otherwise the first that fits well; otherwise the first of the same two
+  that fits at all. Each step takes the smallest world size, tensor
+  parallelism before pipeline parallelism at the same size, so pipeline
+  parallelism is used only when it is needed or uses the GPUs better. The
+  server starts with `--tensor-parallel-size <size> --gpu-memory-utilization 0.92`,
+  plus `--pipeline-parallel-size <stages>` above 1.
 - **Data parallelism:** The GPUs that one copy leaves over host whole copies
   of the model, so the data-parallel size is the GPU count divided by
   `tp × pp`, passed as `--data-parallel-size` when above 1. This holds for
@@ -318,7 +318,10 @@ For example, on a server with eight 80 GB GPUs, every model up to `phi-4` fits
 well on one GPU, so it runs as eight replicas with a tensor-parallel size of 1.
 On four 32 GB GPUs, `phi-4` (40 attention heads, 10 key-value heads) leaves
 less than one sequence of room on one GPU, and 4 does not divide 10, so it runs
-as two replicas with a tensor-parallel size of 2. On three 16 GB GPUs, no
+as two replicas with a tensor-parallel size of 2. On eight 24 GB GPUs with an
+8192-token context, a tensor-parallel size of 5 fits `phi-4` well but would
+leave three GPUs idle, so it runs as two replicas of tensor-parallel size 2
+times two pipeline stages. On three 16 GB GPUs, no
 tensor-parallel size fits `phi-4`, so it runs with `--pipeline-parallel-size 3`.
 `llama-70b` on eight 141 GB GPUs fits on one GPU and runs as eight replicas.
 

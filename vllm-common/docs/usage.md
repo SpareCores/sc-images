@@ -117,7 +117,7 @@ GPU runs, or read differently on each:
 | `avx512` | Whether an AMD64 CPU has AVX-512 (Advanced Vector Extensions 512); `null` on Arm64 | Describes CPU runs; ignore it |
 | `avx2_only_image` | `true` only when `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` is set, as in [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md) | Describes CPU runs; ignore it |
 | `tensor_parallel`, `data_parallel` | The model's split across the NUMA nodes; see [CPU Parallelism](./workloads.md#cpu-parallelism) | The model's split across the GPUs; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
-| `pipeline_parallel` | Always 1 | The number of pipeline stages of one replica; 1 unless no tensor-parallel size fits, and for `llama-70b`, which never uses tensor parallelism, the smallest stage count that fits |
+| `pipeline_parallel` | Always 1 | The number of pipeline stages of one replica; 1 unless tensor parallelism alone does not fit or would leave GPUs idle, and for `llama-70b`, which never uses tensor parallelism, the smallest stage count that fits |
 | `idle_gpus` | `null` | The GPUs left unused because they do not make another replica |
 | `kv_headroom_sequences` | `null` | The full-context sequences that fit in the key-value cache of one replica, next to the weights |
 | `layout_choice` | `null` | `fits_well` when the layout leaves room for 16 sequences, `fallback` when it is the smallest layout that fits at all, `override` with `BENCHMARK_VLLM_GPU_TP` |

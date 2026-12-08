@@ -75,9 +75,10 @@ image:
   of each vLLM worker stay on one NUMA (Non-Uniform Memory Access) node.
 - **[GPU Layout](./docs/workloads.md#gpu-parallelism):** A model runs with the
   smallest tensor-parallel size that divides its attention and key-value head
-  counts and leaves room in each GPU for 16 full-context sequences, or else
-  the smallest that fits at all. When no tensor-parallel size fits, it also
-  uses pipeline parallelism. The 4-bit 70B model,
+  counts and leaves room in each GPU for 16 full-context sequences, preferring
+  layouts that use every GPU, or else the smallest that fits at all. When
+  tensor parallelism alone does not fit or wastes GPUs, it adds pipeline
+  parallelism. The 4-bit 70B model,
   [`llama-70b`](./docs/workloads.md#models), uses pipeline parallelism only.
   One copy of the model runs on each remaining group of GPUs, as data
   parallelism.
