@@ -57,7 +57,11 @@ class FetcherTest(unittest.TestCase):
 
     def test_holder_may_contain_hyphens(self) -> None:
         self.seed(entry(999999, "vllm-setup-benchmark-vllm-cpu", HF))
-        self.assertEqual([id for id, _, _ in fetcher.read_queue(self.queue_dir)], ["smol"])
+        queue = fetcher.read_queue(self.queue_dir)
+        self.assertEqual([id for id, _, _ in queue], ["smol"])
+        self.assertEqual(list(fetcher.released_ids(self.fetch_dir, queue)), [])
+        (self.fetch_dir / "smol--vllm-setup-benchmark-vllm-cpu.release").touch()
+        self.assertEqual(list(fetcher.released_ids(self.fetch_dir, queue)), ["smol"])
 
     def test_seed_writes_queue_files_named_by_seq_id_holder(self) -> None:
         self.seed(entry(1, "llm__a", URL), entry(2, "llm__b", URL))
@@ -118,6 +122,15 @@ class FetcherTest(unittest.TestCase):
             fetcher.run_once(self.models)
         self.assertTrue(deleted_during_backoff[0])
         self.assertTrue((self.fetch_dir / "bad.failed").exists())
+
+    def test_artifact_released_during_a_retry_wait_is_not_downloaded_again(self) -> None:
+        self.seed(entry(1, "llm__a", URL))
+        fetcher.time.sleep.side_effect = lambda seconds: (self.fetch_dir / "tiny--llm__a.release").touch()
+        with mock.patch.object(fetcher, "download", side_effect=OSError("flaky")) as download:
+            fetcher.run_once(self.models)
+        self.assertEqual(download.call_count, 1)
+        self.assertFalse((self.fetch_dir / "tiny.ready").exists())
+        self.assertFalse((self.fetch_dir / "tiny.failed").exists())
 
     def test_download_succeeding_on_a_retry_is_ready(self) -> None:
         self.seed(entry(1, "llm__a", URL))

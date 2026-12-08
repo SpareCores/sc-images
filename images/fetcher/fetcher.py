@@ -175,6 +175,9 @@ def fetch(artifact: dict, models_dir: Path, fetch_dir: Path) -> None:
                 fail(fetch_dir, id, error)
                 return
             backoff(models_dir, fetch_dir, RETRY_BACKOFF_SEC[attempt])
+            if id in released_ids(fetch_dir, read_queue(fetch_dir / "queue")):
+                log.info("every holder released %s during the retry wait, giving up on it", id)
+                return
     seconds = time.monotonic() - started
     path = artifact_files(artifact, models_dir)[0]
     size = tree_bytes(path)
