@@ -120,7 +120,7 @@ GPU runs, or read differently on each:
 | `pipeline_parallel` | Always 1 | The number of pipeline stages of one replica; 1 unless tensor parallelism alone does not fit or would leave GPUs idle, and for `llama-70b`, which never uses tensor parallelism, the smallest stage count that fits |
 | `idle_gpus` | `null` | The GPUs left unused because they do not make another replica |
 | `kv_headroom_sequences` | `null` | The full-context sequences that fit in the key-value cache of one replica, next to the weights |
-| `layout_choice` | `null` | `fits_well` when the layout leaves room for 16 sequences, `fallback` when it is the smallest layout that fits at all, `override` with `BENCHMARK_VLLM_GPU_TP` |
+| `layout_choice` | `null` | `fits_well` when the layout leaves room for 16 sequences, `fallback` when it is the smallest layout that fits at all, `override` when `BENCHMARK_VLLM_GPU_TP` or `BENCHMARK_VLLM_GPU_DP` set the layout, `none_fits` when no layout fits |
 | `omp_threads_bind` | The CPUs of each vLLM worker, separated by vertical bars, such as `0-15\|16-31\|32-46` for three workers | `null` |
 | `gpu_count` | 0 | The number of GPUs |
 | `gpu_model`, `total_vram_gb` | Describe GPU runs; ignore them | The name of the first GPU, and the memory of all GPUs together in GiB |

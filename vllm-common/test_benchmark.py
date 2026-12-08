@@ -710,9 +710,24 @@ MODEL_CONFIGS = {
 }
 
 
+# (intermediate size, vocabulary size, tied embeddings) of the same models.
+MODEL_EXTRAS = {
+    "HuggingFaceTB/SmolLM2-135M-Instruct": (1536, 49152, True),
+    "Qwen/Qwen2.5-0.5B-Instruct": (4864, 151936, True),
+    "google/gemma-2-2b-it": (9216, 256000, True),
+    "meta-llama/Llama-3.1-8B-Instruct": (14336, 128256, False),
+    "microsoft/phi-4": (17920, 100352, False),
+    "unsloth/Llama-3.3-70B-Instruct-bnb-4bit": (28672, 128256, False),
+}
+
+
 def fake_metadata(spec: b.ModelSpec) -> b.ModelMetadata:
     weight_gib, layers, heads, kv_heads, hidden = MODEL_CONFIGS[spec.model_id]
+    intermediate, vocab, tied = MODEL_EXTRAS.get(spec.model_id, (None, None, None))
     return b.ModelMetadata(
+        intermediate_size=intermediate,
+        vocab_size=vocab,
+        tie_word_embeddings=tied,
         weight_bytes=int(weight_gib * 1024**3),
         num_hidden_layers=layers,
         num_attention_heads=heads,
@@ -882,6 +897,15 @@ class GpuLayoutTest(unittest.TestCase):
         self.assertEqual(candidates(LLAMA8, 16), [1, 2, 4, 8])
         self.assertEqual(candidates(PHI4, 16), [1, 2, 5, 10])  # 40 heads, 10 KV heads
         self.assertEqual(candidates(PHI4, 4), [1, 2])
+        # The MLP width must divide too: 12 heads and 4 KV heads allow 3, a width of 100 does not.
+        odd_mlp = dataclasses.replace(
+            fake_metadata(SMOL), num_attention_heads=12, num_key_value_heads=12, intermediate_size=100
+        )
+        with (
+            mock.patch.object(b, "model_metadata", lambda _spec: odd_mlp),
+            mock.patch.object(b, "gpu_info", lambda: fake_gpus(6, 80)),
+        ):
+            self.assertEqual(b.gpu_tp_candidates(SMOL), [1, 2, 4])
         unknown = dataclasses.replace(
             fake_metadata(PHI4), num_attention_heads=None, num_key_value_heads=None
         )
@@ -889,7 +913,7 @@ class GpuLayoutTest(unittest.TestCase):
             mock.patch.object(b, "model_metadata", lambda _spec: unknown),
             mock.patch.object(b, "gpu_info", lambda: fake_gpus(6, 80)),
         ):
-            self.assertEqual(b.gpu_tp_candidates(b.ModelSpec("x", "x/x", 1.0)), [1, 2, 3, 4, 5, 6])
+            self.assertEqual(b.gpu_tp_candidates(b.ModelSpec("x", "x/x", 1.0)), [1])
 
     def test_smallest_tp_with_headroom_wins_over_one_that_barely_fits(self) -> None:
         # llama-8b on 24 GB at 8192 tokens: TP 1 fits but holds only 5 sequences.
@@ -951,6 +975,45 @@ class GpuLayoutTest(unittest.TestCase):
             cmd = self.server_command(SMOL, 8, 80, 2048)
         self.assertIn("2 of 8 GPUs stay idle", logs.output[0])
         self.assertEqual(cmd[cmd.index("--data-parallel-size") + 1], "2")
+
+    def test_pipeline_stage_memory_counts_uneven_layers_and_embeddings(self) -> None:
+        with mock.patch.object(b, "gpu_info", lambda: fake_gpus(8, 80)):
+            # No pipeline parallelism: the weights divide by the TP size, plus 10 %.
+            self.assertAlmostEqual(b.worker_weights_gb(PHI4, tp=2, pp=1), 27.3 * 1.10 / 2)
+            self.assertEqual(b.pp_layer_share(PHI4, 1), 1.0)
+            # gemma-2b (26 layers, tied 256000 x 2304 embedding of 1.10 GiB) on 3 stages: the heaviest
+            # stage has 9 layers and the embedding, 2.4 GiB, not 4.9 / 3 = 1.6.
+            gemma = b.worker_weights_gb(GEMMA, tp=1, pp=3) / 1.10
+            self.assertAlmostEqual(gemma, 2.41, places=2)
+            # llama-70b (80 layers, untied 1.96 GiB embedding and head each) on 8 stages.
+            llama = b.worker_weights_gb(LLAMA70, tp=1, pp=8) / 1.10
+            self.assertAlmostEqual(llama, (39.0 - 3.92) * 10 / 80 + 3.92, places=1)
+            self.assertGreater(llama, 39.0 / 8)
+            # KV: ceil(32 / 3) = 11 of the 32 layers.
+            self.assertAlmostEqual(b.pp_layer_share(LLAMA8, 3), 11 / 32)
+
+    def test_layout_that_fits_no_gpu_keeps_the_one_gpu_per_replica_fallback(self) -> None:
+        with mock.patch.object(b, "gpu_info", lambda: fake_gpus(4, 8)):
+            phi = b.gpu_server_layout(PHI4)
+            llama = b.gpu_server_layout(LLAMA70)
+        self.assertEqual((phi.tp, phi.pp, phi.dp, phi.choice), (1, 1, 1, "none_fits"))
+        self.assertEqual((llama.tp, llama.pp, llama.dp), (1, 4, 1))  # bitsandbytes spans all GPUs
+        cmd = self.server_command(LLAMA70, 4, 8, 8192)
+        self.assertEqual(cmd[cmd.index("--pipeline-parallel-size") + 1], "4")
+
+    def test_default_context_is_the_largest_workload(self) -> None:
+        # 4 x 32 GB: llama-70b needs 2 stages at 2048 tokens, but the shared server's 8192 needs 4.
+        with mock.patch.object(b, "gpu_info", lambda: fake_gpus(4, 32)):
+            self.assertEqual(b.gpu_layout(LLAMA70, 2048).pp, 2)
+            self.assertEqual(b.gpu_layout(LLAMA70).pp, 4)
+
+    def test_env_override_that_changes_the_layout_is_marked(self) -> None:
+        with mock.patch.object(b, "gpu_info", lambda: fake_gpus(8, 80)):
+            os.environ["BENCHMARK_VLLM_GPU_DP"] = "8"
+            self.assertEqual(b.gpu_layout(SMOL).choice, "fits_well")
+            os.environ["BENCHMARK_VLLM_GPU_DP"] = "2"
+            found = b.gpu_layout(SMOL)
+            self.assertEqual((found.dp, found.choice), (2, "override"))
 
     def test_small_models_run_one_copy_per_gpu(self) -> None:
         self.assertEqual(self.layout(SMOL, 8, 80), (1, 1, 8))  # 9 heads: the old rule gave TP 3
