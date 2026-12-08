@@ -1,0 +1,1 @@
+Node-level artifact fetcher of the Spare Cores Inspector: downloads the model files that benchmark tasks need into the node's shared models directory, ahead of the benchmarks and at idle priority, and deletes them when every task that needs them is done.
