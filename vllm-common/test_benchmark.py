@@ -557,7 +557,7 @@ class DiskLadderTests(unittest.TestCase):
             other = Path(tmp) / "models--other--model"
             for folder in (mine, other):
                 (folder / "blobs").mkdir(parents=True)
-            with mock.patch.object(b.cli_args, "models_dir", tmp):
+            with mock.patch.object(b, "MODELS_DIR", tmp):
                 b.remove_model_cache(SMOL)
             self.assertFalse(mine.exists())
             self.assertTrue(other.exists())
@@ -567,7 +567,7 @@ class DiskLadderTests(unittest.TestCase):
         with (
             mock.patch.object(b, "_weight_files_from_repo", return_value=(files, {})),
             mock.patch.object(b, "run") as run,
-            mock.patch.object(b.cli_args, "models_dir", "/models"),
+            mock.patch.object(b, "MODELS_DIR", "/models"),
         ):
             run.return_value.returncode = 0
             b.download_weights(GEMMA, b.monotonic())
