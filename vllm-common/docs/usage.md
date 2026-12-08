@@ -117,7 +117,10 @@ GPU runs, or read differently on each:
 | `avx512` | Whether an AMD64 CPU has AVX-512 (Advanced Vector Extensions 512); `null` on Arm64 | Describes CPU runs; ignore it |
 | `avx2_only_image` | `true` only when `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` is set, as in [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md) | Describes CPU runs; ignore it |
 | `tensor_parallel`, `data_parallel` | The model's split across the NUMA nodes; see [CPU Parallelism](./workloads.md#cpu-parallelism) | The model's split across the GPUs; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
-| `pipeline_parallel` | Always 1 | The GPU count for `llama-70b` on more than one GPU, with `tensor_parallel` and `data_parallel` 1 |
+| `pipeline_parallel` | Always 1 | The number of pipeline stages of one replica; 1 unless no tensor-parallel size fits, and for `llama-70b`, which never uses tensor parallelism, the smallest stage count that fits |
+| `idle_gpus` | `null` | The GPUs left unused because they do not make another replica |
+| `kv_headroom_sequences` | `null` | The full-context sequences that fit in the key-value cache of one replica, next to the weights |
+| `layout_choice` | `null` | `fits_well` when the layout leaves room for 16 sequences, `fallback` when it is the smallest layout that fits at all, `override` with `BENCHMARK_VLLM_GPU_TP` |
 | `omp_threads_bind` | The CPUs of each vLLM worker, separated by vertical bars, such as `0-15\|16-31\|32-46` for three workers | `null` |
 | `gpu_count` | 0 | The number of GPUs |
 | `gpu_model`, `total_vram_gb` | Describe GPU runs; ignore them | The name of the first GPU, and the memory of all GPUs together in GiB |
@@ -129,7 +132,7 @@ The following fields read the same in both modes:
   `sweep_size`, and the vLLM server settings `max_num_seqs`,
   `max_num_batched_tokens`, `dtype`, and `kv_memory_util`. Its
   `gpu_memory_util` value applies to GPU runs only.
-- `tuning_version` is the version of the rules that compute these settings, 10
+- `tuning_version` is the version of the rules that compute these settings, 11
   in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0`.
 - `model_weight_gib` is the size of the model weights in GiB,
   `model_torch_dtype` the data type in the model's configuration, and
@@ -261,8 +264,8 @@ the GPU count or the head counts of the model.
 | `VLLM_CPU_GPU_MEMORY_UTILIZATION` | On CPUs: value of `--gpu-memory-utilization` for each vLLM worker | Computed |
 | `VLLM_CPU_KVCACHE_SPACE` | On CPUs: passed to vLLM, the key-value cache size of its CPU backend in GiB | Unset |
 | `VLLM_CPU_DTYPE` | On CPUs: value of `--dtype` | `bfloat16` or `float32`, depending on the CPU |
-| `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size | The smallest of 1, 2, 4 and 8 that divides the attention and key-value heads of the model and fits in each GPU; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
-| `BENCHMARK_VLLM_GPU_DP`, `VLLM_GPU_DATA_PARALLEL_SIZE` | On GPUs: data-parallel size | The GPU count divided by the tensor-parallel size |
+| `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size | The smallest size that divides the attention and key-value heads of the model and leaves room for 16 sequences in each GPU, else the smallest that fits; ignored for `llama-70b`; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
+| `BENCHMARK_VLLM_GPU_DP`, `VLLM_GPU_DATA_PARALLEL_SIZE` | On GPUs: data-parallel size | The GPU count divided by the tensor-parallel size times the pipeline-parallel size |
 | `VLLM_GPU_MEMORY_UTILIZATION` | On GPUs: value of `--gpu-memory-utilization`, also used by the memory fit check | `0.92` |
 | `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC` | Fixed time budget of each model and workload run in seconds, instead of the one computed from the models of this run | Computed |
 | `BENCHMARK_VLLM_KEEP_MODELS` | `1`: an external fetcher owns the model files, so the harness neither downloads nor deletes them (the config lookups of the plan use a temporary cache, not `/models`), and exits with code 3 when a model stops the ladder, so the caller skips the remaining models, or with code 1 when its server does not become healthy; see [Exit Codes](#exit-codes) | Unset |

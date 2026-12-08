@@ -42,7 +42,10 @@ TARGET_URL = f"http://127.0.0.1:{VLLM_PORT}"
 OVERALL_TIMEOUT_SEC = 2 * 60 * 60
 # Free disk kept untouched next to a model download; the kubelet starts evicting pods below 1 % free.
 DISK_HEADROOM_GB = 20
-GPU_TP_SIZES = (1, 2, 4, 8)
+# A GPU replica should hold this many full-context sequences next to its weights. 16 is the floor
+# of the GPU `--max-num-seqs` in `compute_tuning` (`sublinear_scale(..., 16)` at 2048 tokens), so
+# a replica with this headroom is not squeezed by memory below the batch size the harness aims for.
+GPU_MIN_KV_SEQUENCES = 16
 EXIT_STOP_LADDER = 3  # the controller skips the remaining models (only with BENCHMARK_VLLM_KEEP_MODELS=1)
 # Results of run_model: the ladder goes on, stops because the model is too slow (or the time ran out),
 # or stops because its server did not become healthy.
@@ -56,7 +59,7 @@ WEIGHT_DOWNLOAD_TIMEOUT_SEC = 30 * 60
 SERVER_START_TIMEOUT_PROBE_GPU_SEC = 8 * 60
 SERVER_START_TIMEOUT_PROBE_CPU_SEC = 15 * 60
 MIN_OUTPUT_TOKENS_PER_SEC = 1.0
-TUNING_VERSION = 10
+TUNING_VERSION = 11
 BUDGET_RESERVE_STARTUP_SEC = 600
 BUDGET_MIN_PER_RUN_SEC = 45
 BUDGET_MAX_PER_RUN_SEC = 240
@@ -964,9 +967,10 @@ def compute_tuning(
         max_model_len = max(w.max_model_len for w in workloads_for_mode(mode))
 
     if mode == "cpu":
-        tp, dp = cpu_tensor_parallel_size(spec), cpu_data_parallel_size(spec)
+        tp, pp, dp = cpu_tensor_parallel_size(spec), 1, cpu_data_parallel_size(spec)
     else:
-        tp, dp = gpu_layout(spec, max_model_len) or (1, 1)
+        layout = gpu_layout(spec, max_model_len)
+        tp, pp, dp = (layout.tp, layout.pp, layout.dp) if layout else (1, 1, 1)
     replicas = max(1, tp * dp)
 
     if mode == "cpu":
@@ -1079,6 +1083,7 @@ def compute_tuning(
             spec,
             mode=mode,
             tp=tp,
+            pp=pp,
             dp=dp,
             max_model_len=max_model_len,
             cpu_memory_util=kv_util,
@@ -1668,6 +1673,23 @@ def kv_bytes_per_token(
     )
 
 
+def kv_gb_per_sequence(
+    spec: ModelSpec,
+    *,
+    tp: int,
+    max_model_len: int,
+    dtype: str | None = None,
+    pp: int = 1,
+    block_size: int = 16,
+) -> float | None:
+    """KV cache GiB of one full-context sequence on one worker, or None without model config."""
+    per_token = kv_bytes_per_token(spec, tp, dtype=dtype)
+    if per_token is None:
+        return None
+    block_tokens = math.ceil(max_model_len / max(1, block_size)) * max(1, block_size)
+    return per_token * block_tokens / max(1, pp) / (1024**3)
+
+
 def model_worker_memory_gb(
     spec: ModelSpec,
     *,
@@ -1689,18 +1711,13 @@ def model_worker_memory_gb(
         serve_bytes, native_bytes = dtype_bytes(dtype), dtype_bytes(native_dtype)
         if serve_bytes > native_bytes:
             weights *= serve_bytes / native_bytes
-    per_token = kv_bytes_per_token(spec, tp, dtype=dtype)
-    if per_token is None:
+    per_sequence = kv_gb_per_sequence(
+        spec, tp=tp, max_model_len=max_model_len, dtype=dtype, pp=pp, block_size=block_size
+    )
+    if per_sequence is None:
         kv = cpu_min_kv_gb(spec, max_model_len)
     else:
-        block_tokens = math.ceil(max_model_len / max(1, block_size)) * max(1, block_size)
-        kv = (
-            per_token
-            * block_tokens
-            * max(1, min_sequences)
-            / max(1, pp)
-            / (1024**3)
-        )
+        kv = per_sequence * max(1, min_sequences)
     return weights + kv + 0.5
 
 
@@ -1721,16 +1738,12 @@ def max_sequences_for_layout(
     max_model_len: int,
     cpu_memory_util: float,
     gpu_memory_util_value: float,
+    pp: int = 1,
 ) -> int:
     """Full-context sequences that fit in one worker's planned KV budget."""
     per_token = kv_bytes_per_token(spec, tp)
     if not per_token:
         return 1
-    pp = (
-        max(1, int(gpu_info().get("gpu_count") or 1))
-        if mode == "gpu" and model_requires_gpu(spec)
-        else 1
-    )
     weights_and_runtime = model_memory_gb(spec) * 1.10 / max(1, tp * pp) + 0.5
     if mode == "cpu":
         counts = cpu_rank_counts_by_memory_node(spec, tp, dp)
@@ -1745,7 +1758,7 @@ def max_sequences_for_layout(
         available = list(gpu.get("available_vram_per_device_gb") or totals)
         budgets = [
             min(total * gpu_memory_util_value, available[index] * 0.95)
-            for index, total in enumerate(totals[: max(1, tp * dp)])
+            for index, total in enumerate(totals[: max(1, tp * pp * dp)])
         ]
     if not budgets:
         return 1
@@ -1773,7 +1786,7 @@ def gpu_layout_memory_plan(
     if not per_device and gpu.get("gpu_count"):
         per_device = [float(gpu.get("vram_gb") or 0)] * int(gpu["gpu_count"])
         available_per_device = list(per_device)
-    workers = max(1, tp * dp)
+    workers = max(1, tp * pp * dp)
     required = model_worker_memory_gb(
         spec,
         tp=tp,
@@ -1782,22 +1795,22 @@ def gpu_layout_memory_plan(
         pp=pp,
         block_size=16,
     )
-    workers = max(workers, pp)
     used = per_device[:workers]
-    fits = (
-        workers <= len(per_device)
-        and bool(used)
-        and all(
-            required
-            <= min(
-                memory * gpu_memory_utilization(spec),
-                available_per_device[index] * 0.95,
-            )
-            for index, memory in enumerate(used)
-        )
+    budgets = [
+        min(memory * gpu_memory_utilization(spec), available_per_device[index] * 0.95)
+        for index, memory in enumerate(used)
+    ]
+    fits = workers <= len(per_device) and bool(used) and all(required <= b for b in budgets)
+    per_sequence = kv_gb_per_sequence(
+        spec, tp=tp, max_model_len=max_model_len, pp=pp, block_size=16
     )
+    headroom = None  # full-context sequences that fit next to the weights; unknown without model config
+    if per_sequence and budgets:
+        fixed = required - per_sequence * max(1, min_sequences)
+        headroom = max(0, int((min(budgets) - fixed) / per_sequence))
     return {
         "fits": fits,
+        "kv_headroom_sequences": headroom,
         "tp": tp,
         "dp": dp,
         "pp": pp,
@@ -1855,33 +1868,18 @@ def model_host_plan(spec: ModelSpec, mode: str) -> dict[str, Any]:
                 )
     else:
         gpus = max(1, int(gpu_info().get("gpu_count") or 1))
-        if model_requires_gpu(spec) and gpus > 1:
+        for tp, pp in (pair for group in gpu_parallel_candidates(spec, gpus) for pair in group):
             candidates.append(
                 gpu_layout_memory_plan(
                     spec,
-                    tp=1,
-                    dp=1,
-                    pp=gpus,
+                    tp=tp,
+                    pp=pp,
+                    dp=gpus // (tp * pp),
                     max_model_len=max_len,
                 )
             )
-        else:
-            for tp in gpu_tp_candidates(spec):
-                candidates.append(
-                    gpu_layout_memory_plan(
-                        spec,
-                        tp=tp,
-                        dp=gpus // tp,
-                        max_model_len=max_len,
-                    )
-                )
     runnable = any(candidate["fits"] for candidate in candidates)
     reason = "weight+minimum-KV footprint exceeds host resources"
-    if not candidates:
-        reason = (
-            f"no tensor-parallel size in {GPU_TP_SIZES} divides the model's attention "
-            "and KV head counts"
-        )
     feasible = [
         {
             "tp": candidate["tp"],
@@ -2012,20 +2010,15 @@ def workload_kv_fits(
 ) -> bool:
     """Estimate vLLM CPU KV cache headroom after loading weights (see cpu_worker.py)."""
     if mode == "gpu":
-        pp = (
-            max(1, int(gpu_info().get("gpu_count") or 1))
-            if model_requires_gpu(spec)
-            else 1
-        )
         layout = gpu_layout(spec, max_model_len)
         if layout is None:
             logger.info("No GPU layout fits %s max_model_len=%s", spec.short_name, max_model_len)
             return False
         plan = gpu_layout_memory_plan(
             spec,
-            tp=layout[0],
-            dp=layout[1],
-            pp=pp,
+            tp=layout.tp,
+            dp=layout.dp,
+            pp=layout.pp,
             max_model_len=max_model_len,
         )
         if not plan["fits"]:
@@ -2369,8 +2362,9 @@ def gpu_tp_candidates(spec: ModelSpec) -> list[int]:
     """Tensor-parallel sizes the model supports on this host, smallest first.
 
     vLLM shards the attention heads and the KV heads over the TP ranks, so a size
-    must divide both counts. vLLM also accepts more ranks than KV heads (it
-    replicates them); the harness does not use that. Unknown counts do not restrict.
+    must divide both counts; any size up to the GPU count works, not only powers of
+    two. vLLM also accepts more ranks than KV heads (it replicates them); the harness
+    does not use that. Unknown counts do not restrict.
     """
     meta = model_metadata(spec)
     heads = meta.num_attention_heads or spec.num_attention_heads
@@ -2378,47 +2372,111 @@ def gpu_tp_candidates(spec: ModelSpec) -> list[int]:
     gpus = max(1, int(gpu_info()["gpu_count"] or 1))
     return [
         tp
-        for tp in GPU_TP_SIZES
-        if tp <= gpus and not (heads and heads % tp) and not (kv_heads and kv_heads % tp)
+        for tp in range(1, gpus + 1)
+        if not (heads and heads % tp) and not (kv_heads and kv_heads % tp)
     ]
 
 
-def gpu_layout(spec: ModelSpec, max_model_len: int | None = None) -> tuple[int, int] | None:
-    """GPU (tensor-parallel, data-parallel) sizes, or None when the model fits no layout.
+def gpu_parallel_candidates(
+    spec: ModelSpec, gpus: int
+) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+    """(tp, pp) pairs in two groups, each smallest world size first.
 
-    TP is the smallest candidate whose per-GPU weights and KV cache fit; DP then
-    fills the GPUs with whole copies (``gpus // tp``), each serving its own requests.
-    ``BENCHMARK_VLLM_GPU_TP`` and ``BENCHMARK_VLLM_GPU_DP`` override either size.
-    A model that needs pipeline parallelism (bitsandbytes) spans all GPUs as one copy.
+    The first group is the preferred scale-out: tensor parallelism alone, or pipeline
+    parallelism alone for a bitsandbytes model. The second group, tensor times pipeline
+    parallelism, is tried only when nothing in the first group fits.
+    """
+    layers = model_metadata(spec).num_hidden_layers
+    max_pp = min(gpus, layers) if layers else gpus
+    if model_requires_gpu(spec):
+        # bitsandbytes: vLLM 0.27.1 rejects a pre-quantized checkpoint with TP > 1
+        # ("Prequant BitsAndBytes models with tensor parallelism is not supported.
+        # Please try with pipeline parallelism."), so only PP scales out.
+        return [(1, pp) for pp in range(1, max_pp + 1)], []
+    tps = gpu_tp_candidates(spec)
+    tp_only = [(tp, 1) for tp in tps]
+    tp_times_pp = sorted(
+        ((tp, pp) for tp in tps for pp in range(2, max_pp + 1) if tp * pp <= gpus),
+        key=lambda pair: (pair[0] * pair[1], pair[1]),
+    )
+    return tp_only, tp_times_pp
+
+
+@dataclass(frozen=True)
+class GpuLayout:
+    """Parallel layout of one GPU server: tp x pp GPUs per replica, dp replicas."""
+
+    tp: int
+    pp: int
+    dp: int
+    idle_gpus: int
+    kv_headroom_sequences: int | None  # full-context sequences that fit per replica
+    choice: str  # "fits_well", "fallback" or "override"
+
+
+def _search_gpu_layout(spec: ModelSpec, gpus: int, max_model_len: int) -> tuple[int, int, str] | None:
+    """The smallest (tp, pp) that fits with GPU_MIN_KV_SEQUENCES of headroom, else the smallest that fits at all."""
+    for group in gpu_parallel_candidates(spec, gpus):
+        for min_sequences, choice in ((GPU_MIN_KV_SEQUENCES, "fits_well"), (1, "fallback")):
+            for tp, pp in group:
+                plan = gpu_layout_memory_plan(
+                    spec,
+                    tp=tp,
+                    pp=pp,
+                    dp=gpus // (tp * pp),
+                    max_model_len=max_model_len,
+                    min_sequences=min_sequences,
+                )
+                if plan["fits"]:
+                    return tp, pp, choice
+    return None
+
+
+def gpu_layout(spec: ModelSpec, max_model_len: int | None = None) -> GpuLayout | None:
+    """GPU layout, or None when the model fits no layout.
+
+    The search is in `_search_gpu_layout`: the smallest TP that leaves room for
+    GPU_MIN_KV_SEQUENCES sequences, else the smallest TP that fits at all, else the
+    smallest TP x PP. A bitsandbytes model scales out with PP only. DP then fills the
+    GPUs with whole copies (``gpus // (tp * pp)``), each serving its own requests; GPUs
+    that do not make another copy stay idle. DP replicas of a bitsandbytes model are
+    not blocked by vLLM 0.27.1 (each replica is an independent engine with its own
+    loader), but its tests cover only TP/PP.
+    ``BENCHMARK_VLLM_GPU_TP`` and ``BENCHMARK_VLLM_GPU_DP`` override either size; a
+    bitsandbytes model ignores the TP override.
     """
     gpus = max(1, int(gpu_info()["gpu_count"] or 1))
-    if model_requires_gpu(spec) and gpus > 1:
-        return 1, 1
     if max_model_len is None:
         max_model_len = min(w.max_model_len for w in workloads_for_mode("gpu"))
-    tp = _env_int("BENCHMARK_VLLM_GPU_TP", "VLLM_GPU_TENSOR_PARALLEL_SIZE")
-    if tp is not None:
-        tp = max(1, tp)
+    tp_override = None if model_requires_gpu(spec) else _env_int(
+        "BENCHMARK_VLLM_GPU_TP", "VLLM_GPU_TENSOR_PARALLEL_SIZE"
+    )
+    if tp_override is not None:
+        tp, pp, choice = max(1, tp_override), 1, "override"
+        if tp > gpus:
+            logger.warning("Tensor-parallel size %s exceeds the GPU count %s", tp, gpus)
     else:
-        for candidate in gpu_tp_candidates(spec):
-            plan = gpu_layout_memory_plan(
-                spec, tp=candidate, dp=gpus // candidate, max_model_len=max_model_len
-            )
-            if plan["fits"]:
-                tp = candidate
-                break
-        else:
+        found = _search_gpu_layout(spec, gpus, max_model_len)
+        if found is None:
             return None
-    if tp > gpus:
-        logger.warning("Tensor-parallel size %s exceeds the GPU count %s", tp, gpus)
+        tp, pp, choice = found
     dp = _env_int("BENCHMARK_VLLM_GPU_DP", "VLLM_GPU_DATA_PARALLEL_SIZE")
-    return tp, max(1, dp if dp is not None else gpus // tp)
+    dp = max(1, dp if dp is not None else gpus // (tp * pp))
+    plan = gpu_layout_memory_plan(spec, tp=tp, pp=pp, dp=dp, max_model_len=max_model_len)
+    return GpuLayout(
+        tp=tp,
+        pp=pp,
+        dp=dp,
+        idle_gpus=max(0, gpus - tp * pp * dp),
+        kv_headroom_sequences=plan["kv_headroom_sequences"],
+        choice=choice,
+    )
 
 
 def gpu_data_parallel_size(spec: ModelSpec, max_model_len: int | None = None) -> int:
     """GPU DP replicas; ``--max-num-seqs`` applies per replica."""
     layout = gpu_layout(spec, max_model_len)
-    return layout[1] if layout else 1
+    return layout.dp if layout else 1
 
 
 def tensor_parallel_size(mode: str, spec: ModelSpec, max_model_len: int | None = None) -> int:
@@ -2426,7 +2484,13 @@ def tensor_parallel_size(mode: str, spec: ModelSpec, max_model_len: int | None =
     if mode == "cpu":
         return cpu_tensor_parallel_size(spec)
     layout = gpu_layout(spec, max_model_len)
-    return layout[0] if layout else 1
+    return layout.tp if layout else 1
+
+
+def pipeline_parallel_size(mode: str, spec: ModelSpec, max_model_len: int | None = None) -> int:
+    """PP for the active backend; the CPU backend does not use it."""
+    layout = gpu_layout(spec, max_model_len) if mode == "gpu" else None
+    return layout.pp if layout else 1
 
 
 def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) -> Popen[Any]:
@@ -2451,25 +2515,34 @@ def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) 
     gpus = max(1, int(gpu_info()["gpu_count"] or 1))
     tuning = current_tuning(mode, spec, max_model_len=max_model_len)
     if mode == "gpu":
-        if any("bitsandbytes" in a for a in spec.serve_extra_args) and gpus > 1:
-            cmd.extend(["--pipeline-parallel-size", str(gpus)])
-        else:
-            tp = tensor_parallel_size(mode, spec, max_model_len)
-            cmd.extend(
-                [
-                    "--tensor-parallel-size",
-                    str(tp),
-                    "--gpu-memory-utilization",
-                    f"{tuning.gpu_memory_util:.2f}",
-                ]
+        layout = gpu_layout(spec, max_model_len)
+        tp, pp, dp = (layout.tp, layout.pp, layout.dp) if layout else (1, 1, 1)
+        cmd.extend(
+            [
+                "--tensor-parallel-size",
+                str(tp),
+                "--gpu-memory-utilization",
+                f"{tuning.gpu_memory_util:.2f}",
+            ]
+        )
+        if pp > 1:
+            cmd.extend(["--pipeline-parallel-size", str(pp)])
+        if dp > 1:
+            cmd.extend(["--data-parallel-size", str(dp)])
+        if layout and layout.idle_gpus:
+            logger.warning(
+                "%d of %d GPUs stay idle: tp=%d pp=%d dp=%d use %d",
+                layout.idle_gpus,
+                gpus,
+                tp,
+                pp,
+                dp,
+                tp * pp * dp,
             )
-            dp = gpu_data_parallel_size(spec, max_model_len)
-            if dp > 1:
-                cmd.extend(["--data-parallel-size", str(dp)])
-            if seqs_env := _env_int("BENCHMARK_VLLM_MAX_NUM_SEQS"):
-                cmd.extend(["--max-num-seqs", str(max(1, seqs_env))])
-            if batched_env := _env_int("BENCHMARK_VLLM_MAX_NUM_BATCHED_TOKENS"):
-                cmd.extend(["--max-num-batched-tokens", str(max(1, batched_env))])
+        if seqs_env := _env_int("BENCHMARK_VLLM_MAX_NUM_SEQS"):
+            cmd.extend(["--max-num-seqs", str(max(1, seqs_env))])
+        if batched_env := _env_int("BENCHMARK_VLLM_MAX_NUM_BATCHED_TOKENS"):
+            cmd.extend(["--max-num-batched-tokens", str(max(1, batched_env))])
     else:
         mem_util = tuning.kv_memory_util if tuning.autoconfig else cpu_gpu_memory_utilization()
         cmd.extend(
@@ -2515,10 +2588,14 @@ def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) 
         )
     else:
         logger.info(
-            "gpu parallel: gpus=%s tp=%s dp=%s mem_util=%s",
+            "gpu parallel: gpus=%s tp=%s pp=%s dp=%s idle=%s kv_headroom_seqs=%s choice=%s mem_util=%s",
             gpus,
-            tensor_parallel_size(mode, spec, max_model_len),
-            gpu_data_parallel_size(spec, max_model_len),
+            tp,
+            pp,
+            dp,
+            layout.idle_gpus if layout else 0,
+            layout.kv_headroom_sequences if layout else None,
+            layout.choice if layout else None,
             f"{tuning.gpu_memory_util:.2f}",
         )
     return Popen(
@@ -2699,6 +2776,7 @@ def report_to_jsonl(
 
     gi = gpu_info()
     metadata = model_metadata(spec)
+    layout = gpu_layout(spec, tuning.max_model_len) if mode == "gpu" else None
     base: dict[str, Any] = {
         "benchmark": "vllm_serving",
         "model": spec.short_name,
@@ -2727,16 +2805,15 @@ def report_to_jsonl(
         "vllm_version": read_vllm_version(),
         "guidellm_version": read_guidellm_version(),
         "tensor_parallel": tensor_parallel_size(mode, spec, tuning.max_model_len),
-        "pipeline_parallel": (
-            max(1, int(gi["gpu_count"] or 1))
-            if mode == "gpu" and model_requires_gpu(spec)
-            else 1
-        ),
+        "pipeline_parallel": pipeline_parallel_size(mode, spec, tuning.max_model_len),
         "data_parallel": (
             cpu_data_parallel_size(spec)
             if mode == "cpu"
             else gpu_data_parallel_size(spec, tuning.max_model_len)
         ),
+        "idle_gpus": layout.idle_gpus if layout else None,
+        "kv_headroom_sequences": layout.kv_headroom_sequences if layout else None,
+        "layout_choice": layout.choice if layout else None,
         "omp_threads_bind": (
             cpu_omp_threads_bind(spec) if mode == "cpu" else None
         ),

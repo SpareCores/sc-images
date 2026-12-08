@@ -74,11 +74,13 @@ image:
   the second SMT (Simultaneous Multithreading) thread of a core. The threads
   of each vLLM worker stay on one NUMA (Non-Uniform Memory Access) node.
 - **[GPU Layout](./docs/workloads.md#gpu-parallelism):** A model runs with the
-  smallest tensor-parallel size (1, 2, 4 or 8) that divides its attention and
-  key-value head counts and fits in each GPU, and one copy of it runs on each
-  group of GPUs, as data parallelism. On more than one GPU, the 70B model,
-  [`llama-70b`](./docs/workloads.md#models), uses pipeline parallelism
-  instead.
+  smallest tensor-parallel size that divides its attention and key-value head
+  counts and leaves room in each GPU for 16 full-context sequences, or else
+  the smallest that fits at all. When no tensor-parallel size fits, it also
+  uses pipeline parallelism. The 4-bit 70B model,
+  [`llama-70b`](./docs/workloads.md#models), uses pipeline parallelism only.
+  One copy of the model runs on each remaining group of GPUs, as data
+  parallelism.
 - **[Skipped Models and Workloads](./docs/workloads.md#cpu-memory-fit):** A
   model or workload that does not fit in the memory it would use, of each NUMA
   node on CPUs or of each GPU on GPUs, is skipped. The 4-bit `llama-70b`
@@ -170,7 +172,9 @@ stdout or stderr. The main fields of each line are the following:
   when GuideLLM gives no rate, as in production `synchronous` stages.
 - `mode` is `cpu` or `gpu`, and `arch` is `amd64` or `arm64`.
 - `tensor_parallel`, `pipeline_parallel`, and `data_parallel` show how the
-  model was split across the NUMA nodes or GPUs.
+  model was split across the NUMA nodes or GPUs. On GPUs, `idle_gpus`,
+  `kv_headroom_sequences` and `layout_choice` explain the layout; see
+  [Output Fields](./docs/usage.md#output-fields).
 - `tuning` holds the load and vLLM server settings of the run, such as the
   data type in `dtype`.
 - `vllm_version` and `guidellm_version` give the pinned versions.
