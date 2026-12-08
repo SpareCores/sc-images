@@ -2,6 +2,14 @@
 
 Fixes:
 
+- `benchmark-vllm-gpu`: on servers with several GPUs, the tensor-parallel size is the
+  smallest layout (tensor-parallel size: any size up to the GPU count that divides
+  the head counts, not only 1, 2, 4 and 8) that leaves room for 16 full-context
+  sequences per replica and uses every GPU, else one that leaves GPUs idle, else the
+  smallest that fits; pipeline parallelism is added when needed; `llama-70b` uses
+  the smallest number of pipeline stages that fits instead of all GPUs, and data
+  parallelism fills the remaining GPUs; results record `idle_gpus`,
+  `kv_headroom_sequences` and `layout_choice`; single-GPU runs are unchanged
 - `benchmark-vllm-gpu`: on servers with several GPUs, each model runs with the smallest
   tensor-parallel size that divides its attention and key-value heads and fits in each
   GPU, plus one data-parallel replica per remaining group of GPUs; `qwen-0.5b` on eight
