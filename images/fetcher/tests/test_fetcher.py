@@ -214,6 +214,61 @@ class FetcherTest(unittest.TestCase):
         target = fetcher.artifact_files({"id": "x", "url": "https://h/a/b/model.Q4.gguf"}, self.models)[0]
         self.assertEqual(target, self.models / "model.Q4.gguf")
 
+    def test_hf_resolve_url_is_parsed(self) -> None:
+        url = "https://huggingface.co/org/repo/resolve/abc123/sub/dir/m.Q4.gguf"
+        match = fetcher.HF_RESOLVE_URL.match(url)
+        self.assertEqual((match["repo"], match["revision"], match["file"]), ("org/repo", "abc123", "sub/dir/m.Q4.gguf"))
+
+    def test_other_urls_are_not_hf_resolve_urls(self) -> None:
+        for url in (
+            "https://example.com/org/repo/resolve/main/m.gguf",
+            "https://huggingface.co/org/repo/blob/main/m.gguf",
+            "https://huggingface.co/org/repo/resolve/main",
+            "http://huggingface.co/org/repo/resolve/main/m.gguf",
+        ):
+            self.assertIsNone(fetcher.HF_RESOLVE_URL.match(url), url)
+
+    def test_hf_resolve_url_downloads_with_hf_and_renames_to_the_target(self) -> None:
+        artifact = {"id": "g", "url": "https://huggingface.co/org/repo/resolve/abc/sub/m.gguf"}
+        target, _, tmp = fetcher.artifact_files(artifact, self.models)
+
+        def fake_hf(cmd: list[str], **kwargs: object) -> None:
+            (tmp / "sub").mkdir(parents=True)
+            (tmp / "sub" / "m.gguf").write_bytes(b"x" * 7)
+            (tmp / ".xet").mkdir()
+
+        with mock.patch.object(fetcher, "download", fetcher_download_real):
+            with mock.patch.object(fetcher.subprocess, "run", side_effect=fake_hf) as run, mock.patch.object(
+                fetcher.urllib.request, "urlopen"
+            ) as urlopen:
+                fetcher.download(artifact, self.models)
+        urlopen.assert_not_called()
+        cmd, env = run.call_args.args[0], run.call_args.kwargs["env"]
+        self.assertEqual(cmd, ["hf", "download", "org/repo", "sub/m.gguf", "--revision", "abc", "--local-dir", str(tmp)])
+        self.assertEqual(env["HF_XET_CACHE"], str(tmp / ".xet"))
+        self.assertEqual(target.read_bytes(), b"x" * 7)
+        self.assertFalse(tmp.exists())
+
+    def test_other_url_downloads_with_urllib(self) -> None:
+        resp = mock.MagicMock()
+        resp.__enter__.return_value.read.side_effect = [b"abc", b""]
+        with mock.patch.object(fetcher, "download", fetcher_download_real):
+            with mock.patch.object(fetcher.urllib.request, "urlopen", return_value=resp), mock.patch.object(
+                fetcher.subprocess, "run"
+            ) as run:
+                fetcher.download(URL, self.models)
+        run.assert_not_called()
+        self.assertEqual((self.models / "tiny.gguf").read_bytes(), b"abc")
+
+    def test_failed_hf_url_download_removes_the_temp_dir(self) -> None:
+        artifact = {"id": "g", "url": "https://huggingface.co/org/repo/resolve/abc/m.gguf"}
+        tmp = fetcher.artifact_files(artifact, self.models)[2]
+        tmp.mkdir()
+        (tmp / "m.gguf.incomplete").write_bytes(b"x")
+        self.assertIn(tmp, fetcher.artifact_files(artifact, self.models))
+        fetcher.remove(tmp)
+        self.assertFalse(tmp.exists())
+
     def test_hf_download_uses_the_weight_patterns_and_size_counts_only_them(self) -> None:
         with mock.patch.object(fetcher.subprocess, "run") as run:
             with mock.patch.object(fetcher, "download", fetcher_download_real):

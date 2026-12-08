@@ -32,6 +32,8 @@ RETRY_BACKOFF_SEC = (5, 30)  # waits between the 3 download attempts
 # the files vLLM deploys, like vllm-common's download_weights (weights, config, tokenizer)
 DEFAULT_HF_INCLUDE = ["*.safetensors", "*.json", "*.model", "*.txt", "tokenizer*"]
 IDLE_SEC = 2
+# https://huggingface.co/<org>/<repo>/resolve/<revision>/<path/to/file>
+HF_RESOLVE_URL = re.compile(r"^https://huggingface\.co/(?P<repo>[^/]+/[^/]+)/resolve/(?P<revision>[^/]+)/(?P<file>.+)$")
 QUEUE_FILE = re.compile(r"^(?P<seq>\d{6})-(?P<id>[a-z0-9_]+)--(?P<holder>[a-z0-9_-]+)\.json$")
 
 
@@ -68,9 +70,14 @@ def artifact_files(artifact: dict, models_dir: Path) -> list[Path]:
     """The files and folders of an artifact in models_dir."""
     if "url" in artifact:
         target = models_dir / os.path.basename(artifact["url"])
-        return [target, target.with_name(target.name + ".part")]
+        return [target, target.with_name(target.name + ".part"), hf_tmp_dir(target)]
     folder = "models--" + artifact["hf"].replace("/", "--")
     return [models_dir / folder, models_dir / ".locks" / folder]
+
+
+def hf_tmp_dir(target: Path) -> Path:
+    """Scratch folder of an `hf download` of the url artifact `target` (file, .cache metadata, xet cache)."""
+    return target.with_name(target.name + ".hf")
 
 
 def remove(path: Path) -> None:
@@ -110,7 +117,10 @@ def artifact_size(artifact: dict) -> int | None:
 def download(artifact: dict, models_dir: Path) -> None:
     """Download the artifact into models_dir; raises on failure."""
     if "url" in artifact:
-        target, part = artifact_files(artifact, models_dir)
+        target, part, tmp = artifact_files(artifact, models_dir)
+        if match := HF_RESOLVE_URL.match(artifact["url"]):
+            download_hf_file(match, target, tmp)
+            return
         with urllib.request.urlopen(artifact["url"], timeout=NETWORK_TIMEOUT_SEC) as resp, open(part, "wb") as out:
             shutil.copyfileobj(resp, out, 1024 * 1024)
         part.rename(target)
@@ -121,6 +131,16 @@ def download(artifact: dict, models_dir: Path) -> None:
     if artifact.get("revision"):
         cmd += ["--revision", artifact["revision"]]
     subprocess.run(cmd, check=True, capture_output=True, text=True)
+
+
+def download_hf_file(match: re.Match, target: Path, tmp: Path) -> None:
+    """Download one file of a Hugging Face repo with `hf download` (xet is much faster than plain HTTP) to target."""
+    cmd = ["hf", "download", match["repo"], match["file"], "--revision", match["revision"], "--local-dir", str(tmp)]
+    # the xet chunk cache goes into tmp too, so it is removed with it and never counts against the disk
+    env = {**os.environ, "HF_XET_CACHE": str(tmp / ".xet")}
+    subprocess.run(cmd, check=True, capture_output=True, text=True, env=env)
+    (tmp / match["file"]).rename(target)
+    shutil.rmtree(tmp)
 
 
 def tree_bytes(path: Path) -> int:
