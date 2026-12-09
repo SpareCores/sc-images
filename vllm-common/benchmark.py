@@ -13,7 +13,8 @@ import signal
 import tempfile
 from collections import Counter
 from argparse import ArgumentParser
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, replace
 from functools import cache
 from logging import DEBUG, StreamHandler, basicConfig, getLogger
 from os import environ
@@ -25,7 +26,7 @@ from sys import stderr, stdout
 from time import monotonic, sleep
 from typing import Any, Optional
 from urllib.error import HTTPError, URLError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from psutil import virtual_memory
 
@@ -59,10 +60,17 @@ WEIGHT_DOWNLOAD_TIMEOUT_SEC = 30 * 60
 SERVER_START_TIMEOUT_PROBE_GPU_SEC = 8 * 60
 SERVER_START_TIMEOUT_PROBE_CPU_SEC = 15 * 60
 MIN_OUTPUT_TOKENS_PER_SEC = 1.0
-TUNING_VERSION = 11
+TUNING_VERSION = 12
 BUDGET_RESERVE_STARTUP_SEC = 600
 BUDGET_MIN_PER_RUN_SEC = 45
 BUDGET_MAX_PER_RUN_SEC = 240
+# A slow model may exceed the per-run budget to get stages long enough for a loaded request to
+# finish, but never this much: the llama_70b subtask timeout is 90 minutes, and its
+# three workloads would take 3 x 10 minutes of sweeps next to the download and server starts.
+BUDGET_HARD_MAX_PER_RUN_SEC = 600
+# Each stage must last this many times the latency of a request under full load.
+STAGE_LATENCY_FACTOR = 2.5
+LATENCY_PROBE_TIMEOUT_SEC = 300
 BUDGET_MODEL_START_CPU_SEC = 120
 BUDGET_MODEL_START_GPU_SEC = 60
 # Cap CPU data-parallel replicas so vLLM startup stays inside the per-model reserve.
@@ -222,6 +230,18 @@ DEFAULT_MODELS: list[ModelSpec] = [
     ),
 ]
 
+# Models that run only when `--models` names them, not in the default ladder.
+EXTRA_MODELS: list[ModelSpec] = [
+    # AWQ INT4 (group size 128): vLLM picks the Marlin kernels itself and allows tensor parallelism.
+    ModelSpec(
+        "llama-70b-awq",
+        "casperhansen/llama-3.3-70b-instruct-awq",
+        70.0,
+        memory_gb=40.0,
+        gpu_only=True,
+    ),
+]
+
 # (short_name, guidellm metric key, emitted unit, scale to emitted unit)
 LATENCY_METRICS = (
     ("ttft", "time_to_first_token_ms", "ms", 1.0),
@@ -273,6 +293,7 @@ class BenchmarkTuning:
     gpu_memory_util: float
     kv_cache_gib: int | None = None
     max_model_len: int | None = None
+    probe_latency_sec: float | None = None  # a request's latency under full load, measured before GuideLLM
 
     def as_dict(self) -> dict[str, Any]:
         out = {
@@ -296,6 +317,8 @@ class BenchmarkTuning:
             out["kv_cache_gib"] = self.kv_cache_gib
         if self.max_model_len is not None:
             out["max_model_len"] = self.max_model_len
+        if self.probe_latency_sec is not None:
+            out["probe_latency_sec"] = self.probe_latency_sec
         return out
 
 
@@ -949,6 +972,63 @@ def _fit_sweep_to_budget(
         sweep -= 1
     max_seconds = max(min_sec, min(per_run_sec, BUDGET_MAX_PER_RUN_SEC))
     return 2, max_seconds
+
+
+def fit_stage_to_latency(tuning: BenchmarkTuning, latency_sec: float) -> BenchmarkTuning:
+    """Lengthen the stages so a request under full load finishes inside one.
+
+    GuideLLM counts the output throughput from the requests that complete in a stage.
+    A stage shorter than STAGE_LATENCY_FACTOR times the loaded latency (a 70B model:
+    about a minute) completes almost none. The sweep shrinks first (two stages at least)
+    to keep the per-run budget; with two stages the run may exceed it, up to
+    BUDGET_HARD_MAX_PER_RUN_SEC. A fast model keeps its stages.
+    """
+    tuning = replace(tuning, probe_latency_sec=round(latency_sec, 1))
+    needed = math.ceil(STAGE_LATENCY_FACTOR * latency_sec)
+    if needed <= tuning.max_seconds_per_strategy:
+        return tuning
+    sweep = tuning.sweep_size
+    while sweep > 2 and sweep * needed > tuning.per_run_budget_sec:
+        sweep -= 1
+    return replace(
+        tuning,
+        sweep_size=sweep,
+        max_seconds_per_strategy=min(needed, BUDGET_HARD_MAX_PER_RUN_SEC // sweep),
+    )
+
+
+def probe_loaded_latency(
+    spec: ModelSpec, workload: WorkloadSpec, concurrency: int
+) -> float | None:
+    """Seconds until `concurrency` simultaneous requests of the workload all finish, None on a failure."""
+
+    def complete(index: int) -> None:
+        body = {
+            "model": spec.model_id,
+            # distinct prompts, so the prefix cache does not shorten the prefill
+            "prompt": f"{index}:" + " hello" * (workload.prompt_tokens - 3),
+            "max_tokens": workload.output_tokens,
+            "ignore_eos": True,
+            "temperature": 0,
+        }
+        request = Request(
+            f"{TARGET_URL}/v1/completions",
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urlopen(request, timeout=LATENCY_PROBE_TIMEOUT_SEC) as resp:
+            resp.read()
+
+    start = monotonic()
+    try:
+        with ThreadPoolExecutor(max_workers=concurrency) as pool:
+            list(pool.map(complete, range(concurrency)))
+    except (HTTPError, URLError, TimeoutError, OSError) as exc:
+        elapsed = monotonic() - start
+        logger.warning("Latency probe failed after %.1fs: %s", elapsed, exc)
+        # a timeout means the latency is at least the timeout
+        return elapsed if elapsed >= LATENCY_PROBE_TIMEOUT_SEC else None
+    return monotonic() - start
 
 
 def current_ram_gb() -> tuple[float, float]:
@@ -2144,8 +2224,9 @@ def probe_model_spec() -> ModelSpec:
 def requested_models() -> list[ModelSpec]:
     """The models of `--models`, or all default models, whatever the host type."""
     if cli_args.models:
-        by_id = {s.model_id: s for s in DEFAULT_MODELS}
-        by_short = {s.short_name: s for s in DEFAULT_MODELS}
+        known = DEFAULT_MODELS + EXTRA_MODELS
+        by_id = {s.model_id: s for s in known}
+        by_short = {s.short_name: s for s in known}
         out: list[ModelSpec] = []
         for m in cli_args.models:
             if m in by_id:
@@ -2981,6 +3062,20 @@ def _run_guidellm_sweeps(
 ) -> float:
     global _EMITTED_ROWS
     peak_output_tps = 0.0
+    if mode == "gpu" and tuning.autoconfig:
+        concurrency = tuning.max_num_seqs * gpu_data_parallel_size(spec, tuning.max_model_len)
+        latency = probe_loaded_latency(spec, workload, concurrency)
+        if latency is not None:
+            tuning = fit_stage_to_latency(tuning, latency)
+            logger.info(
+                "latency probe model=%s workload=%s requests=%s latency=%.1fs sweep=%s max_sec/strategy=%s",
+                spec.short_name,
+                workload.name,
+                concurrency,
+                latency,
+                tuning.sweep_size,
+                tuning.max_seconds_per_strategy,
+            )
     for profile, rate in guidellm_plan(mode, tuning):
         if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
             break

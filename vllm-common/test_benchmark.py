@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
+import json
 import os
 import unittest
 from unittest import mock
@@ -16,6 +17,7 @@ GEMMA = b.DEFAULT_MODELS[2]
 LLAMA8 = b.DEFAULT_MODELS[3]
 PHI4 = b.DEFAULT_MODELS[4]
 LLAMA70 = b.DEFAULT_MODELS[5]
+AWQ70 = b.EXTRA_MODELS[0]
 
 ENV_KEYS = (
     "BENCHMARK_VLLM_VCPUS",
@@ -707,6 +709,7 @@ MODEL_CONFIGS = {
     "meta-llama/Llama-3.1-8B-Instruct": (15.0, 32, 32, 8, 4096),
     "microsoft/phi-4": (27.3, 40, 40, 10, 5120),
     "unsloth/Llama-3.3-70B-Instruct-bnb-4bit": (39.0, 80, 64, 8, 8192),
+    "casperhansen/llama-3.3-70b-instruct-awq": (37.0, 80, 64, 8, 8192),
 }
 
 
@@ -718,6 +721,7 @@ MODEL_EXTRAS = {
     "meta-llama/Llama-3.1-8B-Instruct": (14336, 128256, False),
     "microsoft/phi-4": (17920, 100352, False),
     "unsloth/Llama-3.3-70B-Instruct-bnb-4bit": (28672, 128256, False),
+    "casperhansen/llama-3.3-70b-instruct-awq": (28672, 128256, False),
 }
 
 
@@ -1082,6 +1086,92 @@ class GpuLayoutTest(unittest.TestCase):
         ):
             tuning = b.compute_tuning("gpu", SMOL, chat_budget(), max_model_len=2048)
         self.assertEqual(tuning.max_concurrency, 50)
+
+    def test_awq_model_is_selected_by_name_or_id_but_not_in_the_ladder(self) -> None:
+        self.assertNotIn(AWQ70, b.DEFAULT_MODELS)
+        for name in (AWQ70.short_name, AWQ70.model_id):
+            with mock.patch.object(b.cli_args, "models", [name]):
+                self.assertEqual(b.requested_models(), [AWQ70])
+
+    def test_awq_model_uses_tensor_parallelism_where_bitsandbytes_cannot(self) -> None:
+        self.assertEqual(self.layout(AWQ70, 4, 32), (2, 1, 2))
+        self.assertEqual(self.layout(LLAMA70, 4, 32), (1, 2, 2))
+        self.assertEqual(self.layout(AWQ70, 4, 24), (4, 1, 1))
+
+    def test_awq_model_runs_on_gpus_only(self) -> None:
+        self.assertFalse(b.model_supported_on_mode(AWQ70, "cpu"))
+        self.assertTrue(b.model_supported_on_mode(AWQ70, "gpu"))
+        self.assertNotIn("--quantization", AWQ70.serve_extra_args)  # vLLM detects awq_marlin
+
+
+def slow_tuning(**changes: object) -> b.BenchmarkTuning:
+    with (
+        mock.patch.object(b, "gpu_info", return_value=fake_gpus(1, 80)),
+        mock.patch.object(b, "host_profile", lambda: b.HostProfile(96, 512.0, 500.0)),
+    ):
+        tuning = b.compute_tuning("gpu", SMOL, chat_budget(), max_model_len=2048)
+    return dataclasses.replace(tuning, **changes)
+
+
+class LoadedLatencyTest(unittest.TestCase):
+    """Stages are long enough for a request under full load to finish inside one."""
+
+    def test_fast_model_keeps_its_stages(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40)
+        fitted = b.fit_stage_to_latency(tuning, 8.8)  # 2.5 x 8.8 s = 22 s fits in 40 s
+        self.assertEqual(
+            dataclasses.replace(fitted, probe_latency_sec=None), tuning
+        )
+        self.assertEqual(fitted.probe_latency_sec, 8.8)
+        self.assertEqual(fitted.as_dict()["probe_latency_sec"], 8.8)
+
+    def test_slow_model_gets_longer_stages_and_a_shorter_sweep(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40, per_run_budget_sec=240)
+        fitted = b.fit_stage_to_latency(tuning, 30)  # 75 s stages: 3 x 75 s fit in 240 s
+        self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (3, 75))
+
+    def test_two_stages_may_exceed_the_budget_up_to_the_hard_cap(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40, per_run_budget_sec=240)
+        fitted = b.fit_stage_to_latency(tuning, 53)  # 133 s stages: 2 x 133 s exceed 240 s
+        self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (2, 133))
+        fitted = b.fit_stage_to_latency(tuning, 400)
+        self.assertEqual(fitted.sweep_size, 2)
+        self.assertEqual(fitted.max_seconds_per_strategy, b.BUDGET_HARD_MAX_PER_RUN_SEC // 2)
+
+    def test_tuning_version_and_record(self) -> None:
+        self.assertEqual(b.TUNING_VERSION, 12)
+        self.assertNotIn("probe_latency_sec", slow_tuning().as_dict())
+
+    def test_probe_sends_one_request_per_slot_and_returns_wall_time(self) -> None:
+        seen = []
+
+        class Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return b"{}"
+
+        def fake_urlopen(request, timeout):
+            seen.append(json.loads(request.data))
+            return Resp()
+
+        with mock.patch.object(b, "urlopen", fake_urlopen):
+            latency = b.probe_loaded_latency(LLAMA70, b.WORKLOADS[0], 6)
+        self.assertGreaterEqual(latency, 0)
+        self.assertEqual(len(seen), 6)
+        self.assertEqual({r["max_tokens"] for r in seen}, {128})
+        self.assertEqual(len({r["prompt"] for r in seen}), 6)
+
+    def test_failed_probe_leaves_the_tuning_alone(self) -> None:
+        def broken(request, timeout):
+            raise b.URLError("refused")
+
+        with mock.patch.object(b, "urlopen", broken):
+            self.assertIsNone(b.probe_loaded_latency(LLAMA70, b.WORKLOADS[0], 2))
 
 
 class ExitCodeTest(unittest.TestCase):
