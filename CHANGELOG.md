@@ -2,6 +2,22 @@
 
 Fixes:
 
+- `benchmark-vllm-gpu`: on servers with several GPUs, the tensor-parallel size is the
+  smallest layout (tensor-parallel size: any size up to the GPU count that divides
+  the head counts, not only 1, 2, 4 and 8) that leaves room for 16 full-context
+  sequences per replica and uses every GPU, else one that leaves GPUs idle, else the
+  smallest that fits; pipeline parallelism is added when needed; `llama-70b` uses
+  the smallest number of pipeline stages that fits instead of all GPUs, and data
+  parallelism fills the remaining GPUs; results record `idle_gpus`,
+  `kv_headroom_sequences` and `layout_choice`; single-GPU runs are unchanged
+- `benchmark-vllm-gpu`: on servers with several GPUs, each model runs with the smallest
+  tensor-parallel size that divides its attention and key-value heads and fits in each
+  GPU, plus one data-parallel replica per remaining group of GPUs; `qwen-0.5b` on eight
+  GPUs (tensor-parallel size 7) and `phi-4` on four GPUs (size 4) failed to start and
+  stopped the ladder, so the larger models never ran; single-GPU runs are unchanged (#60)
+- `benchmark-vllm-gpu`, `benchmark-vllm-cpu`, `benchmark-vllm-cpu-avx2`: with
+  `BENCHMARK_VLLM_KEEP_MODELS=1`, a server that does not become healthy exits with
+  code 1 instead of 3, so the caller continues with the next model (#60)
 - `benchmark-vllm-cpu`: runs on AMD64 CPUs with AVX2 but without AVX-512 instead of
   exiting with code 2; vLLM loads its AVX2 kernels on these CPUs, at the same
   throughput as `benchmark-vllm-cpu-avx2` (#55)

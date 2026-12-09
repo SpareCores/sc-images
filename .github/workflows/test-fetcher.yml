@@ -1,0 +1,25 @@
+name: Test fetcher image
+# Unit tests of the fetcher loop and a build (no push) of its image.
+# Publishing is push.yml's job (every image folder), not this workflow's.
+on:
+  pull_request:
+    paths:
+      - images/fetcher/**
+      - .github/workflows/test-fetcher.yml
+  push:
+    branches:
+      - main
+    paths:
+      - images/fetcher/**
+      - .github/workflows/test-fetcher.yml
+permissions:
+  contents: read
+jobs:
+  fetcher:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - name: Unit tests
+        run: python3 -m unittest discover -s images/fetcher/tests
+      - name: Build (no push)
+        run: docker build -t fetcher:test images/fetcher

@@ -121,6 +121,12 @@ The following options run part of the harness only:
   the server started, and 1 otherwise. Production uses it to choose the vLLM
   image; see [Production Setup](#production-setup).
 
+  With `--plan-only` as well, a started probe server is followed by one JSON line
+  on stdout for the controller's setup step: `env` holds
+  `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC`, the per-run budget computed for the full
+  model list, and `skip` maps the model ids that cannot run on the host
+  (unsupported host type or insufficient memory) to the reason.
+
 ## Output Fields
 
 Each JSON line has the main fields listed in
@@ -133,7 +139,10 @@ GPU runs, or read differently on each:
 | `avx512` | Whether an AMD64 CPU has AVX-512 (Advanced Vector Extensions 512); `null` on Arm64 | Describes CPU runs; ignore it |
 | `avx2_only_image` | `true` only when `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` is set, as in [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md) | Describes CPU runs; ignore it |
 | `tensor_parallel`, `data_parallel` | The model's split across the NUMA nodes; see [CPU Parallelism](./workloads.md#cpu-parallelism) | The model's split across the GPUs; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
-| `pipeline_parallel` | Always 1 | The GPU count for `llama-70b` on more than one GPU, while `tensor_parallel` still holds the size that the head-count rule gives |
+| `pipeline_parallel` | Always 1 | The number of pipeline stages of one replica; 1 unless tensor parallelism alone does not fit or would leave GPUs idle, and for `llama-70b`, which never uses tensor parallelism, the smallest stage count that fits |
+| `idle_gpus` | `null` | The GPUs left unused because they do not make another replica |
+| `kv_headroom_sequences` | `null` | The full-context sequences that fit in the key-value cache of one replica, next to the weights |
+| `layout_choice` | `null` | `fits_well` when the layout leaves room for 16 sequences, `fallback` when it is the smallest layout that fits at all, `override` when `BENCHMARK_VLLM_GPU_TP` or `BENCHMARK_VLLM_GPU_DP` set the layout, `none_fits` when no layout fits |
 | `omp_threads_bind` | The CPUs of each vLLM worker, separated by vertical bars, such as `0-15\|16-31\|32-46` for three workers | `null` |
 | `gpu_count` | 0 | The number of GPUs |
 | `gpu_model`, `total_vram_gb` | Describe GPU runs; ignore them | The name of the first GPU, and the memory of all GPUs together in GiB |
@@ -143,7 +152,7 @@ The following fields read the same in both modes:
 
 | Field | Meaning |
 | --- | --- |
-| `tuning_version` | The version of the rules that compute the `tuning` settings, 9 in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0` |
+| `tuning_version` | The version of the rules that compute the `tuning` settings, 11 in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0` |
 | `model_weight_gib` | The size of the model weights in GiB |
 | `model_torch_dtype` | The data type in the model's configuration |
 | `model_metadata_source` | Where the harness read the metadata from (`huggingface:file-metadata+config` or `declared-fallback`) |
@@ -170,6 +179,14 @@ exits with one of the following codes:
   - No JSON line was written.
   - On GPUs, the GPUs have a compute capability below 8.0; see
     [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md).
+  - With `BENCHMARK_VLLM_KEEP_MODELS=1`, the server of a model did not become
+    healthy. The caller records the failure of that model and runs the next
+    ones.
+- **3:** with `BENCHMARK_VLLM_KEEP_MODELS=1`, a model stopped the ladder
+  because its peak output throughput was below the minimum, or the 2-hour
+  limit was reached, so the caller skips the remaining models. Without that
+  variable, the run stops at the same point and exits with code 0 if it wrote
+  a JSON line.
 
 The following messages in stderr explain a skipped model or an early stop:
 
@@ -267,7 +284,8 @@ Pass the following options after the image name. See
 A default marked "legacy" applies with `BENCHMARK_VLLM_AUTOCONFIG=0`; see
 [Legacy Settings](./workloads.md#legacy-settings). If a row lists two
 variables and both are set, the first wins. The harness does not check the GPU
-tensor-parallel override against the GPU count or the head count of the model.
+tensor-parallel override against the head counts of the model, and only logs a
+warning when it exceeds the GPU count.
 
 | Variable | Meaning | Default |
 | --- | --- | --- |
@@ -291,9 +309,11 @@ tensor-parallel override against the GPU count or the head count of the model.
 | `VLLM_CPU_GPU_MEMORY_UTILIZATION` | On CPUs: value of `--gpu-memory-utilization` for each vLLM worker | Computed |
 | `VLLM_CPU_KVCACHE_SPACE` | On CPUs: passed to vLLM, the key-value cache size of its CPU backend in GiB | Unset |
 | `VLLM_CPU_DTYPE` | On CPUs: value of `--dtype` | `bfloat16` or `float32`, depending on the CPU |
-| `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size | From the GPU count and the model's attention heads |
-| `BENCHMARK_VLLM_GPU_DP`, `VLLM_GPU_DATA_PARALLEL_SIZE` | On GPUs: data-parallel size | `1` |
+| `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size | The smallest size that divides the attention and key-value heads of the model and leaves room for 16 sequences in each GPU, else the smallest that fits; ignored for `llama-70b`; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
+| `BENCHMARK_VLLM_GPU_DP`, `VLLM_GPU_DATA_PARALLEL_SIZE` | On GPUs: data-parallel size | The GPU count divided by the tensor-parallel size times the pipeline-parallel size |
 | `VLLM_GPU_MEMORY_UTILIZATION` | On GPUs: value of `--gpu-memory-utilization`, also used by the memory fit check | `0.92` |
+| `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC` | Fixed time budget of each model and workload run in seconds, instead of the one computed from the models of this run | Computed |
+| `BENCHMARK_VLLM_KEEP_MODELS` | `1`: an external fetcher owns the model files, so the harness neither downloads nor deletes them (the config lookups of the plan use a temporary cache, not `/models`), and exits with code 3 when a model stops the ladder, so the caller skips the remaining models, or with code 1 when its server does not become healthy; see [Exit Codes](#exit-codes) | Unset |
 | `VLLM_PROBE_MODEL` | Model of `--probe-only` | `smol-135m` |
 | `VLLM_PROBE_HEALTH_TIMEOUT_CPU_SEC` | On CPUs: health check wait of `--probe-only` in seconds | `900` |
 | `VLLM_PROBE_HEALTH_TIMEOUT_GPU_SEC` | On GPUs: health check wait of `--probe-only` in seconds | `480` |

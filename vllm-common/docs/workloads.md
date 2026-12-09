@@ -278,29 +278,69 @@ frontend
 
 ## GPU Parallelism
 
-On GPUs, the harness does not always use every GPU of the server. It splits
-each model across the GPUs as follows:
+On GPUs, the harness does not always use every GPU of the server. A layout is
+`tp` GPUs times `pp` pipeline stages for one copy of the model, and `dp` copies.
+The harness picks it for each workload's context length as follows:
 
-- **Tensor parallelism:** The tensor-parallel size is the largest value, up to
-  the GPU count, that divides the model's attention head count. The server
-  starts with `--tensor-parallel-size <size> --gpu-memory-utilization 0.92`.
-- **Data parallelism:** One replica, unless `BENCHMARK_VLLM_GPU_DP` sets more.
-- **Pipeline parallelism:** On more than one GPU, the `bitsandbytes`-quantized
-  `llama-70b` starts with `--pipeline-parallel-size <GPU count>` instead, and
-  without `--gpu-memory-utilization`. `VLLM_GPU_MEMORY_UTILIZATION` then
-  affects only its memory fit check.
+- **Candidates:** the tensor-parallel sizes are all sizes from 1 up to the GPU
+  count that divide the model's attention head count, its key-value head count
+  and its intermediate size (when the config gives it), not only powers of two.
+  Unknown head counts allow a tensor-parallel size of 1 only.
+  vLLM also accepts more ranks than key-value heads, but the harness does not
+  use that. The pipeline-parallel size is any size up to the GPU count and the
+  layer count. A layout's *world size* is its tensor-parallel size times its
+  pipeline-parallel size. The 4-bit `llama-70b` is quantized with
+  `bitsandbytes`, and vLLM does not support tensor parallelism for such a
+  pre-quantized checkpoint, so it uses pipeline stages only.
+- **Choice:** a layout *fits well* when each GPU holds its share of the weights
+  plus the key-value cache of 16 full-context sequences (see
+  [GPU Memory Fit](#gpu-memory-fit)). 16 is the lower bound of the
+  `--max-num-seqs` that [Load Settings](#load-settings) computes for GPUs at a
+  context length of 2048 tokens. The harness takes the first layout that
+  fits well and whose world size divides the GPU count, so that no GPU is
+  idle; otherwise the first that fits well; otherwise the first of the same two
+  that fits at all. Each step takes the smallest world size, tensor
+  parallelism before pipeline parallelism at the same size, so pipeline
+  parallelism is used only when it is needed or uses the GPUs better. The
+  server starts with `--tensor-parallel-size <size> --gpu-memory-utilization 0.92`,
+  plus `--pipeline-parallel-size <stages>` above 1. When no layout fits, the
+  server still starts with a tensor-parallel size of 1 (`llama-70b`: pipeline
+  stages on all GPUs), `layout_choice` is `none_fits`, and vLLM reports the
+  failure. Without a per-workload server, the search runs at the largest
+  context length.
+- **Data parallelism:** The GPUs that one copy leaves over host whole copies
+  of the model, so the data-parallel size is the GPU count divided by
+  `tp × pp`, passed as `--data-parallel-size` when above 1. This holds for
+  `llama-70b`, too: vLLM has no restriction on data parallelism with
+  `bitsandbytes`, but its tests do not cover it; `BENCHMARK_VLLM_GPU_DP=1`
+  turns it off. When the GPU count is not a multiple of `tp × pp`, the
+  remainder stays idle: the harness logs a warning and records `idle_gpus`.
+  The maximum concurrency of the load is multiplied by the replica count, so
+  each replica gets the load of a single-GPU run (unless
+  `GUIDELLM__MAX_CONCURRENCY` is set).
+  The results are those of the whole server, as GuideLLM measures them from
+  the client side.
+- **Overrides:** `BENCHMARK_VLLM_GPU_TP` and `BENCHMARK_VLLM_GPU_DP` override
+  the sizes; `llama-70b` ignores the tensor-parallel override.
+- **Output:** `tensor_parallel`, `pipeline_parallel` and `data_parallel` give
+  the layout, `kv_headroom_sequences` the full-context sequences that fit in
+  the key-value cache of one replica, and `layout_choice` whether it fits well
+  (`fits_well`), is the smallest that fits at all (`fallback`), or comes from
+  an override.
 
-For example, on the UpCloud server with three NVIDIA L40S GPUs, `smol-135m`
-(9 attention heads) ran on all three GPUs, and `qwen-0.5b` (14 heads) and the
-models up to `phi-4` ran on two
-([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/upcloud/GPU-32xCPU-384GB-3xL40S/0/vllm/stdout)).
-The `llama-70b` model ran with `--pipeline-parallel-size 3`
-([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/main/data/upcloud/GPU-32xCPU-384GB-3xL40S/0/vllm/stderr)).
+A server with one GPU always runs with a tensor-parallel size of 1 and no
+pipeline or data parallelism.
 
-For `llama-70b` on more than one GPU, read `pipeline_parallel` in the output:
-`tensor_parallel` still shows the size that the head-count rule gives, and the
-log line of the parallel settings shows it too, although the server runs
-without tensor parallelism.
+For example, on a server with eight 80 GB GPUs, every model up to `phi-4` fits
+well on one GPU, so it runs as eight replicas with a tensor-parallel size of 1.
+On four 32 GB GPUs, `phi-4` (40 attention heads, 10 key-value heads) leaves
+less than one sequence of room on one GPU, and 4 does not divide 10, so it runs
+as two replicas with a tensor-parallel size of 2. On eight 24 GB GPUs with an
+8192-token context, a tensor-parallel size of 5 fits `phi-4` well but would
+leave three GPUs idle, so it runs as two replicas of tensor-parallel size 2
+times two pipeline stages. On three 16 GB GPUs, no
+tensor-parallel size fits `phi-4`, so it runs with `--pipeline-parallel-size 3`.
+`llama-70b` on eight 141 GB GPUs fits on one GPU and runs as eight replicas.
 
 ## CPU Memory Fit
 
@@ -344,9 +384,17 @@ needs on each GPU, without downloading the weights:
   count, attention and key-value heads, hidden size, and data type from the
   model's `config.json`.
 - Each GPU needs the following, added together:
-  - (weight size × 1.1) / (tensor-parallel size × pipeline-parallel size)
+  - the weights of the heaviest pipeline stage × 1.1, divided by the
+    tensor-parallel size. Without pipeline parallelism that is the weight size
+    × 1.1 / tensor-parallel size. With it, the stage holds
+    ceil(layers / stages) layers of the weights without the embedding and
+    the LM head (vLLM gives the remainder layers to the front stages), plus
+    the embedding and, when the model does not tie them, the LM head, both
+    counted on one stage, as the first and the last stage each hold one. See
+    [GPU Parallelism](#gpu-parallelism) for the layout
   - the key-value cache of one sequence of the full context length, rounded
-    up to blocks of 16 tokens
+    up to blocks of 16 tokens, for the layers of the heaviest pipeline stage; the
+    layout search asks for 16 sequences, and this fit check for one
   - 0.5 GiB
 - A model fits when every GPU it uses has that much memory, both within the
   fraction of its total memory that `VLLM_GPU_MEMORY_UTILIZATION` sets

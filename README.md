@@ -116,6 +116,7 @@ the docs site.
 
 | Image | Description |
 | ----- | ----------- |
+| [`fetcher`](images/fetcher) | Node-level artifact fetcher of the Spare Cores Inspector: downloads the model files that benchmark tasks need into the node's shared models directory, ahead of the benchmarks and at idle priority, and deletes them when every task that needs them is done. |
 | [`frankenscube-cp-agent`](images/frankenscube-cp-agent) | Control-plane node agent of the frankenscube cluster: the S3 lease that elects the one active headscale, its restore, certificate and bootstrap, and the node's heartbeats and directives. |
 | [`frankenscube-derper`](images/frankenscube-derper) | Tailscale DERP relay (derper), built from a pinned tailscale version, serving the DERP regions of the frankenscube cluster's headscale. |
 

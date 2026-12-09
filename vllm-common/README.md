@@ -75,10 +75,14 @@ image:
   CPUs, vLLM runs with one thread on each physical core, so it does not use
   the second SMT (Simultaneous Multithreading) thread of a core. The threads
   of each vLLM worker stay on one NUMA (Non-Uniform Memory Access) node.
-- **[Partial GPU Use](./docs/workloads.md#gpu-parallelism):** A model can run
-  on fewer GPUs than the server has, because its tensor-parallel size must
-  divide its attention head count. On more than one GPU,
-  [`llama-70b`](./docs/workloads.md#models) uses pipeline parallelism instead.
+- **[GPU Layout](./docs/workloads.md#gpu-parallelism):** Each model runs with
+  the smallest tensor-parallel size that divides its attention and key-value
+  head counts and leaves room on each GPU for 16 full-context sequences, or
+  else the smallest layout that fits at all. The harness prefers layouts that
+  use every GPU, and adds pipeline parallelism when tensor parallelism alone
+  does not fit or would leave GPUs idle. The 4-bit
+  [`llama-70b`](./docs/workloads.md#models) uses pipeline parallelism only.
+  The remaining GPUs run more copies of the model, as data parallelism.
 - **[Skipped Models and Workloads](./docs/workloads.md#cpu-memory-fit):** A
   model or workload is skipped when it does not fit in the memory of each NUMA
   node on CPUs, or of each GPU on GPUs. The 4-bit `llama-70b`
@@ -180,7 +184,7 @@ stdout or stderr. The main fields of each line are the following:
 | `target_rate` | The request rate of a `constant` stage, and `null` when GuideLLM gives no rate, as in production `synchronous` stages |
 | `mode` | `cpu` or `gpu` |
 | `arch` | `amd64` or `arm64` |
-| `tensor_parallel`, `pipeline_parallel`, `data_parallel` | Show how the model was split across the NUMA nodes or GPUs |
+| `tensor_parallel`, `pipeline_parallel`, `data_parallel` | Show how the model was split across the NUMA nodes or GPUs; on GPUs, `idle_gpus`, `kv_headroom_sequences`, and `layout_choice` explain the layout |
 | `tuning` | Holds the load and vLLM server settings of the run, such as the data type in `dtype` |
 | `vllm_version`, `guidellm_version` | Give the pinned versions |
 
