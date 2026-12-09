@@ -92,7 +92,7 @@ GPU runs.
 ## Workloads
 
 This benchmark runs the three workloads of the vLLM benchmarks (`chat`,
-`rag`, and `long`) on the six default models; see the manual's
+`rag`, and `long`) on the six default models that fit; see the manual's
 [Workloads](../../vllm-common/README.md#workloads). The
 [Load Settings on GPUs](../../vllm-common/docs/workloads.md#on-gpus) give the
 GPU load formulas, with production examples.
