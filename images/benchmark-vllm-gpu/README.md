@@ -1,7 +1,7 @@
 # vLLM GPU
 
-This benchmark measures how fast NVIDIA GPUs serve LLMs to many concurrent
-requests. It is the GPU image of the vLLM benchmarks: it starts each
+This benchmark measures how fast NVIDIA GPUs serve many concurrent requests
+to LLMs. It is the GPU image of the vLLM benchmarks: it starts each
 [default model](../../vllm-common/docs/workloads.md#models) with vLLM
 (`vllm serve`), from the smallest to the largest, and sends synthetic requests
 to it with GuideLLM, from one request at a time up to peak load.
@@ -55,14 +55,15 @@ The [`Dockerfile`](./Dockerfile) builds the image on `vllm/vllm-openai:v0.27.1`
 from Docker Hub. The `:main` tag has variants for AMD64 and Arm64; the Arm64
 variant is built but has not run in production.
 
-The host needs the NVIDIA driver and the NVIDIA Container Toolkit for
-`--gpus`.
+The host needs the NVIDIA driver and the NVIDIA Container Toolkit for the
+`docker run` option `--gpus`.
 
 At startup, this benchmark reads the CUDA compute capability of each visible
 GPU. It needs GPUs with compute capability 8.0 or newer (the Ampere
 generation or later), such as the NVIDIA A10G or L40S. The older T4G is not
 supported. If the GPUs have compute capability below 8.0, this benchmark logs
-an error and exits with code 1.
+an error and exits with code 1. On a T4G, the error starts with
+`GPU compute capability (7, 5) is below 8.0 required by benchmark-vllm-gpu`.
 
 If no GPU is visible (for example, when `--gpus` is missing) or the GPUs'
 compute capability cannot be read, the capability check passes. In either
@@ -70,6 +71,10 @@ case, the later [GPU memory
 check](../../vllm-common/docs/workloads.md#gpu-memory-fit) rejects every model,
 so this benchmark logs each one as skipped for insufficient memory and exits
 with code 1.
+
+To check that the container sees the GPUs and which models fit before a run,
+run the image with `--plan-only`, which starts no vLLM server; see
+[Plan and Probe Modes](../../vllm-common/docs/usage.md#plan-and-probe-modes).
 
 ### Results
 
