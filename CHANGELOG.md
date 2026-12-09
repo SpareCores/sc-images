@@ -8,7 +8,7 @@ Improvements:
   vLLM 0.27.1 can be reproduced and fixed later (#64)
 - `benchmark-llm`: also published as `:llama-b4753` (with `-amd64` and `-arm64` tags),
   next to `:main`; the tag follows `main` until the llama.cpp build changes, then stays
-  on llama.cpp b4753, so results from b4753 can be reproduced and fixed later
+  on llama.cpp b4753, so results from b4753 can be reproduced and fixed later (#65)
 
 Fixes:
 
