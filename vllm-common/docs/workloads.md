@@ -124,8 +124,10 @@ of 6: one synchronous, one throughput, and four constant-rate stages
 ## Load Settings
 
 By default (`BENCHMARK_VLLM_AUTOCONFIG=1`), the harness uses the host's vCPU
-count (`v`) to set the GuideLLM load for both CPU and GPU runs. It does not
-derive the load from GPU count, model, or memory. Set
+count (`v`) to set the GuideLLM load for both CPU and GPU runs. On GPUs, it
+also multiplies the maximum concurrency by the number of model replicas; see
+[GPU Parallelism](#gpu-parallelism). It does not derive the load from the GPU
+model or GPU memory. Set
 `BENCHMARK_VLLM_VCPUS` to use a different vCPU count. Each output line's
 `tuning` object records the settings below. See
 [Environment Variables](./usage.md#environment-variables) to override them.
@@ -304,10 +306,13 @@ The harness picks it for each workload's context length as follows:
   parallelism is used only when it is needed or uses the GPUs better. The
   server starts with `--tensor-parallel-size <size> --gpu-memory-utilization 0.92`,
   plus `--pipeline-parallel-size <stages>` above 1. When no layout fits, the
-  server still starts with a tensor-parallel size of 1 (`llama-70b`: pipeline
-  stages on all GPUs), `layout_choice` is `none_fits`, and vLLM reports the
-  failure. Without a per-workload server, the search runs at the largest
-  context length.
+  harness skips the workload before any server starts and logs
+  `No GPU layout fits <model> max_model_len=<n>`. Without a per-workload
+  server (`BENCHMARK_VLLM_PER_WORKLOAD_SERVER` off), the search runs at the
+  largest context length, and when no layout fits, the one server for all
+  workloads still starts with a tensor-parallel size of 1 (`llama-70b`:
+  pipeline stages on all GPUs), `layout_choice` is `none_fits`, and vLLM
+  reports the failure.
 - **Data parallelism:** The GPUs that one copy leaves over host whole copies
   of the model, so the data-parallel size is the GPU count divided by
   `tp × pp`, passed as `--data-parallel-size` when above 1. This holds for

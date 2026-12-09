@@ -60,9 +60,10 @@ image:
 
 - **[Load Follows vCPU Count](./docs/workloads.md#load-settings):**
   Concurrency, GuideLLM workers, and the number of load stages scale with the
-  host's vCPU count, on GPUs too, and not with the GPU count, GPU model, or
-  GPU memory. On CPUs, the vLLM batch limits (`--max-num-seqs` and
-  `--max-num-batched-tokens`) scale with it as well.
+  host's vCPU count, on GPUs too. On GPUs, the maximum concurrency is also
+  multiplied by the number of model replicas, but does not follow the GPU
+  model or GPU memory. On CPUs, the vLLM batch limits (`--max-num-seqs` and
+  `--max-num-batched-tokens`) scale with the vCPU count as well.
 - **[Data Type Follows the CPU](./docs/workloads.md#data-type):** On CPUs,
   models run in bfloat16 where the CPU supports it, and in float32
   otherwise, so two server types can serve the same model in different data
@@ -132,8 +133,9 @@ each one after its run; see
 [Hugging Face Access and Model Cache](./docs/usage.md#hugging-face-access-and-model-cache)
 for the disk space a run needs.
 
-The harness fits the models and workloads into a 2-hour time budget. Sample
-production runs took from 28 minutes to 1 hour 40 minutes; see
+The harness fits the models and workloads into a 2-hour time budget. Earlier
+production runs of all default models in one container, as a plain
+`docker run` runs them, took from 28 minutes to 1 hour 40 minutes; see
 [Run Duration](./docs/usage.md#run-duration).
 
 ### Settings

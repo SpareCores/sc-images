@@ -79,8 +79,9 @@ footprint it computes for each model in `.vllm-footprints/` under `/models`.
 ## Run Duration
 
 A run has a 2-hour budget, which it splits across the runnable models and
-workloads; see [Time Budget](./workloads.md#time-budget). Sample production
-runs took the following times:
+workloads; see [Time Budget](./workloads.md#time-budget). Earlier production
+runs of all default models in one container, as a plain `docker run` runs
+them, took the following times:
 
 | Server type | Image | Duration |
 | --- | --- | --- |
@@ -207,9 +208,12 @@ The following messages in stderr explain a skipped model or an early stop:
 - `Server failed to become healthy for <model>; stopping ladder`: the model's
   server did not start, and no larger model runs; see
   [Run Sequence](./workloads.md#run-sequence).
-- `Skipping <model> workload=<name> — insufficient KV cache headroom`: on
-  CPUs, the workload's key-value cache did not fit in memory; see
-  [CPU Memory Fit](./workloads.md#cpu-memory-fit).
+- `Skipping <model> workload=<name> — insufficient KV cache headroom`: the
+  workload's key-value cache did not fit in memory. On GPUs, the line follows
+  `No GPU layout fits <model> max_model_len=<n>` or
+  `GPU resource plan rejected <model> max_model_len=<n> plan=<dict>`; see
+  [CPU Memory Fit](./workloads.md#cpu-memory-fit) and
+  [GPU Memory Fit](./workloads.md#gpu-memory-fit).
 - `Overall timeout reached`: the run reached its 2-hour stop, and the
   remaining models did not run; see [Time Budget](./workloads.md#time-budget).
 
@@ -221,30 +225,26 @@ lines and the last eight lines of that log.
 ## Production Setup
 
 The [Inspector](https://docs.sparecores.com/overview#how-it-works) of
-Spare Cores Navigator runs one task, `vllm`, for the three vLLM images, on
-every server type except those on the
-[`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
-blocklist. The blocklist also excludes server types with less than 2 GiB of
-memory from this task. The task uses the following settings:
+Spare Cores Navigator runs the three vLLM images with the following settings:
 
 | Setting | Production | Plain `docker run` |
 | --- | --- | --- |
-| Image | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md) first, then [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md), then [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md); see the rules below the table | Only the image passed to `docker run`, with no `--probe-only` step first and no fallback to another image |
+| Image | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md) first, then [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md), then [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md); see the rules below the table | Only the image passed to `docker run`, with no setup step first and no fallback to another image |
 | GPUs | All GPUs | As passed with `--gpus` |
 | Shared memory | 4 GiB | 64 MiB, unless `--shm-size` is passed |
 | Privileges | Privileged | Not privileged, unless `--privileged` is passed |
 | Networking | Host networking | Docker's default bridge network, unless `--network host` is passed |
 | Memory limit | 85% of the host's available memory, with swap disabled and a swappiness of 0 | None, unless `--memory` is passed, and swap as the host allows |
 | Environment | The host's `HF_TOKEN` and the `resource-tracker` settings | As passed with `-e`, such as `-e HF_TOKEN`, without the `resource-tracker` settings |
-| Overall timeout | 3 hours | None, only the harness's own 2-hour budget |
 | Other tasks | Not run in parallel with other benchmarks | Whatever else runs on the host at the same time |
 
 Production picks the image as follows:
 
 - The GPU image is skipped on servers without GPUs or with GPUs below compute
   capability 8.0, and `benchmark-vllm-cpu-avx2` is skipped on Arm64.
-- Each image first runs `--probe-only`, for at most 18 minutes.
-- The first image that exits with code 0 runs the full benchmark, with no
+- Each image first runs a setup step with `--probe-only --plan-only`, for at
+  most 18 minutes.
+- The first image whose setup step succeeds runs the benchmark, with no
   fallback after that.
 
 To reproduce the memory limit, pass `--memory=<limit>`, `--memory-swap=<limit>`,
@@ -309,7 +309,7 @@ warning when it exceeds the GPU count.
 | `VLLM_CPU_GPU_MEMORY_UTILIZATION` | On CPUs: value of `--gpu-memory-utilization` for each vLLM worker | Computed |
 | `VLLM_CPU_KVCACHE_SPACE` | On CPUs: passed to vLLM, the key-value cache size of its CPU backend in GiB | Unset |
 | `VLLM_CPU_DTYPE` | On CPUs: value of `--dtype` | `bfloat16` or `float32`, depending on the CPU |
-| `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size | The smallest size that divides the attention and key-value heads of the model and leaves room for 16 sequences in each GPU, else the smallest that fits; ignored for `llama-70b`; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
+| `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size | Chosen by the layout search; ignored for `llama-70b`; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
 | `BENCHMARK_VLLM_GPU_DP`, `VLLM_GPU_DATA_PARALLEL_SIZE` | On GPUs: data-parallel size | The GPU count divided by the tensor-parallel size times the pipeline-parallel size |
 | `VLLM_GPU_MEMORY_UTILIZATION` | On GPUs: value of `--gpu-memory-utilization`, also used by the memory fit check | `0.92` |
 | `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC` | Fixed time budget of each model and workload run in seconds, instead of the one computed from the models of this run | Computed |
