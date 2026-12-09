@@ -48,6 +48,10 @@ Hugging Face access token, the model cache, the 2-hour time budget, and the
 [environment variables](../../vllm-common/docs/usage.md#environment-variables)
 that this benchmark takes.
 
+The container sees all GPUs, but for each model and workload, the harness picks
+how many GPUs to use, how to split the model across them, and how many copies
+to run; see [GPU Parallelism](../../vllm-common/docs/workloads.md#gpu-parallelism).
+
 The [`Dockerfile`](./Dockerfile) builds the image on `vllm/vllm-openai:v0.27.1`
 from Docker Hub. The `:main` tag has variants for AMD64 and Arm64; the Arm64
 variant is built but has not run in production.
@@ -62,7 +66,8 @@ GPU. It needs GPUs with compute capability 8.0 or newer (the Ampere
 generation or later), such as the NVIDIA A10G or L40S. The older T4G is not
 supported.
 
-This benchmark exits with code 1 in the following cases:
+This benchmark exits with code 1 in the following cases; for all exit codes,
+see the manual's [Exit Codes](../../vllm-common/docs/usage.md#exit-codes):
 
 - **Compute capability below 8.0:** It logs an error at startup. On a T4G,
   the error starts with
@@ -89,8 +94,8 @@ GPU runs.
 This benchmark runs the three workloads of the vLLM benchmarks (`chat`,
 `rag`, and `long`) on the six default models; see the manual's
 [Workloads](../../vllm-common/README.md#workloads). The
-[Load Settings](../../vllm-common/docs/workloads.md#load-settings) section
-gives the GPU load formulas, with production examples.
+[Load Settings on GPUs](../../vllm-common/docs/workloads.md#on-gpus) give the
+GPU load formulas, with production examples.
 
 ## References
 

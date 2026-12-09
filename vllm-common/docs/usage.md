@@ -179,7 +179,8 @@ exits with one of the following codes:
   - No model could run, for example because none fits in memory.
   - No JSON line was written.
   - On GPUs, the GPUs have a compute capability below 8.0; see
-    [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md).
+    [GPU Requirements](../../images/benchmark-vllm-gpu/README.md#gpu-requirements)
+    in `benchmark-vllm-gpu`.
   - With `BENCHMARK_VLLM_KEEP_MODELS=1`, the server of a model did not become
     healthy. The caller records the failure of that model and runs the next
     ones.
