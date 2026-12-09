@@ -194,8 +194,8 @@ See [Output Fields](./docs/usage.md#output-fields) for the CPU-only and
 GPU-only fields. For full examples, see the production output of the following
 server types:
 
-- AWS (Amazon Web Services) [`c8a.12xlarge`](https://sparecores.com/server/aws/c8a.12xlarge) on CPUs ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c8a.12xlarge/0/vllm/stdout))
-- AWS [`g5.16xlarge`](https://sparecores.com/server/aws/g5.16xlarge) with one NVIDIA A10G GPU ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/g5.16xlarge/0/vllm/stdout))
+- AWS (Amazon Web Services) [`c8a.12xlarge`](https://sparecores.com/server/aws/c8a.12xlarge) on CPUs ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/95d4c602fdfb4592d14679eb59410e411849876c/data/aws/c8a.12xlarge/0/vllm/stdout))
+- AWS [`g5.16xlarge`](https://sparecores.com/server/aws/g5.16xlarge) with one NVIDIA A10G GPU ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/95d4c602fdfb4592d14679eb59410e411849876c/data/aws/g5.16xlarge/0/vllm/stdout))
 
 The process exits with code 0 even when it skipped models or workloads, so
 check which lines are present in stdout and which reasons are logged to
