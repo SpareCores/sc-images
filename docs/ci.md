@@ -26,6 +26,75 @@ cache, use one of the following:
   Run workflow**. It rebuilds without cache by default; untick
   `force_rebuild_resource_tracker` to use the cache.
 
+## Release Tags
+
+An image folder may contain a `TAG` file with one Docker tag, e.g.
+`images/benchmark-vllm-gpu/TAG` containing `vllm-0.27.1`. A build from `main` then
+publishes the image as `:main` and also as `:<TAG>`, with the same per-arch tags
+(`<TAG>-amd64`, `<TAG>-arm64`) and merged multi-arch manifest as `main`. So
+`:<TAG>` follows `main` for as long as the `TAG` file keeps its value. When the
+value changes, CI stops pushing the old tag, which stays frozen at its last build.
+
+The value must be a valid Docker tag, must not be `main`, start with `main-` or
+`buildcache`, or end in `-amd64` or `-arm64`
+([`read-image-tag.sh`](../.github/scripts/read-image-tag.sh)).
+
+### When to Change TAG
+
+Change the value only when the image's benchmark results would change, e.g. a new
+vLLM version, so that sc-inspector can keep running (and results stay comparable
+with) the frozen image. Do not change it for fixes and changes that leave the results
+alone; they reach `:<TAG>` through `main`.
+
+### Guard
+
+[`check-image-tags.sh`](../.github/scripts/check-image-tags.sh) stops a frozen tag from
+being pushed again. For each `TAG` whose `:<TAG>` already exists in GHCR, it reads the
+`org.opencontainers.image.revision` label of that image and passes only when that
+commit is an ancestor of the checked commit and the `TAG` file has not changed since.
+Otherwise the tag was frozen (the value moved away and came back, or was set to an
+older value), or was built on a maintenance branch, and the check fails. A tag that
+does not exist yet, including one of a folder that has not been published yet, passes.
+
+It runs on every pull request
+([`check-image-tags.yml`](../.github/workflows/check-image-tags.yml)), on the `TAG`
+files the PR changed, and before the builds of every push to `main`, on all `TAG`
+files, so it does not depend on the PR check having passed. An invalid `TAG` file or a
+registry error in any folder blocks all builds on `main`. A `TAG` that keeps its value
+keeps pushing, including on force-rebuilds and manual runs. Re-running a whole push
+workflow after a build published a new `TAG` value passes, because that image was built
+from this commit.
+
+### Fixing a Frozen Tag
+
+Push a maintenance branch named `tag/<folder>/<TAG>`, e.g.
+`tag/benchmark-vllm-gpu/vllm-0.27.1`, created from the last commit that built the
+frozen image (the `org.opencontainers.image.revision` label of the image names it)
+with the fix committed on top. A push to it, or a manual run on it, builds only
+`<folder>` and publishes only `:<TAG>`, `:<TAG>-amd64` and `:<TAG>-arm64`, never
+`:main`. It overwrites the existing tag, which is the point of the branch. The
+build fails when `images/<folder>/TAG` does not equal `<TAG>` in the branch name.
+Do not use a maintenance branch for the tag that `main` still publishes (the `TAG`
+file of `main` has that value): the guard then fails the next push to `main`, because
+the image was built from a commit outside its history. Fix such an image on `main`.
+The branch has its own build cache (`buildcache-<TAG>-<arch>`), so `main`'s is
+untouched.
+
+Images this folder depends on (`DEPENDS_ON`) are not rebuilt. Where `BUILD_ARGS` or
+a Dockerfile `ARG` refers to them as `ghcr.io/sparecores/<image>:main-<arch>`, the
+build pulls their current `main`, not the version the frozen image was built with.
+Pin the reference in the branch's commit to the tag of that image, for example in
+`images/benchmark-vllm-cpu-avx2/Dockerfile`:
+
+```
+ARG VLLM_CPU_BASE_AMD64=ghcr.io/sparecores/vllm-cpu-base-avx2:vllm-0.27.1-amd64
+```
+
+For that, the dependency needs a `TAG` of its own with the same value
+(`vllm-cpu-base-avx2` has one for this reason). If it must be fixed too, push its
+maintenance branch first. A dependency without a `TAG`, such as `resource-tracker`,
+comes from `main`; tag it first if its newer version could change the results.
+
 ## CI Build Tracking
 
 Every image build job runs `resource-tracker` in **standalone mode** (no
