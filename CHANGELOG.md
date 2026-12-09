@@ -5,7 +5,7 @@ Improvements:
 - `benchmark-vllm-gpu`, `benchmark-vllm-cpu`, `benchmark-vllm-cpu-avx2`: also published
   as `:vllm-0.27.1` (with `-amd64` and `-arm64` tags), next to `:main`; the tag follows
   `main` until the vLLM version changes, then stays on vLLM 0.27.1, so results from
-  vLLM 0.27.1 can be reproduced and fixed later
+  vLLM 0.27.1 can be reproduced and fixed later (#64)
 
 Fixes:
 
