@@ -13,6 +13,7 @@ set -euo pipefail
 images_dir="${IMAGES_DIR:-images}"
 registry="${REGISTRY:-ghcr.io}"
 owner="${GITHUB_REPOSITORY_OWNER:-sparecores}"
+owner="${owner,,}" # image refs must be lowercase
 scripts="$(cd "$(dirname "$0")" && pwd)"
 status=0
 
