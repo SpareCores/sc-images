@@ -12,6 +12,9 @@
 #   folders_levelL=<json array of folder names>      # merge matrix for the level
 #
 # A folder is discovered if it contains a Dockerfile or a prepare.sh hook.
+#
+# With ONLY_FOLDER=<folder> (maintenance branches) the plan builds just that folder;
+# its dependencies are not built, they are pulled from the registry.
 set -euo pipefail
 
 MAX_LEVELS="${MAX_LEVELS:-4}"
@@ -80,8 +83,14 @@ for f in "${folders[@]}"; do
   fi
 done
 
+if [ -n "${ONLY_FOLDER:-}" ] && [ -z "${LEVEL[$ONLY_FOLDER]+x}" ]; then
+  echo "::error::ONLY_FOLDER '$ONLY_FOLDER' is not an image folder" >&2
+  exit 1
+fi
+
 plan=""
 for f in "${folders[@]}"; do
+  [ -z "${ONLY_FOLDER:-}" ] || [ "$f" = "$ONLY_FOLDER" ] || continue
   for a in ${PLAT["$f"]}; do
     plan+="${LEVEL[$f]} $f $a"$'\n'
   done

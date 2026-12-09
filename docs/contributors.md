@@ -5,6 +5,7 @@ CI auto-discovers every folder under `images/` (any dir with a `Dockerfile` or `
 | File | Meaning | Default |
 |------|---------|---------|
 | `DEPENDS_ON` | image folder names that must be published **before** this one (one per line) | none |
+| `TAG` | release tag published next to `:main`; see [Release Tags](ci.md#release-tags) | none |
 | `PLATFORMS` | arches to build | `amd64 arm64` |
 | `CONTEXT` | build context, repo-relative | `images/<folder>` |
 | `DOCKERFILE` | Dockerfile path, repo-relative | `images/<folder>/Dockerfile` |

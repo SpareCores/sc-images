@@ -2,11 +2,14 @@ name: Build and publish Spare Cores images
 # Orchestrator: discover images, compute a dependency-ordered plan, then build one
 # level at a time via the reusable build-level workflow. Image-specific behaviour
 # lives in per-folder metadata (DEPENDS_ON, PLATFORMS, CONTEXT, DOCKERFILE, TARGET,
-# BUILD_ARGS) and optional prepare.sh hooks — not in this file.
+# BUILD_ARGS, TAG) and optional prepare.sh hooks — not in this file.
+# Pushes to main build every folder. Pushes to tag/<folder>/<tag> maintenance
+# branches build only that folder and publish only :<tag> (docs/ci.md).
 on:
   push:
     branches:
       - main
+      - "tag/*/*"
   workflow_dispatch:
     inputs:
       force_rebuild_resource_tracker:
@@ -31,7 +34,27 @@ env:
   # Set to false after resource-tracker consumers have been rebuilt once.
   FORCE_REBUILD_RESOURCE_TRACKER: "false"
 jobs:
+  check-tags:
+    runs-on: ubuntu-latest
+    name: Check release tags
+    # Pushes to main only; PRs run the same check in check-image-tags.yml.
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 0
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4.1.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fail on a TAG that already exists in the registry
+        run: bash .github/scripts/check-image-tags.sh "${{ github.event.before }}" "${{ github.sha }}"
+
   find-jobs:
+    needs: [check-tags]
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     name: Find Jobs
     outputs:
@@ -56,7 +79,16 @@ jobs:
       - uses: actions/checkout@v6.0.2
       - name: Compute dependency-ordered build plan
         id: plan
-        run: bash "${{ github.workspace }}/.github/scripts/resolve-build-plan.sh" >> "$GITHUB_OUTPUT"
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          # Maintenance branch tag/<folder>/<tag>: build only <folder>, after checking
+          # that its TAG file matches the branch name.
+          if [[ "$GITHUB_REF_NAME" =~ ^tag/([^/]+)/ ]]; then
+            export ONLY_FOLDER="${BASH_REMATCH[1]}"
+            bash "${{ github.workspace }}/.github/scripts/resolve-image-tags.sh" "$ONLY_FOLDER" > /dev/null
+          fi
+          bash "${{ github.workspace }}/.github/scripts/resolve-build-plan.sh" >> "$GITHUB_OUTPUT"
 
   level0:
     needs: [find-jobs]
