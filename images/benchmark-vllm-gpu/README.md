@@ -7,8 +7,8 @@ requests. It is the GPU image of the vLLM benchmarks: it starts each
 to it with GuideLLM, from one request at a time up to peak load.
 
 The [vLLM family manual](../../vllm-common/README.md) describes the
-methodology, settings, and output that all vLLM benchmarks share, and this
-page covers only what this benchmark does differently.
+methodology, settings, and output that all vLLM benchmarks share. This page
+covers only what this benchmark does differently.
 
 Like the other vLLM benchmarks, this benchmark reports the latency and
 throughput metrics of each model under load; see the manual's
@@ -59,10 +59,10 @@ The host needs the NVIDIA driver and the NVIDIA Container Toolkit for
 `--gpus`.
 
 At startup, this benchmark reads the CUDA compute capability of each visible
-GPU. It needs compute capability 8.0 or newer (the Ampere generation or
-later), such as the NVIDIA A10G or L40S, but not the older T4G. If the GPUs
-have compute capability below 8.0, this benchmark logs an error and exits with
-code 1.
+GPU. It needs GPUs with compute capability 8.0 or newer (the Ampere
+generation or later), such as the NVIDIA A10G or L40S. The older T4G is not
+supported. If the GPUs have compute capability below 8.0, this benchmark logs
+an error and exits with code 1.
 
 If no GPU is visible (for example, when `--gpus` is missing) or the GPUs'
 compute capability cannot be read, the capability check passes. In either
@@ -80,8 +80,8 @@ GPU runs.
 
 ## Workloads
 
-This benchmark runs all three workloads of the vLLM benchmarks, `chat`, `rag`,
-and `long`, on the six default models; see the manual's
+This benchmark runs the three workloads of the vLLM benchmarks (`chat`,
+`rag`, and `long`) on the six default models; see the manual's
 [Workloads](../../vllm-common/README.md#workloads). The
 [Load Settings](../../vllm-common/docs/workloads.md#load-settings) section
 gives the GPU load formulas, with production examples.
