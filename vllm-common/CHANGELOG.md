@@ -1,5 +1,36 @@
 # Changelog
 
+## December 9, 2026: GPU layout search with pipeline parallelism
+
+On GPUs, the tensor-parallel candidates are all sizes up to the GPU count that
+divide the model's attention head count, key-value head count, and
+intermediate size, not only powers of two. The harness prefers a layout that
+leaves room for 16 full-context sequences on each GPU and uses every GPU, and
+adds pipeline parallelism when tensor parallelism alone does not fit or would
+leave GPUs idle. Pipeline stages are sized by the heaviest stage. The 4-bit
+`llama-70b` uses pipeline stages only. The output records `idle_gpus`,
+`kv_headroom_sequences`, and `layout_choice`, and `tuning_version` is 11.
+
+## December 8, 2026: Multi-GPU layout and data-parallel load
+
+On servers with more than one GPU, the harness splits each model across GPUs
+with tensor parallelism and fills the remaining GPUs with data-parallel
+replicas. The maximum concurrency of the load is multiplied by the replica
+count, so each replica gets the load of a single-GPU run. The harness warns
+when `BENCHMARK_VLLM_GPU_TP` exceeds the GPU count. With
+`BENCHMARK_VLLM_KEEP_MODELS=1`, a server that does not become healthy exits
+with code 1.
+
+## December 8, 2026: Per-model runs
+
+`BENCHMARK_VLLM_KEEP_MODELS=1` hands the model files to an external process:
+the harness runs no disk check, weight download, or cache deletion, and exits
+with code 3 when a model stops the ladder. `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC`
+fixes the time budget of each model and workload run. With
+`--probe-only --plan-only`, a started probe server is followed by one JSON line
+with that budget and the models that cannot run on the host. Production uses them to
+run each model in its own container.
+
 ## December 3, 2026: `--models-dir` removed
 
 The `--models-dir` option is removed: the harness always keeps the models in
@@ -11,6 +42,15 @@ Before this change, a `--models-dir` other than `/models` moved only the
 harness's own downloads, its disk checks, and the cache deletion. `vllm serve`
 and GuideLLM still read the cache in `/models`, so they downloaded the weights
 a second time, outside the disk check and the deletion.
+
+## December 1, 2026: Weight download before the server
+
+Before a model's first server starts, the harness downloads the model's weight
+files with `hf download`, outside the server's start timeout. If the download
+fails, the server starts anyway and vLLM downloads the files itself, as
+before. When vLLM downloads the weights itself, the download buffers stay in
+the vLLM worker's memory and reduce the key-value cache budget of the CPU
+backend.
 
 ## November 27, 2026: Disk check and model deletion
 
@@ -30,8 +70,8 @@ every model of a run stayed in the cache, so a host directory mounted on
 replace the image docs' copies of the shared methodology. The notes below are
 from the earlier `README.md`, the maintainers' notes on the harness. They are
 kept as written, for the history of the design. Some of their numbers predate
-the current harness (`tuning_version` 9); the manual describes the current
-rules.
+the harness at the time (`tuning_version` 9); the manual describes the
+current rules.
 
 ### Autoconfig (budget-first)
 

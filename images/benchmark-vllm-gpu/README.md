@@ -36,15 +36,15 @@ on GPUs. In addition, `benchmark-vllm-gpu` has the following limitation:
 
 ## Usage
 
-To run this benchmark on all GPUs, with 4 GiB of shared memory and your
-Hugging Face token:
+To run this benchmark on all GPUs, with 4 GiB of shared memory and a
+Hugging Face access token in `HF_TOKEN`:
 
 ```bash
 docker run --rm --gpus all --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-gpu:main > results.jsonl 2> results.log
 ```
 
-See the manual's [Usage](../../vllm-common/README.md#usage) for the Hugging
-Face token, the model cache, the 2-hour time budget, and the
+See the manual's [Usage](../../vllm-common/README.md#usage) for the
+Hugging Face access token, the model cache, the 2-hour time budget, and the
 [options](../../vllm-common/docs/usage.md#options) and
 [environment variables](../../vllm-common/docs/usage.md#environment-variables)
 that this benchmark takes.
@@ -52,7 +52,8 @@ that this benchmark takes.
 ### GPU Requirements
 
 The [`Dockerfile`](./Dockerfile) builds the image on `vllm/vllm-openai:v0.27.1`
-from Docker Hub. The `:main` tag has variants for AMD64 and Arm64.
+from Docker Hub. The `:main` tag has variants for AMD64 and Arm64; the Arm64
+variant is built but has not run in production.
 
 The host needs the NVIDIA driver and the NVIDIA Container Toolkit for
 `--gpus`.

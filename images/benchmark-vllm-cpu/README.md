@@ -45,7 +45,8 @@ on CPUs. In addition, `benchmark-vllm-cpu` has the following limitation:
 
 ## Usage
 
-To run this benchmark with 4 GiB of shared memory and your Hugging Face token:
+To run this benchmark with 4 GiB of shared memory and a
+Hugging Face access token in `HF_TOKEN`:
 
 ```bash
 docker run --rm --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu:main > results.jsonl 2> results.log
@@ -64,7 +65,7 @@ With `--network host`, the vLLM server listens on port 8000 of the host, so
 that port must be free.
 
 The manual describes
-[the Hugging Face token and the model cache](../../vllm-common/docs/usage.md#hugging-face-access-and-model-cache),
+[the Hugging Face access token and the model cache](../../vllm-common/docs/usage.md#hugging-face-access-and-model-cache),
 [the 2-hour time budget](../../vllm-common/docs/workloads.md#time-budget), and
 the [options](../../vllm-common/docs/usage.md#options) and
 [environment variables](../../vllm-common/docs/usage.md#environment-variables)

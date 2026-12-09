@@ -109,7 +109,7 @@ following:
 
 - **Shared memory:** `--shm-size=4g`, because the vLLM benchmarks fail with
   Docker's default 64 MiB `/dev/shm`.
-- **Hugging Face token:** export your Hugging Face
+- **Hugging Face access token:** export your Hugging Face
   [access token](https://huggingface.co/docs/hub/security-tokens) as
   `HF_TOKEN` in the shell, and pass it with `-e HF_TOKEN`.
 - **GPUs, for `benchmark-vllm-gpu` only:** `--gpus all`, with the NVIDIA

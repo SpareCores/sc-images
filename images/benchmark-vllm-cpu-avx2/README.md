@@ -44,7 +44,8 @@ on CPUs. In addition, `benchmark-vllm-cpu-avx2` has the following limitation:
 
 ## Usage
 
-To run this benchmark with 4 GiB of shared memory and your Hugging Face token:
+To run this benchmark with 4 GiB of shared memory and a
+Hugging Face access token in `HF_TOKEN`:
 
 ```bash
 docker run --rm --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu-avx2:main > results.jsonl 2> results.log
@@ -66,8 +67,8 @@ To check that this image starts on a server type before a full run, use the
 docker run --rm --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu-avx2:main --probe-only
 ```
 
-See the manual's [Usage](../../vllm-common/README.md#usage) for the Hugging
-Face token, the model cache, and the 2-hour time budget.
+See the manual's [Usage](../../vllm-common/README.md#usage) for the
+Hugging Face access token, the model cache, and the 2-hour time budget.
 
 ### Requirements and Versions
 
