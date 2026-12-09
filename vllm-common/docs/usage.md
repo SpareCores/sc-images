@@ -117,7 +117,7 @@ GPU runs, or read differently on each:
 | `avx512` | Whether an AMD64 CPU has AVX-512 (Advanced Vector Extensions 512); `null` on Arm64 | Describes CPU runs; ignore it |
 | `avx2_only_image` | `true` only when `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` is set, as in [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md) | Describes CPU runs; ignore it |
 | `tensor_parallel`, `data_parallel` | The model's split across the NUMA nodes; see [CPU Parallelism](./workloads.md#cpu-parallelism) | The model's split across the GPUs; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
-| `pipeline_parallel` | Always 1 | The number of pipeline stages of one replica; 1 unless tensor parallelism alone does not fit or would leave GPUs idle, and for `llama-70b`, which never uses tensor parallelism, the smallest stage count that fits |
+| `pipeline_parallel` | Always 1 | The number of pipeline stages of one replica; 1 unless tensor parallelism alone does not fit or would leave GPUs idle, and for the non-default `llama-70b`, which never uses tensor parallelism, the smallest stage count that fits |
 | `idle_gpus` | `null` | The GPUs left unused because they do not make another replica |
 | `kv_headroom_sequences` | `null` | The full-context sequences that fit in the key-value cache of one replica, next to the weights |
 | `layout_choice` | `null` | `fits_well` when the layout leaves room for 16 sequences, `fallback` when it is the smallest layout that fits at all, `override` when `BENCHMARK_VLLM_GPU_TP` or `BENCHMARK_VLLM_GPU_DP` set the layout, `none_fits` when no layout fits |
@@ -233,7 +233,7 @@ Pass the following options after the image name. See
 
 | Option | Meaning | Default |
 | --- | --- | --- |
-| `--models` | Hugging Face model IDs, or short names of the [default models](./workloads.md#models), to run instead of the default models, separated by spaces, such as `qwen-0.5b <owner>/<model>`; the non-default `llama-70b-awq` is also a short name | The six default models on GPUs, and the five that run on CPUs |
+| `--models` | Hugging Face model IDs, or short names of the [default models](./workloads.md#models), to run instead of the default models, separated by spaces, such as `qwen-0.5b <owner>/<model>`; the non-default `llama-70b` (bitsandbytes build) is also a short name | The six default models on GPUs, and the five that run on CPUs |
 | `--benchmark-timeout-scale` | Whole number of 1 or more that multiplies the time limits of GuideLLM, but not the 2-hour stop; see [Time Budget](./workloads.md#time-budget) | `1` |
 | `--probe-only` | Start the probe model, wait for its health check, and exit | Off |
 | `--plan-only` | Print the host's resources and whether each model fits in memory, as JSON, without starting vLLM | Off |
@@ -268,7 +268,7 @@ the GPU count or the head counts of the model.
 | `VLLM_CPU_GPU_MEMORY_UTILIZATION` | On CPUs: value of `--gpu-memory-utilization` for each vLLM worker | Computed |
 | `VLLM_CPU_KVCACHE_SPACE` | On CPUs: passed to vLLM, the key-value cache size of its CPU backend in GiB | Unset |
 | `VLLM_CPU_DTYPE` | On CPUs: value of `--dtype` | `bfloat16` or `float32`, depending on the CPU |
-| `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size | The smallest size that divides the attention and key-value heads of the model and leaves room for 16 sequences in each GPU, else the smallest that fits; ignored for `llama-70b`; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
+| `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size | The smallest size that divides the attention and key-value heads of the model and leaves room for 16 sequences in each GPU, else the smallest that fits; ignored for the non-default `llama-70b`; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
 | `BENCHMARK_VLLM_GPU_DP`, `VLLM_GPU_DATA_PARALLEL_SIZE` | On GPUs: data-parallel size | The GPU count divided by the tensor-parallel size times the pipeline-parallel size |
 | `VLLM_GPU_MEMORY_UTILIZATION` | On GPUs: value of `--gpu-memory-utilization`, also used by the memory fit check | `1 - 3 GiB / memory of the smallest GPU`, rounded down to 2 decimals, at most `0.92` and at least `0.5`; see [GPU Memory Fit](./workloads.md#gpu-memory-fit) |
 | `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC` | Fixed time budget of each model and workload run in seconds, instead of the one computed from the models of this run | Computed |

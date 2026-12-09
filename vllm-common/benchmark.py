@@ -227,6 +227,19 @@ DEFAULT_MODELS: list[ModelSpec] = [
         14.0,
         num_attention_heads=40,
     ),
+    # AWQ INT4 (group size 128): vLLM picks the Marlin kernels itself and allows tensor parallelism.
+    ModelSpec(
+        "llama-70b-awq",
+        "casperhansen/llama-3.3-70b-instruct-awq",
+        70.0,
+        memory_gb=40.0,
+        gpu_only=True,
+    ),
+]
+
+# Models that run only when `--models` names them, not in the default ladder.
+EXTRA_MODELS: list[ModelSpec] = [
+    # bitsandbytes 4-bit: pipeline parallelism only, no tensor parallelism.
     ModelSpec(
         "llama-70b",
         "unsloth/Llama-3.3-70B-Instruct-bnb-4bit",
@@ -238,18 +251,6 @@ DEFAULT_MODELS: list[ModelSpec] = [
             "--load-format",
             "bitsandbytes",
         ),
-    ),
-]
-
-# Models that run only when `--models` names them, not in the default ladder.
-EXTRA_MODELS: list[ModelSpec] = [
-    # AWQ INT4 (group size 128): vLLM picks the Marlin kernels itself and allows tensor parallelism.
-    ModelSpec(
-        "llama-70b-awq",
-        "casperhansen/llama-3.3-70b-instruct-awq",
-        70.0,
-        memory_gb=40.0,
-        gpu_only=True,
     ),
 ]
 

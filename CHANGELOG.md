@@ -19,10 +19,11 @@ Fixes:
   32 GB GPUs went from 15 to 207-370 output tokens per second at the sweep maximum
   on `chat` and `rag`, and to 70 on `long`; fast models keep their stages;
   `tuning_version` is 12
-- `benchmark-vllm-gpu`: the non-default model `llama-70b-awq`
-  (`casperhansen/llama-3.3-70b-instruct-awq`, AWQ with Marlin kernels) runs with
-  `--models llama-70b-awq` and can use tensor parallelism; it is not in the default
-  list
+- `benchmark-vllm-gpu`: the default 70B model is `llama-70b-awq`
+  (`casperhansen/llama-3.3-70b-instruct-awq`, AWQ with Marlin kernels, tensor
+  parallelism allowed) instead of the bitsandbytes build; `llama-70b`
+  (`unsloth/Llama-3.3-70B-Instruct-bnb-4bit`) is no longer in the default list and
+  runs with `--models llama-70b`
 - `benchmark-vllm-gpu`: on servers with several GPUs, the tensor-parallel size is the
   smallest layout (tensor-parallel size: any size up to the GPU count that divides
   the head counts, not only 1, 2, 4 and 8) that leaves room for 16 full-context

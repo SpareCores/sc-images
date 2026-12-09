@@ -30,28 +30,28 @@ The six default models run from smallest to largest:
 | `gemma-2b` | `google/gemma-2-2b-it` | 2 billion | 8 |
 | `llama-8b` | `meta-llama/Llama-3.1-8B-Instruct` | 8 billion | 32 |
 | `phi-4` | `microsoft/phi-4` | 14 billion | 40 |
-| `llama-70b` | `unsloth/Llama-3.3-70B-Instruct-bnb-4bit` | 70 billion | From its `config.json` |
+| `llama-70b-awq` | `casperhansen/llama-3.3-70b-instruct-awq` | 70 billion | From its `config.json` |
 
 The `gemma-2b` and `llama-8b` models are gated models; see
 [Hugging Face Access and Model Cache](./usage.md#hugging-face-access-and-model-cache).
 The head counts above are fallbacks: the harness reads each model's head count
 from its `config.json` on Hugging Face first.
 
-The `llama-70b` model is 4-bit quantized with `bitsandbytes`, and vLLM serves
-it with `--quantization bitsandbytes --load-format bitsandbytes`. The harness
-treats these serve options as GPU-only, so it never runs that model on CPUs,
-where five default models run.
+The `llama-70b-awq` model is 4-bit quantized with AWQ, which vLLM serves with
+its Marlin kernels, without extra serve options. It can use tensor parallelism,
+and it runs on GPUs only, so five default models run on CPUs.
 
 The `--models` option replaces this list with Hugging Face model IDs or the
 short names above, or the short name of a model outside the default list:
 
 | Short name | Hugging Face model | Parameters |
 | --- | --- | --- |
-| `llama-70b-awq` | `casperhansen/llama-3.3-70b-instruct-awq` | 70 billion |
+| `llama-70b` | `unsloth/Llama-3.3-70B-Instruct-bnb-4bit` | 70 billion |
 
-The `llama-70b-awq` model is 4-bit quantized with AWQ, which vLLM serves with
-its Marlin kernels, without extra serve options. Unlike `llama-70b`, it can use
-tensor parallelism, and it runs on GPUs only.
+The `llama-70b` model is 4-bit quantized with `bitsandbytes`, and vLLM serves
+it with `--quantization bitsandbytes --load-format bitsandbytes`. The harness
+treats these serve options as GPU-only, so it never runs that model on CPUs.
+Unlike `llama-70b-awq`, it cannot use tensor parallelism.
 
 ## Run Sequence
 
@@ -299,9 +299,10 @@ The harness picks it for each workload's context length as follows:
   vLLM also accepts more ranks than key-value heads, but the harness does not
   use that. The pipeline-parallel size is any size up to the GPU count and the
   layer count. A layout's *world size* is its tensor-parallel size times its
-  pipeline-parallel size. The 4-bit `llama-70b` is quantized with
-  `bitsandbytes`, and vLLM does not support tensor parallelism for such a
-  pre-quantized checkpoint, so it uses pipeline stages only.
+  pipeline-parallel size. The 4-bit `llama-70b`, which only `--models`
+  selects, is quantized with `bitsandbytes`, and vLLM does not support tensor
+  parallelism for such a pre-quantized checkpoint, so it uses pipeline stages
+  only.
 - **Choice:** a layout *fits well* when each GPU holds its share of the weights
   plus the key-value cache of 16 full-context sequences (see
   [GPU Memory Fit](#gpu-memory-fit)). 16 is the lower bound of the
@@ -351,7 +352,7 @@ as two replicas with a tensor-parallel size of 2. On eight 24 GB GPUs with an
 leave three GPUs idle, so it runs as two replicas of tensor-parallel size 2
 times two pipeline stages. On three 16 GB GPUs, no
 tensor-parallel size fits `phi-4`, so it runs with `--pipeline-parallel-size 3`.
-`llama-70b` on eight 141 GB GPUs fits on one GPU and runs as eight replicas.
+`llama-70b-awq` on eight 141 GB GPUs fits on one GPU and runs as eight replicas.
 
 ## CPU Memory Fit
 
@@ -424,7 +425,7 @@ cannot be read and `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is unset, the
 model is skipped.
 
 For example, on the `g5.16xlarge`, whose A10G GPU has 22 GiB of memory,
-`phi-4` and `llama-70b` were skipped for insufficient memory
+`phi-4` and `llama-70b-awq` were skipped for insufficient memory
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/g5.16xlarge/0/vllm/stderr)).
 Run the image with `--plan-only` to see the plan of each model on a host.
 

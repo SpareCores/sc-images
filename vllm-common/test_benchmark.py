@@ -17,8 +17,8 @@ QWEN = b.DEFAULT_MODELS[1]
 GEMMA = b.DEFAULT_MODELS[2]
 LLAMA8 = b.DEFAULT_MODELS[3]
 PHI4 = b.DEFAULT_MODELS[4]
-LLAMA70 = b.DEFAULT_MODELS[5]
-AWQ70 = b.EXTRA_MODELS[0]
+AWQ70 = b.DEFAULT_MODELS[5]
+LLAMA70 = b.EXTRA_MODELS[0]  # bitsandbytes build, only selectable with --models
 
 ENV_KEYS = (
     "BENCHMARK_VLLM_VCPUS",
@@ -376,7 +376,7 @@ class CpuScalingTest(unittest.TestCase):
                 "gemma-2b",
                 "llama-8b",
                 "phi-4",
-                "llama-70b",
+                "llama-70b-awq",
             ],
         )
 
@@ -475,7 +475,7 @@ class CpuScalingTest(unittest.TestCase):
             mock.patch.object(b, "model_metadata", lambda _spec: metadata),
             mock.patch.object(b, "gpu_info", lambda: gpu),
         ):
-            plan = b.model_host_plan(b.DEFAULT_MODELS[-1], "gpu")
+            plan = b.model_host_plan(LLAMA70, "gpu")
             self.assertTrue(plan["runnable"])
             # 48 GiB of weights need 3 of the 24 GB GPUs; 3 and 4 stages both fit.
             self.assertEqual(
@@ -759,14 +759,12 @@ def fake_gpus(count: int, vram_gb: float) -> dict[str, object]:
 # serves every model with TP 1 and no PP or DP, except for the (model, VRAM GB, max_model_len)
 # triples that do not fit and are skipped.
 SINGLE_GPU_SKIPPED = {
-    ("llama-70b", 16, 2048),
-    ("llama-70b", 16, 4096),
-    ("llama-70b", 16, 8192),
-    ("llama-70b", 24, 2048),
-    ("llama-70b", 24, 4096),
-    ("llama-70b", 24, 8192),
-    ("llama-70b", 48, 4096),
-    ("llama-70b", 48, 8192),
+    ("llama-70b-awq", 16, 2048),
+    ("llama-70b-awq", 16, 4096),
+    ("llama-70b-awq", 16, 8192),
+    ("llama-70b-awq", 24, 2048),
+    ("llama-70b-awq", 24, 4096),
+    ("llama-70b-awq", 24, 8192),
     ("llama-8b", 16, 2048),
     ("llama-8b", 16, 4096),
     ("llama-8b", 16, 8192),
@@ -779,19 +777,19 @@ SINGLE_GPU_SKIPPED = {
 }
 
 # Expected (tp, pp, dp) per GPU shape (count, VRAM GB) at max_model_len 2048, in the order of
-# DEFAULT_MODELS: smol-135m, qwen-0.5b, gemma-2b, llama-8b, phi-4, llama-70b. None is a skip.
+# DEFAULT_MODELS: smol-135m, qwen-0.5b, gemma-2b, llama-8b, phi-4, llama-70b-awq. None is a skip.
 LAYOUT_TABLE = {
     (1, 16): [(1, 1, 1), (1, 1, 1), (1, 1, 1), None, None, None],
     (1, 24): [(1, 1, 1), (1, 1, 1), (1, 1, 1), (1, 1, 1), None, None],
-    (2, 24): [(1, 1, 2), (1, 1, 2), (1, 1, 2), (1, 1, 2), (2, 1, 1), None],
+    (2, 24): [(1, 1, 2), (1, 1, 2), (1, 1, 2), (1, 1, 2), (2, 1, 1), (2, 1, 1)],
     (3, 16): [(1, 1, 3), (1, 1, 3), (1, 1, 3), (1, 3, 1), (1, 3, 1), None],
-    (4, 22): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2), (1, 4, 1)],
-    (4, 32): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (1, 2, 2)],
-    (4, 48): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 2, 2)],
-    (8, 24): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (2, 1, 4), (1, 4, 2)],
+    (4, 22): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2), (4, 1, 1)],
+    (4, 32): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2)],
+    (4, 48): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2)],
+    (8, 24): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (2, 1, 4), (4, 1, 2)],
     (8, 80): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
     (8, 141): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
-    (16, 40): [(1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 2, 8)],
+    (16, 40): [(1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 1, 16), (2, 1, 8)],
 }
 
 
@@ -1090,11 +1088,13 @@ class GpuLayoutTest(unittest.TestCase):
             tuning = b.compute_tuning("gpu", SMOL, chat_budget(), max_model_len=2048)
         self.assertEqual(tuning.max_concurrency, 50)
 
-    def test_awq_model_is_selected_by_name_or_id_but_not_in_the_ladder(self) -> None:
-        self.assertNotIn(AWQ70, b.DEFAULT_MODELS)
-        for name in (AWQ70.short_name, AWQ70.model_id):
-            with mock.patch.object(b.cli_args, "models", [name]):
-                self.assertEqual(b.requested_models(), [AWQ70])
+    def test_awq_model_is_the_default_70b_and_bitsandbytes_is_selected_by_name_or_id(self) -> None:
+        self.assertIn(AWQ70, b.DEFAULT_MODELS)
+        self.assertNotIn(LLAMA70, b.DEFAULT_MODELS)
+        for spec in (AWQ70, LLAMA70):
+            for name in (spec.short_name, spec.model_id):
+                with mock.patch.object(b.cli_args, "models", [name]):
+                    self.assertEqual(b.requested_models(), [spec])
 
     def test_awq_model_uses_tensor_parallelism_where_bitsandbytes_cannot(self) -> None:
         self.assertEqual(self.layout(AWQ70, 4, 32), (2, 1, 2))
