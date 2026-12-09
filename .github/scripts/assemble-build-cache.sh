@@ -2,8 +2,8 @@
 # Emit BuildKit cache import/export specs (registry + GHA) for build-level.yml.
 #
 # Usage: assemble-build-cache.sh <folder> <arch> <rt_consumer> <has_prepare> <force_rebuild>
-# With MAINTENANCE_TAG set (tag/<folder>/<tag> branches) the cache and the published
-# image of that tag replace the main ones, so main's cache stays untouched.
+# On maintenance branches (tag/<folder>/<tag>) the cache and the published image of
+# that tag replace the main ones, so main's cache stays untouched.
 # Writes multiline cache_from and cache_to to GITHUB_OUTPUT when set.
 set -euo pipefail
 
@@ -33,10 +33,12 @@ if [ "$has_prepare" = "true" ]; then
   fi
 fi
 
-if [ -n "${MAINTENANCE_TAG:-}" ]; then
-  scope="${scope}-${MAINTENANCE_TAG}"
-  registry_ref="${registry}/sparecores/${folder}:buildcache-${MAINTENANCE_TAG}-${arch}"
-  published_ref="${registry}/sparecores/${folder}:${MAINTENANCE_TAG}-${arch}"
+maintenance="$("$(dirname "$0")/maintenance-branch.sh")"
+read -r _ maintenance_tag <<< "$maintenance"
+if [ -n "$maintenance_tag" ]; then
+  scope="${scope}-${maintenance_tag}"
+  registry_ref="${registry}/sparecores/${folder}:buildcache-${maintenance_tag}-${arch}"
+  published_ref="${registry}/sparecores/${folder}:${maintenance_tag}-${arch}"
 else
   registry_ref="${registry}/sparecores/${folder}:buildcache-${arch}"
   published_ref="${registry}/sparecores/${folder}:main-${arch}"

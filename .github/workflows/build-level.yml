@@ -65,7 +65,6 @@ jobs:
       TRACKER_JOB_NAME: ${{ matrix.name }}
       TRACKER_TASK_NAME: ${{ matrix.folder }}
       TRACKER_STAGE_NAME: ${{ github.workflow }}
-      TRACKER_CONTAINER_IMAGE: ghcr.io/sparecores/${{ matrix.folder }}:main-${{ matrix.arch }}
       SENTINEL_API_TOKEN: ${{ secrets.SENTINEL_API_TOKEN }}
     steps:
       # Prepare hooks hand the build context to BuildKit root-owned so its cache
@@ -85,11 +84,14 @@ jobs:
       - name: Resolve image tags
         id: tags
         run: |
+          tags="$(bash "${{ github.workspace }}/.github/scripts/resolve-image-tags.sh" "${{ matrix.folder }}" "${{ matrix.arch }}")"
           {
             echo 'tags<<EOF'
-            bash "${{ github.workspace }}/.github/scripts/resolve-image-tags.sh" "${{ matrix.folder }}" "${{ matrix.arch }}"
+            echo "$tags"
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
+          # resource-tracker labels the run with the first tag (:main, or the maintenance tag)
+          echo "TRACKER_CONTAINER_IMAGE=$(head -n 1 <<< "$tags")" >> "$GITHUB_ENV"
       - name: Install resource-tracker
         run: bash "${{ github.workspace }}/.github/scripts/install-resource-tracker.sh"
       - name: Set up zram swap
@@ -183,7 +185,6 @@ jobs:
         id: cache
         env:
           REGISTRY: ${{ env.REGISTRY }}
-          MAINTENANCE_TAG: ${{ startsWith(github.ref_name, 'tag/') && steps.cfg.outputs.tag || '' }}
         run: |
           bash "${{ github.workspace }}/.github/scripts/assemble-build-cache.sh" \
             "${{ matrix.folder }}" \
@@ -241,9 +242,10 @@ jobs:
       - name: Resolve image tags
         id: tags
         run: |
+          tags="$(bash "${{ github.workspace }}/.github/scripts/resolve-image-tags.sh" "${{ matrix.folder }}")"
           {
             echo 'tags<<EOF'
-            bash "${{ github.workspace }}/.github/scripts/resolve-image-tags.sh" "${{ matrix.folder }}"
+            echo "$tags"
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
       - name: Create manifest from per-arch images

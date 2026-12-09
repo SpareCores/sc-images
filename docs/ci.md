@@ -48,14 +48,22 @@ alone; they reach `:<TAG>` through `main`.
 
 ### Guard
 
-[`check-image-tags.sh`](../.github/scripts/check-image-tags.sh) fails when a commit
-changes a `TAG` file to a value that already exists in GHCR for that image, so a
-frozen tag is never moved by a new `TAG` value. It runs on every pull request
-([`check-image-tags.yml`](../.github/workflows/check-image-tags.yml)) and before the
-builds of every push to `main`. A `TAG` that keeps its value is not checked, so it
+[`check-image-tags.sh`](../.github/scripts/check-image-tags.sh) stops a frozen tag from
+being pushed again. For each `TAG` whose `:<TAG>` already exists in GHCR, it reads the
+`org.opencontainers.image.revision` label of that image and passes only when that
+commit is an ancestor of the checked commit and the `TAG` file has not changed since.
+Otherwise the tag was frozen (the value moved away and came back, or was set to an
+older value), or was built on a maintenance branch, and the check fails. A tag that
+does not exist yet, including one of a folder that has not been published yet, passes.
+
+It runs on every pull request
+([`check-image-tags.yml`](../.github/workflows/check-image-tags.yml)), on the `TAG`
+files the PR changed, and before the builds of every push to `main`, on all `TAG`
+files, so it does not depend on the PR check having passed. An invalid `TAG` file or a
+registry error in any folder blocks all builds on `main`. A `TAG` that keeps its value
 keeps pushing, including on force-rebuilds and manual runs. Re-running a whole push
-workflow after the build published a new `TAG` value fails the guard; re-run only
-the failed jobs instead.
+workflow after a build published a new `TAG` value passes, because that image was built
+from this commit.
 
 ### Fixing a Frozen Tag
 
@@ -66,6 +74,9 @@ with the fix committed on top. A push to it, or a manual run on it, builds only
 `<folder>` and publishes only `:<TAG>`, `:<TAG>-amd64` and `:<TAG>-arm64`, never
 `:main`. It overwrites the existing tag, which is the point of the branch. The
 build fails when `images/<folder>/TAG` does not equal `<TAG>` in the branch name.
+Do not use a maintenance branch for the tag that `main` still publishes (the `TAG`
+file of `main` has that value): the guard then fails the next push to `main`, because
+the image was built from a commit outside its history. Fix such an image on `main`.
 The branch has its own build cache (`buildcache-<TAG>-<arch>`), so `main`'s is
 untouched.
 

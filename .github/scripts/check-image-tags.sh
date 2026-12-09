@@ -1,50 +1,71 @@
 #!/usr/bin/env bash
 # Guard against moving a frozen release tag.
 #
-# Usage: check-image-tags.sh <base-sha> <head-sha>   (run from repo root, full history)
+# Usage: check-image-tags.sh [<base-sha>]   (run from repo root, full history, HEAD checked out)
 #
-# Fails when a TAG file is invalid, or when the changes since the merge base of the two
-# commits set a TAG to a value that already exists in the registry for that image.
-# TAG files that keep their value are not checked against the registry, so they keep
-# pushing. Missing base commits (new branches, force pushes) skip the registry check.
+# Checks the TAG files of all folders, or with a base commit only those changed since its
+# merge base with HEAD (pull requests: main moves on while the PR is open). A TAG whose
+# image tag already exists in the registry passes only when that image was built from a
+# commit that is an ancestor of HEAD, with no change of the TAG file since. Otherwise the
+# tag was frozen, or built on a maintenance branch, and must not be pushed again.
 set -euo pipefail
 
-base="${1:?base sha required}"
-head="${2:?head sha required}"
 images_dir="${IMAGES_DIR:-images}"
 registry="${REGISTRY:-ghcr.io}"
+owner="${GITHUB_REPOSITORY_OWNER:-sparecores}"
 scripts="$(cd "$(dirname "$0")" && pwd)"
 status=0
 
-# Every TAG file must be valid, changed or not.
-for file in "$images_dir"/*/TAG; do
-  [ -f "$file" ] || continue
-  folder="$(basename "$(dirname "$file")")"
-  "$scripts/read-image-tag.sh" "$folder" > /dev/null || status=1
-done
-
-if ! merge_base="$(git merge-base "$base" "$head" 2> /dev/null)"; then
-  echo "::warning::no merge base of $base and $head; skipping the registry check" >&2
-  exit "$status"
+if [ -n "${1:-}" ]; then
+  files="$(git diff --name-only "$(git merge-base "$1" HEAD)" HEAD -- "$images_dir/*/TAG")"
+else
+  files="$(git ls-files "$images_dir/*/TAG")"
 fi
 
-while IFS= read -r file; do
-  [ -f "$file" ] || continue # TAG file removed
-  folder="$(basename "$(dirname "$file")")"
-  new="$("$scripts/read-image-tag.sh" "$folder" 2> /dev/null)" || continue # reported above
-  old="$(git show "$merge_base:$file" 2> /dev/null | tr -d '\r' | sed 's/[[:space:]]*$//' || true)"
-  [ "$new" != "$old" ] || continue
+fail() {
+  echo "::error file=$file::$1" >&2
+  status=1
+}
 
-  ref="$registry/sparecores/$folder:$new"
+# Print the commit an image tag was built from; fails when the tag does not exist.
+image_revision() {
+  local arch out
+  for arch in amd64 arm64; do
+    out="$(docker buildx imagetools inspect "$1-$arch" --format '{{json .Image}}' 2>&1)" || continue
+    jq -r '.config.Labels["org.opencontainers.image.revision"] // empty' <<< "$out"
+    return
+  done
+  return 1
+}
+
+# A missing package makes the registry answer 403 instead of 404.
+package_missing() {
+  local out
+  out="$(gh api "orgs/$owner/packages/container/$1" 2>&1)" || true
+  grep -q 'HTTP 404' <<< "$out"
+}
+
+while IFS= read -r file; do
+  [ -f "$file" ] || continue
+  folder="$(basename "$(dirname "$file")")"
+  tag="$("$scripts/read-image-tag.sh" "$folder")" || { status=1; continue; }
+  ref="$registry/$owner/$folder:$tag"
+
   if out="$(docker buildx imagetools inspect "$ref" 2>&1)"; then
-    echo "::error file=$file::tag '$new' of $folder already exists in the registry; choose a new value (fix a frozen tag on a tag/$folder/$new branch)" >&2
-    status=1
-  elif grep -qi 'not found' <<< "$out"; then
+    rev="$(image_revision "$ref")"
+    if [ -z "$rev" ]; then
+      fail "cannot read the revision label of $ref"
+    elif git merge-base --is-ancestor "$rev" HEAD 2> /dev/null && [ -z "$(git log "$rev..HEAD" -- "$file")" ]; then
+      echo "$ref follows main (built from $rev)"
+    else
+      fail "tag '$tag' of $folder is frozen (built from $rev); choose a new value, or fix it on a tag/$folder/$tag branch"
+    fi
+  elif grep -qi 'not found' <<< "$out" || package_missing "$folder"; then
     echo "$ref is free"
   else
-    echo "::error file=$file::cannot check whether $ref exists: $out" >&2
-    status=1
+    echo "$out" >&2
+    fail "cannot check whether $ref exists"
   fi
-done < <(git diff --name-only "$merge_base" "$head" -- "$images_dir/*/TAG")
+done <<< "$files"
 
 exit "$status"

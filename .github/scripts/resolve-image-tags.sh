@@ -17,23 +17,20 @@ image="${REGISTRY:-ghcr.io}/sparecores/$folder"
 scripts="$(cd "$(dirname "$0")" && pwd)"
 
 file_tag="$("$scripts/read-image-tag.sh" "$folder")"
+maintenance="$("$scripts/maintenance-branch.sh")"
+read -r _ maintenance_tag <<< "$maintenance"
 
-if [[ "$ref" =~ ^tag/([^/]+)/([^/]+)$ ]]; then
-  branch_folder="${BASH_REMATCH[1]}"
-  tags=("${BASH_REMATCH[2]}")
-  if [ "$branch_folder" != "$folder" ]; then
-    echo "::error::branch '$ref' builds only images/$branch_folder, not '$folder'" >&2
-    exit 1
-  fi
-  if [ "$file_tag" != "${tags[0]}" ]; then
-    echo "::error::branch '$ref' needs images/$folder/TAG to contain '${tags[0]}', found '${file_tag}'" >&2
+if [ -n "$maintenance_tag" ]; then
+  tags=("$maintenance_tag")
+  if [ "$file_tag" != "$maintenance_tag" ]; then
+    echo "::error::branch '$ref' needs images/$folder/TAG to contain '$maintenance_tag', found '$file_tag'" >&2
     exit 1
   fi
 elif [ "$ref" = main ]; then
   tags=(main)
   [ -n "$file_tag" ] && tags+=("$file_tag")
 else
-  tags=("$(printf '%s' "$ref" | tr -c 'A-Za-z0-9_.-\n' '-')")
+  tags=("$(printf '%s' "$ref" | tr -cs 'A-Za-z0-9_.-' '-')")
 fi
 
 for tag in "${tags[@]}"; do
