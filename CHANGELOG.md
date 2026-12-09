@@ -9,6 +9,28 @@ Improvements:
 
 Fixes:
 
+- `benchmark-vllm-gpu`: the GPU memory fraction (`--gpu-memory-utilization`, also used
+  by the fit check) leaves a fixed 3 GiB per GPU instead of 8%: `1 - 3 GiB / memory of
+  the smallest GPU`, rounded down, at most 0.92, at least 0.5; `llama-70b-awq` ran out
+  of memory at startup on four L4 with 0.92. **This changes results**: on 24 GB GPUs
+  (0.86) and 32 GB GPUs (0.90) the key-value cache shrinks, `max_num_seqs` drops
+  for models that the memory limits (for example `llama-8b` on one L4), and a few
+  layouts change (`gemma-2b` with the `long` workload on 24 GB GPUs, `llama-70b` with
+  the `chat` workload on four 32 GB GPUs: two pipeline stages with two replicas
+  become four stages); 48 GB and 80 GB GPUs are unchanged
+- `benchmark-vllm-gpu`: before GuideLLM, a probe measures how long `max_num_seqs`
+  requests per replica take together (`probe_latency_sec` in `tuning`), and each stage
+  lasts at least 5 times that, so slow models complete requests in the throughput
+  stage; the sweep shrinks to keep the run budget (two stages at least) and may
+  exceed it by up to 600 seconds per run; stages never shorten; `llama-70b` on four
+  32 GB GPUs went from 15 to 207-370 output tokens per second at the sweep maximum
+  on `chat` and `rag`, and to 70 on `long`; fast models keep their stages;
+  `tuning_version` is 12
+- `benchmark-vllm-gpu`: the default 70B model is `llama-70b-awq`
+  (`casperhansen/llama-3.3-70b-instruct-awq`, AWQ with Marlin kernels, tensor
+  parallelism allowed) instead of the bitsandbytes build; `llama-70b`
+  (`unsloth/Llama-3.3-70B-Instruct-bnb-4bit`) is no longer in the default list and
+  runs with `--models llama-70b`
 - `benchmark-vllm-gpu`: on servers with several GPUs, the tensor-parallel size is the
   smallest layout (tensor-parallel size: any size up to the GPU count that divides
   the head counts, not only 1, 2, 4 and 8) that leaves room for 16 full-context

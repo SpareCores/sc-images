@@ -78,13 +78,14 @@ image:
   counts and leaves room in each GPU for 16 full-context sequences, preferring
   layouts that use every GPU, or else the smallest that fits at all. When
   tensor parallelism alone does not fit or wastes GPUs, it adds pipeline
-  parallelism. The 4-bit 70B model,
-  [`llama-70b`](./docs/workloads.md#models), uses pipeline parallelism only.
+  parallelism. The 4-bit
+  `bitsandbytes` 70B model, [`llama-70b`](./docs/workloads.md#models), which
+  only `--models` selects, uses pipeline parallelism only.
   One copy of the model runs on each remaining group of GPUs, as data
   parallelism.
 - **[Skipped Models and Workloads](./docs/workloads.md#cpu-memory-fit):** A
   model or workload that does not fit in the memory it would use, of each NUMA
-  node on CPUs or of each GPU on GPUs, is skipped. The 4-bit `llama-70b`
+  node on CPUs or of each GPU on GPUs, is skipped. The 4-bit `llama-70b-awq`
   model and the
   [`long`](./docs/workloads.md#prompt-and-output-lengths) workload never run
   on CPUs. The run still exits with code 0 as long as another model or
@@ -145,7 +146,7 @@ and their defaults:
 - `VLLM_CPU_DTYPE` overrides the data type on CPUs, which is `bfloat16` or
   `float32` by default, depending on the CPU.
 - `VLLM_GPU_MEMORY_UTILIZATION` sets the fraction of each GPU's memory that
-  vLLM may use (default: 0.92).
+  vLLM may use (default: 3 GiB less than the smallest GPU's memory, at most 0.92).
 - `--plan-only` prints the host's resources and whether each model fits in
   memory, as JSON, without starting vLLM.
 - `--version` prints the pinned versions, `vllm=0.27.1 guidellm=0.7.3`, and

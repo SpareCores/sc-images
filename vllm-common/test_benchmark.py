@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
+import http.client
+import json
 import os
 import unittest
 from unittest import mock
@@ -15,7 +17,8 @@ QWEN = b.DEFAULT_MODELS[1]
 GEMMA = b.DEFAULT_MODELS[2]
 LLAMA8 = b.DEFAULT_MODELS[3]
 PHI4 = b.DEFAULT_MODELS[4]
-LLAMA70 = b.DEFAULT_MODELS[5]
+AWQ70 = b.DEFAULT_MODELS[5]
+LLAMA70 = b.EXTRA_MODELS[0]  # bitsandbytes build, only selectable with --models
 
 ENV_KEYS = (
     "BENCHMARK_VLLM_VCPUS",
@@ -373,7 +376,7 @@ class CpuScalingTest(unittest.TestCase):
                 "gemma-2b",
                 "llama-8b",
                 "phi-4",
-                "llama-70b",
+                "llama-70b-awq",
             ],
         )
 
@@ -472,7 +475,7 @@ class CpuScalingTest(unittest.TestCase):
             mock.patch.object(b, "model_metadata", lambda _spec: metadata),
             mock.patch.object(b, "gpu_info", lambda: gpu),
         ):
-            plan = b.model_host_plan(b.DEFAULT_MODELS[-1], "gpu")
+            plan = b.model_host_plan(LLAMA70, "gpu")
             self.assertTrue(plan["runnable"])
             # 48 GiB of weights need 3 of the 24 GB GPUs; 3 and 4 stages both fit.
             self.assertEqual(
@@ -707,6 +710,7 @@ MODEL_CONFIGS = {
     "meta-llama/Llama-3.1-8B-Instruct": (15.0, 32, 32, 8, 4096),
     "microsoft/phi-4": (27.3, 40, 40, 10, 5120),
     "unsloth/Llama-3.3-70B-Instruct-bnb-4bit": (39.0, 80, 64, 8, 8192),
+    "casperhansen/llama-3.3-70b-instruct-awq": (37.0, 80, 64, 8, 8192),
 }
 
 
@@ -718,6 +722,7 @@ MODEL_EXTRAS = {
     "meta-llama/Llama-3.1-8B-Instruct": (14336, 128256, False),
     "microsoft/phi-4": (17920, 100352, False),
     "unsloth/Llama-3.3-70B-Instruct-bnb-4bit": (28672, 128256, False),
+    "casperhansen/llama-3.3-70b-instruct-awq": (28672, 128256, False),
 }
 
 
@@ -754,14 +759,12 @@ def fake_gpus(count: int, vram_gb: float) -> dict[str, object]:
 # serves every model with TP 1 and no PP or DP, except for the (model, VRAM GB, max_model_len)
 # triples that do not fit and are skipped.
 SINGLE_GPU_SKIPPED = {
-    ("llama-70b", 16, 2048),
-    ("llama-70b", 16, 4096),
-    ("llama-70b", 16, 8192),
-    ("llama-70b", 24, 2048),
-    ("llama-70b", 24, 4096),
-    ("llama-70b", 24, 8192),
-    ("llama-70b", 48, 4096),
-    ("llama-70b", 48, 8192),
+    ("llama-70b-awq", 16, 2048),
+    ("llama-70b-awq", 16, 4096),
+    ("llama-70b-awq", 16, 8192),
+    ("llama-70b-awq", 24, 2048),
+    ("llama-70b-awq", 24, 4096),
+    ("llama-70b-awq", 24, 8192),
     ("llama-8b", 16, 2048),
     ("llama-8b", 16, 4096),
     ("llama-8b", 16, 8192),
@@ -774,19 +777,19 @@ SINGLE_GPU_SKIPPED = {
 }
 
 # Expected (tp, pp, dp) per GPU shape (count, VRAM GB) at max_model_len 2048, in the order of
-# DEFAULT_MODELS: smol-135m, qwen-0.5b, gemma-2b, llama-8b, phi-4, llama-70b. None is a skip.
+# DEFAULT_MODELS: smol-135m, qwen-0.5b, gemma-2b, llama-8b, phi-4, llama-70b-awq. None is a skip.
 LAYOUT_TABLE = {
     (1, 16): [(1, 1, 1), (1, 1, 1), (1, 1, 1), None, None, None],
     (1, 24): [(1, 1, 1), (1, 1, 1), (1, 1, 1), (1, 1, 1), None, None],
-    (2, 24): [(1, 1, 2), (1, 1, 2), (1, 1, 2), (1, 1, 2), (2, 1, 1), None],
+    (2, 24): [(1, 1, 2), (1, 1, 2), (1, 1, 2), (1, 1, 2), (2, 1, 1), (2, 1, 1)],
     (3, 16): [(1, 1, 3), (1, 1, 3), (1, 1, 3), (1, 3, 1), (1, 3, 1), None],
-    (4, 22): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2), (1, 4, 1)],
-    (4, 32): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (1, 2, 2)],
-    (4, 48): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 2, 2)],
-    (8, 24): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (2, 1, 4), (1, 4, 2)],
+    (4, 22): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2), (4, 1, 1)],
+    (4, 32): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2)],
+    (4, 48): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2)],
+    (8, 24): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (2, 1, 4), (4, 1, 2)],
     (8, 80): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
     (8, 141): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
-    (16, 40): [(1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 2, 8)],
+    (16, 40): [(1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 1, 16), (2, 1, 8)],
 }
 
 
@@ -799,6 +802,8 @@ class GpuLayoutTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         for key in ENV_KEYS + ("VLLM_GPU_MEMORY_UTILIZATION", "BENCHMARK_VLLM_WORKLOADS"):
             os.environ.pop(key, None)
+        # the layout tables below were found with the flat 0.92; the size-based default has its own test
+        os.environ["VLLM_GPU_MEMORY_UTILIZATION"] = "0.92"
         patcher = mock.patch.object(b, "model_metadata", fake_metadata)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -1082,6 +1087,162 @@ class GpuLayoutTest(unittest.TestCase):
         ):
             tuning = b.compute_tuning("gpu", SMOL, chat_budget(), max_model_len=2048)
         self.assertEqual(tuning.max_concurrency, 50)
+
+    def test_awq_model_is_the_default_70b_and_bitsandbytes_is_selected_by_name_or_id(self) -> None:
+        self.assertIn(AWQ70, b.DEFAULT_MODELS)
+        self.assertNotIn(LLAMA70, b.DEFAULT_MODELS)
+        for spec in (AWQ70, LLAMA70):
+            for name in (spec.short_name, spec.model_id):
+                with mock.patch.object(b.cli_args, "models", [name]):
+                    self.assertEqual(b.requested_models(), [spec])
+
+    def test_awq_model_uses_tensor_parallelism_where_bitsandbytes_cannot(self) -> None:
+        self.assertEqual(self.layout(AWQ70, 4, 32), (2, 1, 2))
+        self.assertEqual(self.layout(LLAMA70, 4, 32), (1, 2, 2))
+        self.assertEqual(self.layout(AWQ70, 4, 24), (4, 1, 1))
+
+    def test_memory_fraction_keeps_a_fixed_headroom_on_small_gpus(self) -> None:
+        # torch's total memory in GiB: L4/A10G 22.5, RTX PRO 4500 31.9, L40S 45.0, H100 79.6
+        os.environ.pop("VLLM_GPU_MEMORY_UTILIZATION")
+        for vram_gib, want in ((22.04, 0.86), (22.5, 0.86), (31.86, 0.90), (45.0, 0.92), (79.6, 0.92), (4.0, 0.5)):
+            with mock.patch.object(b, "gpu_info", lambda v=vram_gib: fake_gpus(4, v)):
+                self.assertEqual(b.gpu_memory_utilization(LLAMA8), want)
+        os.environ["VLLM_GPU_MEMORY_UTILIZATION"] = "0.92"
+        with mock.patch.object(b, "gpu_info", lambda: fake_gpus(4, 22.5)):
+            self.assertEqual(b.gpu_memory_utilization(LLAMA8), 0.92)
+
+    def test_default_memory_fraction_changes_a_layout_that_the_pinned_one_keeps(self) -> None:
+        # gemma-2b at 8192 tokens on two 22.5 GiB GPUs: two replicas at 0.92, tensor parallelism at 0.86
+        self.assertEqual(self.layout(GEMMA, 2, 22.5, 8192), (1, 1, 2))
+        os.environ.pop("VLLM_GPU_MEMORY_UTILIZATION")
+        self.assertEqual(self.layout(GEMMA, 2, 22.5, 8192), (2, 1, 1))
+
+    def test_memory_fraction_without_a_gpu_is_the_cap(self) -> None:
+        with mock.patch.object(b, "gpu_info", lambda: fake_gpus(0, 0)):
+            self.assertEqual(b.gpu_memory_utilization(LLAMA8), 0.92)
+
+    def test_awq_model_runs_on_gpus_only(self) -> None:
+        self.assertFalse(b.model_supported_on_mode(AWQ70, "cpu"))
+        self.assertTrue(b.model_supported_on_mode(AWQ70, "gpu"))
+        self.assertNotIn("--quantization", AWQ70.serve_extra_args)  # vLLM detects awq_marlin
+
+
+def slow_tuning(**changes: object) -> b.BenchmarkTuning:
+    with (
+        mock.patch.object(b, "gpu_info", return_value=fake_gpus(1, 80)),
+        mock.patch.object(b, "host_profile", lambda: b.HostProfile(96, 512.0, 500.0)),
+    ):
+        tuning = b.compute_tuning("gpu", SMOL, chat_budget(), max_model_len=2048)
+    return dataclasses.replace(tuning, **changes)
+
+
+class LoadedLatencyTest(unittest.TestCase):
+    """Stages are long enough for a request under full load to finish inside one."""
+
+    def test_fast_model_keeps_its_stages(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40)
+        fitted = b.fit_stage_to_latency(tuning, 6.0)  # 5 x 6 s = 30 s fits in 40 s
+        self.assertEqual(
+            dataclasses.replace(fitted, probe_latency_sec=None), tuning
+        )
+        self.assertEqual(fitted.probe_latency_sec, 6.0)
+        self.assertEqual(fitted.as_dict()["probe_latency_sec"], 6.0)
+
+    def test_slow_model_gets_longer_stages_and_a_shorter_sweep(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40, per_run_budget_sec=240)
+        fitted = b.fit_stage_to_latency(tuning, 15)  # 75 s stages: 3 x 75 s fit in 240 s
+        self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (3, 75))
+
+    def test_two_stages_may_exceed_the_budget_up_to_the_hard_cap(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40, per_run_budget_sec=240)
+        fitted = b.fit_stage_to_latency(tuning, 28)  # 140 s stages: 2 x 140 s exceed 240 s
+        self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (2, 140))
+        fitted = b.fit_stage_to_latency(tuning, 400)
+        self.assertEqual(fitted.sweep_size, 2)
+        self.assertEqual(fitted.max_seconds_per_strategy, b.BUDGET_HARD_MAX_PER_RUN_SEC // 2)
+
+    def test_tuning_version_and_record(self) -> None:
+        self.assertEqual(b.TUNING_VERSION, 12)
+        self.assertNotIn("probe_latency_sec", slow_tuning().as_dict())
+
+    def test_probe_sends_one_request_per_slot_and_returns_wall_time(self) -> None:
+        seen = []
+
+        class Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return b"{}"
+
+        def fake_urlopen(request, timeout):
+            seen.append(json.loads(request.data))
+            return Resp()
+
+        with mock.patch.object(b, "urlopen", fake_urlopen):
+            latency = b.probe_loaded_latency(LLAMA70, b.WORKLOADS[0], 6)
+        self.assertGreaterEqual(latency, 0)
+        self.assertEqual(len(seen), 6)
+        self.assertEqual({r["max_tokens"] for r in seen}, {128})
+        self.assertEqual(len({r["prompt"] for r in seen}), 6)
+
+    def probe_with(self, error: BaseException) -> float | None:
+        def broken(request, timeout):
+            raise error
+
+        with mock.patch.object(b, "urlopen", broken):
+            return b.probe_loaded_latency(LLAMA70, b.WORKLOADS[0], 2)
+
+    def test_probe_timeout_counts_as_the_timeout(self) -> None:
+        self.assertEqual(self.probe_with(TimeoutError()), b.LATENCY_PROBE_TIMEOUT_SEC)
+
+    def test_other_probe_failures_give_none(self) -> None:
+        self.assertIsNone(self.probe_with(b.URLError("refused")))
+        self.assertIsNone(self.probe_with(http.client.IncompleteRead(b"")))  # not an OSError
+        self.assertIsNone(self.probe_with(http.client.BadStatusLine("")))
+        self.assertIsNone(self.probe_with(ValueError("bad")))
+
+    def run_sweeps(self, mode: str, tuning: b.BenchmarkTuning, latency: float | None = 30.0):
+        seen = []
+        with (
+            mock.patch.object(b, "probe_loaded_latency", return_value=latency) as probe,
+            mock.patch.object(b, "gpu_data_parallel_size", return_value=2),
+            mock.patch.object(b, "run_guidellm", lambda *args: seen.append(args[-1]) or None),
+        ):
+            b._run_guidellm_sweeps(LLAMA70, b.WORKLOADS[0], mode, tuning, b.monotonic())
+        return probe, seen
+
+    def test_sweeps_probe_with_every_replica_slot_and_use_the_fitted_tuning(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40, max_num_seqs=10)
+        probe, seen = self.run_sweeps("gpu", tuning)
+        probe.assert_called_once_with(LLAMA70, b.WORKLOADS[0], 20)
+        self.assertEqual((seen[0].sweep_size, seen[0].max_seconds_per_strategy), (2, 150))
+
+    def test_sweeps_skip_the_probe_for_cpu_and_without_autoconfig(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40)
+        for mode, changed in (("cpu", tuning), ("gpu", dataclasses.replace(tuning, autoconfig=False))):
+            probe, seen = self.run_sweeps(mode, changed)
+            probe.assert_not_called()
+            self.assertEqual(seen, [changed])
+
+    def test_sweeps_keep_the_tuning_when_the_probe_fails(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40)
+        probe, seen = self.run_sweeps("gpu", tuning, latency=None)
+        self.assertEqual(seen, [tuning])
+
+    def test_explicit_sweep_size_is_kept(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40, per_run_budget_sec=240)
+        with mock.patch.dict(os.environ, {"GUIDELLM_SWEEP_SIZE": "6"}):
+            fitted = b.fit_stage_to_latency(tuning, 28)
+        self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (6, 100))  # 600 // 6
+
+    def test_stages_never_get_shorter_than_they_were(self) -> None:
+        tuning = slow_tuning(sweep_size=2, max_seconds_per_strategy=400, per_run_budget_sec=900)
+        fitted = b.fit_stage_to_latency(tuning, 400)  # needs 2000 s: capped at 300, the stage stays 400
+        self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (2, 400))
 
 
 class ExitCodeTest(unittest.TestCase):
