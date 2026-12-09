@@ -1118,22 +1118,22 @@ class LoadedLatencyTest(unittest.TestCase):
 
     def test_fast_model_keeps_its_stages(self) -> None:
         tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40)
-        fitted = b.fit_stage_to_latency(tuning, 8.8)  # 2.5 x 8.8 s = 22 s fits in 40 s
+        fitted = b.fit_stage_to_latency(tuning, 6.0)  # 5 x 6 s = 30 s fits in 40 s
         self.assertEqual(
             dataclasses.replace(fitted, probe_latency_sec=None), tuning
         )
-        self.assertEqual(fitted.probe_latency_sec, 8.8)
-        self.assertEqual(fitted.as_dict()["probe_latency_sec"], 8.8)
+        self.assertEqual(fitted.probe_latency_sec, 6.0)
+        self.assertEqual(fitted.as_dict()["probe_latency_sec"], 6.0)
 
     def test_slow_model_gets_longer_stages_and_a_shorter_sweep(self) -> None:
         tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40, per_run_budget_sec=240)
-        fitted = b.fit_stage_to_latency(tuning, 30)  # 75 s stages: 3 x 75 s fit in 240 s
+        fitted = b.fit_stage_to_latency(tuning, 15)  # 75 s stages: 3 x 75 s fit in 240 s
         self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (3, 75))
 
     def test_two_stages_may_exceed_the_budget_up_to_the_hard_cap(self) -> None:
         tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40, per_run_budget_sec=240)
-        fitted = b.fit_stage_to_latency(tuning, 53)  # 133 s stages: 2 x 133 s exceed 240 s
-        self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (2, 133))
+        fitted = b.fit_stage_to_latency(tuning, 28)  # 140 s stages: 2 x 140 s exceed 240 s
+        self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (2, 140))
         fitted = b.fit_stage_to_latency(tuning, 400)
         self.assertEqual(fitted.sweep_size, 2)
         self.assertEqual(fitted.max_seconds_per_strategy, b.BUDGET_HARD_MAX_PER_RUN_SEC // 2)

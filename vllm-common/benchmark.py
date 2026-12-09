@@ -68,8 +68,10 @@ BUDGET_MAX_PER_RUN_SEC = 240
 # finish, but never this much: the llama_70b subtask timeout is 90 minutes, and its
 # three workloads would take 3 x 10 minutes of sweeps next to the download and server starts.
 BUDGET_HARD_MAX_PER_RUN_SEC = 600
-# Each stage must last this many times the latency of a request under full load.
-STAGE_LATENCY_FACTOR = 2.5
+# Each stage must last this many times the probe latency. GuideLLM's throughput stage runs more
+# concurrent requests than the probe sends, so they queue: measured on llama-70b, its request e2e was
+# 2.1x the probe (59 s vs 28 s, 121 vs 60, 219 vs 112), and a stage should cover two such requests.
+STAGE_LATENCY_FACTOR = 5
 LATENCY_PROBE_TIMEOUT_SEC = 300
 BUDGET_MODEL_START_CPU_SEC = 120
 BUDGET_MODEL_START_GPU_SEC = 60
@@ -978,8 +980,8 @@ def fit_stage_to_latency(tuning: BenchmarkTuning, latency_sec: float) -> Benchma
     """Lengthen the stages so a request under full load finishes inside one.
 
     GuideLLM counts the output throughput from the requests that complete in a stage.
-    A stage shorter than STAGE_LATENCY_FACTOR times the loaded latency (a 70B model:
-    about a minute) completes almost none. The sweep shrinks first (two stages at least)
+    A stage shorter than the throughput-stage request latency (a 70B model: minutes)
+    completes almost none; STAGE_LATENCY_FACTOR times the probe latency covers two. The sweep shrinks first (two stages at least)
     to keep the per-run budget; with two stages the run may exceed it, up to
     BUDGET_HARD_MAX_PER_RUN_SEC. A fast model keeps its stages.
     """
