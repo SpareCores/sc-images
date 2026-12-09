@@ -803,6 +803,8 @@ class GpuLayoutTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         for key in ENV_KEYS + ("VLLM_GPU_MEMORY_UTILIZATION", "BENCHMARK_VLLM_WORKLOADS"):
             os.environ.pop(key, None)
+        # the layout tables below were found with the flat 0.92; the size-based default has its own test
+        os.environ["VLLM_GPU_MEMORY_UTILIZATION"] = "0.92"
         patcher = mock.patch.object(b, "model_metadata", fake_metadata)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -1097,6 +1099,20 @@ class GpuLayoutTest(unittest.TestCase):
         self.assertEqual(self.layout(AWQ70, 4, 32), (2, 1, 2))
         self.assertEqual(self.layout(LLAMA70, 4, 32), (1, 2, 2))
         self.assertEqual(self.layout(AWQ70, 4, 24), (4, 1, 1))
+
+    def test_memory_fraction_keeps_a_fixed_headroom_on_small_gpus(self) -> None:
+        # torch's total memory in GiB: L4/A10G 22.5, RTX PRO 4500 31.9, L40S 45.0, H100 79.6
+        os.environ.pop("VLLM_GPU_MEMORY_UTILIZATION")
+        for vram_gib, want in ((22.5, 0.87), (31.9, 0.91), (45.0, 0.92), (79.6, 0.92)):
+            with mock.patch.object(b, "gpu_info", lambda v=vram_gib: fake_gpus(4, v)):
+                self.assertEqual(b.gpu_memory_utilization(LLAMA8), want)
+        os.environ["VLLM_GPU_MEMORY_UTILIZATION"] = "0.92"
+        with mock.patch.object(b, "gpu_info", lambda: fake_gpus(4, 22.5)):
+            self.assertEqual(b.gpu_memory_utilization(LLAMA8), 0.92)
+
+    def test_memory_fraction_without_a_gpu_is_the_cap(self) -> None:
+        with mock.patch.object(b, "gpu_info", lambda: fake_gpus(0, 0)):
+            self.assertEqual(b.gpu_memory_utilization(LLAMA8), 0.92)
 
     def test_awq_model_runs_on_gpus_only(self) -> None:
         self.assertFalse(b.model_supported_on_mode(AWQ70, "cpu"))
