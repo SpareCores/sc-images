@@ -70,8 +70,12 @@ BUDGET_RESERVE_STARTUP_SEC = 600
 BUDGET_MIN_PER_RUN_SEC = 45
 BUDGET_MAX_PER_RUN_SEC = 240
 # A slow model may exceed the per-run budget to get stages long enough for a loaded request to
-# finish, but never this much: the llama_70b subtask timeout is 90 minutes, and its
-# three workloads would take 3 x 10 minutes of sweeps next to the download and server starts.
+# finish, but never this much. Worst case of one workload: a server start (5 min), the latency probe
+# (5 min), two stages of 300 s and the GuideLLM drain and margin (about 8 min) = 28 min, 85 min for
+# three workloads. That fits the llama_70b subtask timeout (90 min in the k8s-inspector catalogue)
+# only barely, and the faster models (smol and qwen 30 min, gemma 40 min, llama_8b and phi_4 60 min)
+# never come near it: their probe is seconds, so their stages stay at or below the per-run budget.
+# Measured whole runs of llama-70b took 24 to 36 min.
 BUDGET_HARD_MAX_PER_RUN_SEC = 600
 # Each stage must last this many times the probe latency. GuideLLM's throughput stage runs more
 # concurrent requests than the probe sends, so they queue: measured on llama-70b, its request e2e was
@@ -986,28 +990,35 @@ def fit_stage_to_latency(tuning: BenchmarkTuning, latency_sec: float) -> Benchma
 
     GuideLLM counts the output throughput from the requests that complete in a stage.
     A stage shorter than the throughput-stage request latency (a 70B model: minutes)
-    completes almost none; STAGE_LATENCY_FACTOR times the probe latency covers two. The sweep shrinks first (two stages at least)
-    to keep the per-run budget; with two stages the run may exceed it, up to
-    BUDGET_HARD_MAX_PER_RUN_SEC. A fast model keeps its stages.
+    completes almost none; STAGE_LATENCY_FACTOR times the probe latency covers two.
+    The sweep shrinks first (two stages at least, unless the sweep size is set by the
+    environment) to keep the per-run budget; with two stages the run may exceed it, up
+    to BUDGET_HARD_MAX_PER_RUN_SEC. A stage never gets shorter, so a fast model keeps its stages.
     """
     tuning = replace(tuning, probe_latency_sec=round(latency_sec, 1))
     needed = math.ceil(STAGE_LATENCY_FACTOR * latency_sec)
     if needed <= tuning.max_seconds_per_strategy:
         return tuning
     sweep = tuning.sweep_size
-    while sweep > 2 and sweep * needed > tuning.per_run_budget_sec:
-        sweep -= 1
+    if not _env_int("GUIDELLM_GPU_SWEEP_SIZE", "GUIDELLM_SWEEP_SIZE"):
+        sweep = max(2, min(sweep, tuning.per_run_budget_sec // needed))
     return replace(
         tuning,
         sweep_size=sweep,
-        max_seconds_per_strategy=min(needed, BUDGET_HARD_MAX_PER_RUN_SEC // sweep),
+        max_seconds_per_strategy=max(
+            tuning.max_seconds_per_strategy, min(needed, BUDGET_HARD_MAX_PER_RUN_SEC // sweep)
+        ),
     )
 
 
 def probe_loaded_latency(
     spec: ModelSpec, workload: WorkloadSpec, concurrency: int
 ) -> float | None:
-    """Seconds until `concurrency` simultaneous requests of the workload all finish, None on a failure."""
+    """Seconds until `concurrency` simultaneous requests of the workload all finish.
+
+    A request that times out makes the latency LATENCY_PROBE_TIMEOUT_SEC; any other failure
+    (a refused or reset connection, an error status) gives None, as the latency is unknown.
+    """
 
     def complete(index: int) -> None:
         body = {
@@ -1030,11 +1041,9 @@ def probe_loaded_latency(
     try:
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
             list(pool.map(complete, range(concurrency)))
-    except (HTTPError, URLError, TimeoutError, OSError) as exc:
-        elapsed = monotonic() - start
-        logger.warning("Latency probe failed after %.1fs: %s", elapsed, exc)
-        # a timeout means the latency is at least the timeout
-        return elapsed if elapsed >= LATENCY_PROBE_TIMEOUT_SEC else None
+    except Exception as exc:  # http.client errors such as IncompleteRead are not OSErrors
+        logger.warning("Latency probe failed after %.1fs: %s", monotonic() - start, exc)
+        return LATENCY_PROBE_TIMEOUT_SEC if isinstance(exc, TimeoutError) else None
     return monotonic() - start
 
 
@@ -1474,7 +1483,8 @@ def gpu_memory_utilization(spec: ModelSpec) -> float:
     vram_gib = float(gpu_info()["vram_gb"] or 0)  # the smallest GPU: every rank gets the same fraction
     if vram_gib <= 0:
         return GPU_MAX_MEMORY_UTILIZATION
-    return min(GPU_MAX_MEMORY_UTILIZATION, round(1 - GPU_HEADROOM_GIB / vram_gib, 2))
+    fraction = math.floor((1 - GPU_HEADROOM_GIB / vram_gib) * 100) / 100  # floor: keep the headroom
+    return min(GPU_MAX_MEMORY_UTILIZATION, max(0.5, fraction))  # 0.5: a tiny GPU, such as a MIG slice
 
 
 def log_docker_cpu_hints() -> None:
@@ -3070,7 +3080,8 @@ def _run_guidellm_sweeps(
 ) -> float:
     global _EMITTED_ROWS
     peak_output_tps = 0.0
-    if mode == "gpu" and tuning.autoconfig:
+    if mode == "gpu" and tuning.autoconfig and monotonic() - start_time <= OVERALL_TIMEOUT_SEC:
+        # as many requests as the server batches at once: every replica takes max_num_seqs
         concurrency = tuning.max_num_seqs * gpu_data_parallel_size(spec, tuning.max_model_len)
         latency = probe_loaded_latency(spec, workload, concurrency)
         if latency is not None:

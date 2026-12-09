@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
+import http.client
 import json
 import os
 import unittest
@@ -1103,12 +1104,18 @@ class GpuLayoutTest(unittest.TestCase):
     def test_memory_fraction_keeps_a_fixed_headroom_on_small_gpus(self) -> None:
         # torch's total memory in GiB: L4/A10G 22.5, RTX PRO 4500 31.9, L40S 45.0, H100 79.6
         os.environ.pop("VLLM_GPU_MEMORY_UTILIZATION")
-        for vram_gib, want in ((22.5, 0.87), (31.9, 0.91), (45.0, 0.92), (79.6, 0.92)):
+        for vram_gib, want in ((22.04, 0.86), (22.5, 0.86), (31.86, 0.90), (45.0, 0.92), (79.6, 0.92), (4.0, 0.5)):
             with mock.patch.object(b, "gpu_info", lambda v=vram_gib: fake_gpus(4, v)):
                 self.assertEqual(b.gpu_memory_utilization(LLAMA8), want)
         os.environ["VLLM_GPU_MEMORY_UTILIZATION"] = "0.92"
         with mock.patch.object(b, "gpu_info", lambda: fake_gpus(4, 22.5)):
             self.assertEqual(b.gpu_memory_utilization(LLAMA8), 0.92)
+
+    def test_default_memory_fraction_changes_a_layout_that_the_pinned_one_keeps(self) -> None:
+        # gemma-2b at 8192 tokens on two 22.5 GiB GPUs: two replicas at 0.92, tensor parallelism at 0.86
+        self.assertEqual(self.layout(GEMMA, 2, 22.5, 8192), (1, 1, 2))
+        os.environ.pop("VLLM_GPU_MEMORY_UTILIZATION")
+        self.assertEqual(self.layout(GEMMA, 2, 22.5, 8192), (2, 1, 1))
 
     def test_memory_fraction_without_a_gpu_is_the_cap(self) -> None:
         with mock.patch.object(b, "gpu_info", lambda: fake_gpus(0, 0)):
@@ -1182,12 +1189,60 @@ class LoadedLatencyTest(unittest.TestCase):
         self.assertEqual({r["max_tokens"] for r in seen}, {128})
         self.assertEqual(len({r["prompt"] for r in seen}), 6)
 
-    def test_failed_probe_leaves_the_tuning_alone(self) -> None:
+    def probe_with(self, error: BaseException) -> float | None:
         def broken(request, timeout):
-            raise b.URLError("refused")
+            raise error
 
         with mock.patch.object(b, "urlopen", broken):
-            self.assertIsNone(b.probe_loaded_latency(LLAMA70, b.WORKLOADS[0], 2))
+            return b.probe_loaded_latency(LLAMA70, b.WORKLOADS[0], 2)
+
+    def test_probe_timeout_counts_as_the_timeout(self) -> None:
+        self.assertEqual(self.probe_with(TimeoutError()), b.LATENCY_PROBE_TIMEOUT_SEC)
+
+    def test_other_probe_failures_give_none(self) -> None:
+        self.assertIsNone(self.probe_with(b.URLError("refused")))
+        self.assertIsNone(self.probe_with(http.client.IncompleteRead(b"")))  # not an OSError
+        self.assertIsNone(self.probe_with(http.client.BadStatusLine("")))
+        self.assertIsNone(self.probe_with(ValueError("bad")))
+
+    def run_sweeps(self, mode: str, tuning: b.BenchmarkTuning, latency: float | None = 30.0):
+        seen = []
+        with (
+            mock.patch.object(b, "probe_loaded_latency", return_value=latency) as probe,
+            mock.patch.object(b, "gpu_data_parallel_size", return_value=2),
+            mock.patch.object(b, "run_guidellm", lambda *args: seen.append(args[-1]) or None),
+        ):
+            b._run_guidellm_sweeps(LLAMA70, b.WORKLOADS[0], mode, tuning, b.monotonic())
+        return probe, seen
+
+    def test_sweeps_probe_with_every_replica_slot_and_use_the_fitted_tuning(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40, max_num_seqs=10)
+        probe, seen = self.run_sweeps("gpu", tuning)
+        probe.assert_called_once_with(LLAMA70, b.WORKLOADS[0], 20)
+        self.assertEqual((seen[0].sweep_size, seen[0].max_seconds_per_strategy), (2, 150))
+
+    def test_sweeps_skip_the_probe_for_cpu_and_without_autoconfig(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40)
+        for mode, changed in (("cpu", tuning), ("gpu", dataclasses.replace(tuning, autoconfig=False))):
+            probe, seen = self.run_sweeps(mode, changed)
+            probe.assert_not_called()
+            self.assertEqual(seen, [changed])
+
+    def test_sweeps_keep_the_tuning_when_the_probe_fails(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40)
+        probe, seen = self.run_sweeps("gpu", tuning, latency=None)
+        self.assertEqual(seen, [tuning])
+
+    def test_explicit_sweep_size_is_kept(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40, per_run_budget_sec=240)
+        with mock.patch.dict(os.environ, {"GUIDELLM_SWEEP_SIZE": "6"}):
+            fitted = b.fit_stage_to_latency(tuning, 28)
+        self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (6, 100))  # 600 // 6
+
+    def test_stages_never_get_shorter_than_they_were(self) -> None:
+        tuning = slow_tuning(sweep_size=2, max_seconds_per_strategy=400, per_run_budget_sec=900)
+        fitted = b.fit_stage_to_latency(tuning, 400)  # needs 2000 s: capped at 300, the stage stays 400
+        self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (2, 400))
 
 
 class ExitCodeTest(unittest.TestCase):

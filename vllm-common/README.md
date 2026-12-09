@@ -145,7 +145,7 @@ and their defaults:
 - `VLLM_CPU_DTYPE` overrides the data type on CPUs, which is `bfloat16` or
   `float32` by default, depending on the CPU.
 - `VLLM_GPU_MEMORY_UTILIZATION` sets the fraction of each GPU's memory that
-  vLLM may use (default: 0.92).
+  vLLM may use (default: 3 GiB less than the smallest GPU's memory, at most 0.92).
 - `--plan-only` prints the host's resources and whether each model fits in
   memory, as JSON, without starting vLLM.
 - `--version` prints the pinned versions, `vllm=0.27.1 guidellm=0.7.3`, and

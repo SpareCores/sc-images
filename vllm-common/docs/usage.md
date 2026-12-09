@@ -131,7 +131,11 @@ The following fields read the same in both modes:
 - `tuning` holds the GuideLLM load, such as `max_concurrency` and
   `sweep_size`, and the vLLM server settings `max_num_seqs`,
   `max_num_batched_tokens`, `dtype`, and `kv_memory_util`. Its
-  `gpu_memory_util` value applies to GPU runs only.
+  `gpu_memory_util` value applies to GPU runs only, and its
+  `probe_latency_sec` value, present on GPUs only, is the seconds that
+  `max_num_seqs` requests per replica took to finish together before GuideLLM
+  started; see [On GPUs](./workloads.md#on-gpus). The `sweep_size` and
+  `max_seconds_per_strategy` values are those of the run, after the probe.
 - `tuning_version` is the version of the rules that compute these settings, 12
   in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0`.
 - `model_weight_gib` is the size of the model weights in GiB,
@@ -229,7 +233,7 @@ Pass the following options after the image name. See
 
 | Option | Meaning | Default |
 | --- | --- | --- |
-| `--models` | Hugging Face model IDs, or short names of the [default models](./workloads.md#models), to run instead of the default models, separated by spaces, such as `qwen-0.5b <owner>/<model>` | The six default models on GPUs, and the five that run on CPUs |
+| `--models` | Hugging Face model IDs, or short names of the [default models](./workloads.md#models), to run instead of the default models, separated by spaces, such as `qwen-0.5b <owner>/<model>`; the non-default `llama-70b-awq` is also a short name | The six default models on GPUs, and the five that run on CPUs |
 | `--benchmark-timeout-scale` | Whole number of 1 or more that multiplies the time limits of GuideLLM, but not the 2-hour stop; see [Time Budget](./workloads.md#time-budget) | `1` |
 | `--probe-only` | Start the probe model, wait for its health check, and exit | Off |
 | `--plan-only` | Print the host's resources and whether each model fits in memory, as JSON, without starting vLLM | Off |
@@ -266,7 +270,7 @@ the GPU count or the head counts of the model.
 | `VLLM_CPU_DTYPE` | On CPUs: value of `--dtype` | `bfloat16` or `float32`, depending on the CPU |
 | `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size | The smallest size that divides the attention and key-value heads of the model and leaves room for 16 sequences in each GPU, else the smallest that fits; ignored for `llama-70b`; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
 | `BENCHMARK_VLLM_GPU_DP`, `VLLM_GPU_DATA_PARALLEL_SIZE` | On GPUs: data-parallel size | The GPU count divided by the tensor-parallel size times the pipeline-parallel size |
-| `VLLM_GPU_MEMORY_UTILIZATION` | On GPUs: value of `--gpu-memory-utilization`, also used by the memory fit check | `0.92` |
+| `VLLM_GPU_MEMORY_UTILIZATION` | On GPUs: value of `--gpu-memory-utilization`, also used by the memory fit check | `1 - 3 GiB / memory of the smallest GPU`, rounded down to 2 decimals, at most `0.92` and at least `0.5`; see [GPU Memory Fit](./workloads.md#gpu-memory-fit) |
 | `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC` | Fixed time budget of each model and workload run in seconds, instead of the one computed from the models of this run | Computed |
 | `BENCHMARK_VLLM_KEEP_MODELS` | `1`: an external fetcher owns the model files, so the harness neither downloads nor deletes them (the config lookups of the plan use a temporary cache, not `/models`), and exits with code 3 when a model stops the ladder, so the caller skips the remaining models, or with code 1 when its server does not become healthy; see [Exit Codes](#exit-codes) | Unset |
 | `VLLM_PROBE_MODEL` | Model of `--probe-only` | `smol-135m` |
