@@ -82,7 +82,8 @@ footprint it computes for each model in `.vllm-footprints/` under `/models`.
 A run has a 2-hour budget, which it splits across the runnable models and
 workloads; see [Time Budget](./workloads.md#time-budget). Earlier production
 runs of all default models in one container, as a plain `docker run` runs
-them, took the following times:
+them, took the following times, before the latency probe and `llama-70b-awq`
+changed the GPU runs:
 
 | Server type | Image | Duration |
 | --- | --- | --- |
@@ -156,7 +157,7 @@ The following fields read the same in both modes:
 
 | Field | Meaning |
 | --- | --- |
-| `tuning_version` | The version of the rules that compute the `tuning` settings, 12 in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0` |
+| `tuning_version` | The version of the rules that compute the `tuning` settings, 12 in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0`. Versions 10 to 12 changed only the GPU rules, so CPU rows of versions 9 to 12 use the same settings. |
 | `model_weight_gib` | The size of the model weights in GiB |
 | `model_torch_dtype` | The data type in the model's configuration |
 | `model_metadata_source` | Where the harness read the metadata from (`huggingface:file-metadata+config` or `declared-fallback`) |

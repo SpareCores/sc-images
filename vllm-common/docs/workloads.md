@@ -215,8 +215,9 @@ On GPUs, the harness uses the following formulas for the load:
   the results, to exclude startup effects
   ([GuideLLM](https://github.com/vllm-project/guidellm/blob/v0.7.3/README.md))
 
-Production runs used the following settings. The workload columns give the
-sweep size times the seconds per stage:
+Production runs before the latency probe and `llama-70b-awq` used the
+following settings. The workload columns give the sweep size times the
+seconds per stage:
 
 | Server type | vCPUs | Maximum concurrency | GuideLLM workers | `chat` | `rag` | `long` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -435,12 +436,10 @@ needs on each GPU, without downloading the weights:
   memory fraction, also the vLLM `--gpu-memory-utilization`, leaves a fixed
   3 GiB of each GPU unused, as vLLM needs it for the CUDA context, NCCL, and
   graph buffers: `1 - 3 GiB / memory of the smallest GPU`, rounded down to 2
-  decimals, at most 0.92 and at least 0.5. That is 0.86 on an L4 (22.0 GiB),
-  0.86 on an A10G (22.5 GiB), 0.90 on an RTX PRO 4500 (31.9 GiB), and 0.92 on
-  48 GB and larger GPUs. On four 22.5 GiB GPUs, `llama-70b-awq` ran out of
-  memory at startup with a flat 0.92. `VLLM_GPU_MEMORY_UTILIZATION` overrides
-  it. The check applies to each GPU on its own, not to the total memory of all
-  GPUs.
+  decimals, at most 0.92 and at least 0.5. That is 0.86 on an L4 or A10G
+  (22.5 GiB), 0.90 on an RTX PRO 4500 (31.9 GiB), and 0.92 on 48 GB and larger
+  GPUs. `VLLM_GPU_MEMORY_UTILIZATION` overrides it. The check applies to each
+  GPU on its own, not to the total memory of all GPUs.
 
 A model that does not fit is skipped, and the run continues with the next one.
 Before each workload, the same check runs with the workload's context length,
@@ -449,7 +448,8 @@ cannot be read and `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is unset, the
 model is skipped.
 
 For example, on the `g5.16xlarge`, whose A10G GPU has 22 GiB of memory,
-`phi-4` and `llama-70b` were skipped for insufficient memory
+`phi-4` and `llama-70b` were skipped for insufficient memory, before
+`llama-70b-awq` replaced `llama-70b` among the default models
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/95d4c602fdfb4592d14679eb59410e411849876c/data/aws/g5.16xlarge/0/vllm/stderr)).
 Run the image with `--plan-only` to see the plan of each model on a host.
 

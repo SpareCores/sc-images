@@ -136,7 +136,8 @@ for the disk space a run needs.
 
 The harness fits the models and workloads into a 2-hour time budget. Earlier
 production runs of all default models in one container, as a plain
-`docker run` runs them, took from 28 minutes to 1 hour 40 minutes; see
+`docker run` runs them, took from 28 minutes to 1 hour 40 minutes, before the
+latency probe and `llama-70b-awq` changed the GPU runs; see
 [Run Duration](./docs/usage.md#run-duration).
 
 ### Settings
