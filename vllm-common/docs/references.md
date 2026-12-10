@@ -95,6 +95,13 @@ pages use. Common terms
   concurrent requests), so a TPS figure is comparable only with one counted the
   same way.
   [NVIDIA NIM docs](https://docs.nvidia.com/nim/benchmarking/llm/latest/metrics.html)
+- **vLLM worker**, **vLLM workers**: A process of a vLLM server that runs the
+  model inference, one for each accelerator device, such as a GPU. Each
+  tensor-parallel rank and pipeline stage of each data-parallel replica has its
+  own worker, so tensor parallelism of size 2 and pipeline parallelism of size 2
+  give 4 workers. On the CPU backend, each worker runs on its own set of CPU
+  cores.
+  [vLLM architecture overview](https://docs.vllm.ai/en/latest/design/arch_overview.html)
 - **`VLLM_CPU_OMP_THREADS_BIND`**: The environment variable of vLLM's CPU
   backend that sets which CPU cores the OpenMP threads of each worker run on. It
   takes CPU lists such as `0-31`, one per worker, separated by vertical bars, so
