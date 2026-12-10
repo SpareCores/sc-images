@@ -1,5 +1,17 @@
 # Changelog
 
+## December 9, 2026: Latency probe and the AWQ 70B model
+
+On GPUs, before each workload's sweep, the harness times one batch of
+simultaneous requests. When a stage would be shorter than five times that
+latency, it lengthens the stages and shrinks the sweep, up to 600 seconds of
+stages per run; the output records the latency as `probe_latency_sec`. The GPU
+memory fraction now leaves 3 GiB free on the smallest GPU, between 0.5 and
+0.92, which can change a model's layout. The default 70B model is
+`llama-70b-awq`, an AWQ build; the bitsandbytes `llama-70b` runs only when
+`--models` names it. `tuning_version` is 12. On CPUs, neither 70B model runs,
+and the settings are unchanged.
+
 ## December 9, 2026: GPU layout search with pipeline parallelism
 
 On GPUs, the tensor-parallel candidates are all sizes up to the GPU count that

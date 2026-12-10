@@ -69,9 +69,9 @@ image:
   otherwise, so two server types can serve the same model in different data
   types.
 - **[vLLM Server Defaults on GPUs](./docs/workloads.md#load-settings):** On
-  GPUs, vLLM runs with its own batch limits and data type. The vLLM server
-  settings recorded in the `tuning` field of each output line are not passed
-  to `vllm serve`.
+  GPUs, vLLM runs with its own batch limits and data type. Of the vLLM server
+  settings recorded in the `tuning` field of each output line, only the memory
+  fraction (`gpu_memory_util`) is passed to `vllm serve`.
 - **[One Thread per Physical Core](./docs/workloads.md#cpu-parallelism):** On
   CPUs, vLLM runs with one thread on each physical core, so it does not use
   the second SMT (Simultaneous Multithreading) thread of a core. The threads
@@ -158,7 +158,8 @@ and their defaults:
 - `VLLM_CPU_DTYPE` overrides the data type on CPUs (default: `bfloat16` or
   `float32`, depending on the CPU).
 - `VLLM_GPU_MEMORY_UTILIZATION` sets the fraction of each GPU's memory that
-  vLLM may use (default: 3 GiB less than the smallest GPU's memory, at most 0.92).
+  vLLM may use (default: the fraction that leaves 3 GiB of the smallest GPU
+  free, between 0.5 and 0.92).
 - `--plan-only` prints the host's resources and whether each model fits in
   memory, as JSON, without starting vLLM.
 - `--version` prints the pinned versions, `vllm=0.27.1 guidellm=0.7.3`, and
