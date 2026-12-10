@@ -12,6 +12,7 @@
 #   BUILD_ARGS  - KEY=VALUE lines; tokens ${ARCH} ${VLLM_VERSION} ${GUIDELLM_VERSION} ${HAMMERDB_VERSION} ${BENCHBASE_VERSION} ${BENCHBASE_IMAGE_DIGEST} ${RESOURCE_TRACKER_VERSION}
 #   ZRAM        - enable compressed swap on the builder (true/1/yes, or PERCENT e.g. 125); default off
 #   SCCACHE     - enable sccache S3 compile cache (true/1/yes); default off
+#   TAG         - release tag, published next to :main (see read-image-tag.sh)
 #   prepare.sh  - pre-build hook (presence reported as has_prepare=true)
 #   DESCRIPTION - one-sentence summary, used as the OCI image description (shown on GHCR)
 #   CATEGORY    - free-text group name, e.g. benchmark or hardware-discovery
@@ -57,6 +58,8 @@ platforms="$(echo $platforms)"  # collapse whitespace
 
 deps=()
 [ -f "$fdir/DEPENDS_ON" ] && mapfile -t deps < <(read_list "$fdir/DEPENDS_ON")
+
+tag="$("$(dirname "$0")/read-image-tag.sh" "$folder")"
 
 has_prepare=false
 [ -f "$fdir/prepare.sh" ] && has_prepare=true
@@ -130,6 +133,7 @@ if [ -f "$fdir/BUILD_ARGS" ]; then
 fi
 
 {
+  echo "tag=$tag"
   echo "context=$context"
   echo "dockerfile=$dockerfile"
   echo "target=$target"

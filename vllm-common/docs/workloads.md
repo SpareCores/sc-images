@@ -27,20 +27,28 @@ The six default models run from smallest to largest:
 | `gemma-2b` | `google/gemma-2-2b-it` | 2 billion | 8 |
 | `llama-8b` | `meta-llama/Llama-3.1-8B-Instruct` | 8 billion | 32 |
 | `phi-4` | `microsoft/phi-4` | 14 billion | 40 |
-| `llama-70b` | `unsloth/Llama-3.3-70B-Instruct-bnb-4bit` | 70 billion | From its `config.json` |
+| `llama-70b-awq` | `casperhansen/llama-3.3-70b-instruct-awq` | 70 billion | From its `config.json` |
 
 The `gemma-2b` and `llama-8b` models are gated models; see
 [Hugging Face Access and Model Cache](./usage.md#hugging-face-access-and-model-cache).
 The head counts above are fallbacks: the harness reads each model's head count
 from its `config.json` on Hugging Face first.
 
-The `llama-70b` model is 4-bit quantized with `bitsandbytes`, and vLLM serves
-it with `--quantization bitsandbytes --load-format bitsandbytes`. The harness
-treats these serve options as GPU-only, so it never runs that model on
-CPUs, and only the other five default models run there.
+The `llama-70b-awq` model is 4-bit quantized with AWQ, which vLLM serves with
+its Marlin kernels, without extra serve options. It can use tensor parallelism,
+and it runs on GPUs only, so five default models run on CPUs.
 
 The `--models` option replaces this list with Hugging Face model IDs or the
-short names above.
+short names above, or the short name of a model outside the default list:
+
+| Short name | Hugging Face model | Parameters |
+| --- | --- | --- |
+| `llama-70b` | `unsloth/Llama-3.3-70B-Instruct-bnb-4bit` | 70 billion |
+
+The `llama-70b` model is 4-bit quantized with `bitsandbytes`, and vLLM serves
+it with `--quantization bitsandbytes --load-format bitsandbytes`. The harness
+treats these serve options as GPU-only, so it never runs that model on CPUs.
+Unlike `llama-70b-awq`, it cannot use tensor parallelism.
 
 ## Run Sequence
 
@@ -183,6 +191,20 @@ On GPUs, the harness uses the following formulas for the load:
 - **Seconds per stage:** the [time limit](#time-budget) of the sweep divided
   by the sweep size, at least
   max(25, 22 × `max_model_len` / 2048), and at most 240
+- **Latency probe:** after the server is healthy and before GuideLLM, the
+  harness sends `max_num_seqs` times the number of replicas requests of the
+  workload's lengths at once and measures the seconds until all finish; it
+  records them as `probe_latency_sec` in `tuning`. GuideLLM's throughput
+  stage queues more requests than that and sees about twice the latency, so a
+  stage must last 5 times the probe. When it does not, the stage gets that
+  length, at most 600 seconds divided by the sweep size, and the sweep shrinks
+  first to keep the run budget, down to two stages. With two stages, the run
+  may exceed its budget by up to the 600 seconds. A stage never gets shorter,
+  and a sweep size set with `GUIDELLM_GPU_SWEEP_SIZE` or `GUIDELLM_SWEEP_SIZE`
+  stays. A failed probe leaves the settings unchanged, a timeout (300
+  seconds) counts as 300 seconds, and the probe does not run on CPUs or
+  with `BENCHMARK_VLLM_AUTOCONFIG=0`. A model with a probe of a few seconds
+  keeps its stages. A 70B model on four GPUs took 28 to 190 seconds.
 - **Throughput-stage ramp-up in seconds:**
   min(10, max(2, 0.15 × seconds per stage))
 - **Warmup:** `0.05`, so GuideLLM leaves the first 5% of each stage out of
@@ -291,9 +313,10 @@ The harness picks it for each workload's context length as follows:
   vLLM also accepts more ranks than key-value heads, but the harness does not
   use that. The pipeline-parallel size is any size up to the GPU count and the
   layer count. A layout's *world size* is its tensor-parallel size times its
-  pipeline-parallel size. The 4-bit `llama-70b` is quantized with
-  `bitsandbytes`, and vLLM does not support tensor parallelism for such a
-  pre-quantized checkpoint, so it uses pipeline stages only.
+  pipeline-parallel size. The 4-bit `llama-70b`, which only `--models`
+  selects, is quantized with `bitsandbytes`, and vLLM does not support tensor
+  parallelism for such a pre-quantized checkpoint, so it uses pipeline stages
+  only.
 - **Choice:** a layout *fits well* when each GPU holds its share of the weights
   plus the key-value cache of 16 full-context sequences (see
   [GPU Memory Fit](#gpu-memory-fit)). 16 is the lower bound of the
@@ -304,7 +327,8 @@ The harness picks it for each workload's context length as follows:
   that fits at all. Each step takes the smallest world size, tensor
   parallelism before pipeline parallelism at the same size, so pipeline
   parallelism is used only when it is needed or uses the GPUs better. The
-  server starts with `--tensor-parallel-size <size> --gpu-memory-utilization 0.92`,
+  server starts with `--tensor-parallel-size <size> --gpu-memory-utilization <fraction>`,
+  where the fraction is described in [GPU Memory Fit](#gpu-memory-fit),
   plus `--pipeline-parallel-size <stages>` above 1. When no layout fits, the
   harness skips the workload before any server starts and logs
   `No GPU layout fits <model> max_model_len=<n>`. Without a per-workload
@@ -345,7 +369,7 @@ as two replicas with a tensor-parallel size of 2. On eight 24 GB GPUs with an
 leave three GPUs idle, so it runs as two replicas of tensor-parallel size 2
 times two pipeline stages. On three 16 GB GPUs, no
 tensor-parallel size fits `phi-4`, so it runs with `--pipeline-parallel-size 3`.
-`llama-70b` on eight 141 GB GPUs fits on one GPU and runs as eight replicas.
+`llama-70b-awq` on eight 141 GB GPUs fits on one GPU and runs as eight replicas.
 
 ## CPU Memory Fit
 
@@ -402,9 +426,16 @@ needs on each GPU, without downloading the weights:
     layout search asks for 16 sequences, and this fit check for one
   - 0.5 GiB
 - A model fits when every GPU it uses has that much memory, both within the
-  fraction of its total memory that `VLLM_GPU_MEMORY_UTILIZATION` sets
-  (default: 0.92) and within 95% of its free memory. The check applies to each
-  GPU on its own, not to the total memory of all GPUs.
+  memory fraction of its total memory and within 95% of its free memory. The
+  memory fraction, also the vLLM `--gpu-memory-utilization`, leaves a fixed
+  3 GiB of each GPU unused, as vLLM needs it for the CUDA context, NCCL, and
+  graph buffers: `1 - 3 GiB / memory of the smallest GPU`, rounded down to 2
+  decimals, at most 0.92 and at least 0.5. That is 0.86 on an L4 (22.0 GiB),
+  0.86 on an A10G (22.5 GiB), 0.90 on an RTX PRO 4500 (31.9 GiB), and 0.92 on
+  48 GB and larger GPUs. On four 22.5 GiB GPUs, `llama-70b-awq` ran out of
+  memory at startup with a flat 0.92. `VLLM_GPU_MEMORY_UTILIZATION` overrides
+  it. The check applies to each GPU on its own, not to the total memory of all
+  GPUs.
 
 A model that does not fit is skipped, and the run continues with the next one.
 Before each workload, the same check runs with the workload's context length,
