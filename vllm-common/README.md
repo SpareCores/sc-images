@@ -81,10 +81,9 @@ image:
   sequences, preferring one that uses every GPU, or else the smallest layout
   that fits at all. The harness adds pipeline parallelism when tensor
   parallelism alone does not fit or would leave GPUs idle. The 4-bit
-  `bitsandbytes` build of
-  [`llama-70b`](./docs/workloads.md#models), which only `--models` selects,
-  uses pipeline parallelism only. The remaining GPUs run more copies of the
-  model, as data parallelism.
+  `bitsandbytes` build of [`llama-70b`](./docs/workloads.md#models), which only
+  `--models` selects, uses pipeline parallelism only. The GPUs that one copy of
+  the model does not use run more copies (data parallelism).
 - **[Skipped Models and Workloads](./docs/workloads.md#cpu-memory-fit):** A
   model or workload is skipped when it does not fit in the memory of each NUMA
   node on CPUs, or of each GPU on GPUs. The 4-bit `llama-70b-awq`

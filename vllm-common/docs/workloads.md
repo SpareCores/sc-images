@@ -330,9 +330,15 @@ The harness picks it for each workload's context length as follows:
   [GPU Memory Fit](#gpu-memory-fit)). 16 is the lower bound of the
   `--max-num-seqs` that [Load Settings](#load-settings) computes for GPUs at a
   context length of 2048 tokens. The harness takes the first layout that
-  fits well and whose world size divides the GPU count, so that no GPU is
-  idle; otherwise the first that fits well; otherwise the first of the same two
-  that fits at all. Each step takes the smallest world size, tensor
+  meets one of the following conditions, checked in order:
+
+  1. It fits well, and its world size divides the GPU count, so that no GPU
+     is idle.
+  2. It fits well.
+  3. It fits at all, and its world size divides the GPU count.
+  4. It fits at all.
+
+  Each step takes the smallest world size, tensor
   parallelism before pipeline parallelism at the same size, so pipeline
   parallelism is used only when it is needed or uses the GPUs better. The
   server starts with `--tensor-parallel-size <size> --gpu-memory-utilization <fraction>`,
@@ -345,15 +351,15 @@ The harness picks it for each workload's context length as follows:
   workloads still starts with a tensor-parallel size of 1 (`llama-70b`:
   pipeline stages on all GPUs), `layout_choice` is `none_fits`, and vLLM
   reports the failure.
-- **Data parallelism:** The GPUs that one copy leaves over host whole copies
-  of the model, so the data-parallel size is the GPU count divided by
-  `tp × pp`, passed as `--data-parallel-size` when above 1. This holds for
-  `llama-70b`, too: vLLM has no restriction on data parallelism with
-  `bitsandbytes`, but its tests do not cover it; `BENCHMARK_VLLM_GPU_DP=1`
-  turns it off. When the GPU count is not a multiple of `tp × pp`, the
-  remainder stays idle: the harness logs a warning and records `idle_gpus`.
-  The maximum concurrency of the load is multiplied by the replica count, so
-  each replica gets the load of a single-GPU run (unless
+- **Data parallelism:** The GPUs that one copy does not use run further whole
+  copies of the model, so the data-parallel size is the GPU count divided by
+  `tp × pp`, passed as `--data-parallel-size` when above 1. This also applies
+  to `llama-70b`: vLLM does not restrict data parallelism with `bitsandbytes`,
+  but vLLM's tests do not cover that combination. To turn data parallelism
+  off, set `BENCHMARK_VLLM_GPU_DP=1`. When the GPU count is not a multiple of
+  `tp × pp`, the remainder stays idle: the harness logs a warning and records
+  `idle_gpus`. The maximum concurrency of the load is multiplied by the replica
+  count, so each replica gets the load of a single-GPU run (unless
   `GUIDELLM__MAX_CONCURRENCY` is set).
   The results are those of the whole server, as GuideLLM measures them from
   the client side.
@@ -423,13 +429,8 @@ needs on each GPU, without downloading the weights:
   model's `config.json`.
 - Each GPU needs the following, added together:
   - the weights of the heaviest pipeline stage × 1.1, divided by the
-    tensor-parallel size. Without pipeline parallelism that is the weight size
-    × 1.1 / tensor-parallel size. With it, the stage holds
-    ceil(layers / stages) layers of the weights without the embedding and
-    the LM head (vLLM gives the remainder layers to the front stages), plus
-    the embedding and, when the model does not tie them, the LM head, both
-    counted on one stage, as the first and the last stage each hold one. See
-    [GPU Parallelism](#gpu-parallelism) for the layout
+    tensor-parallel size (see the stage rule below this list, and
+    [GPU Parallelism](#gpu-parallelism) for the layout)
   - the key-value cache of one sequence of the full context length, rounded
     up to blocks of 16 tokens, for the layers of the heaviest pipeline stage; the
     layout search asks for 16 sequences, and this fit check for one
@@ -443,6 +444,13 @@ needs on each GPU, without downloading the weights:
   (22.5 GiB), 0.90 on an RTX PRO 4500 (31.9 GiB), and 0.92 on 48 GB and larger
   GPUs. `VLLM_GPU_MEMORY_UTILIZATION` overrides it. The check applies to each
   GPU on its own, not to the total memory of all GPUs.
+
+With pipeline parallelism, each stage holds ceil(layers / stages) of the
+model's layers, without the embedding and the LM head (the output layer); vLLM
+gives the remainder layers to the front stages. The heaviest stage also counts
+the embedding and the LM head, as the first and the last stage each hold one;
+a model that ties the two, sharing one weight matrix, counts it once. Without
+pipeline parallelism, the stage is the whole model.
 
 A model that does not fit is skipped, and the run continues with the next one.
 Before each workload, the same check runs with the workload's context length,
