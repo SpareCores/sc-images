@@ -105,11 +105,13 @@ The following options run part of the harness only:
 - `--plan-only` prints one JSON object with the host's resources, such as its
   vCPUs, memory, NUMA (Non-Uniform Memory Access) nodes, and GPUs. For each
   model, the object shows whether it fits in memory (`runnable`) at the
-  shortest workload context and, if not, why (`reason`:
-  `unsupported serve configuration for mode`,
-  `authoritative Hugging Face weight/config metadata unavailable`, or
-  `weight+minimum-KV footprint exceeds host resources`); see
-  [CPU Memory Fit](./workloads.md#cpu-memory-fit) and
+  shortest workload context and, if not, why, in `reason`:
+
+  - `unsupported serve configuration for mode`
+  - `authoritative Hugging Face weight/config metadata unavailable`
+  - `weight+minimum-KV footprint exceeds host resources`
+
+  See [CPU Memory Fit](./workloads.md#cpu-memory-fit) and
   [GPU Memory Fit](./workloads.md#gpu-memory-fit). It reads the model
   metadata from Hugging Face but starts no vLLM server. On CPUs, it reads the
   host's memory, not the container's `--memory` limit. To print the plan of a
