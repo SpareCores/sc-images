@@ -16,8 +16,9 @@ metric, and statistic. The lines report the following metrics:
   - TPOT (Time per Output Token)
   - ITL (Inter-Token Latency)
   - E2EL (End-to-End Request Latency)
-- **Throughput:** each as a mean, in TPS (Tokens per Second) or RPS (Requests
-  per Second):
+- **Throughput:** each as the mean of the rate distribution that GuideLLM
+  reports for a load stage, in TPS (Tokens per Second) or RPS (Requests per
+  Second):
   - Output TPS: output tokens generated
   - Total TPS: prompt and output tokens
   - RPS: requests served
