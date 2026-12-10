@@ -193,6 +193,69 @@ stdout or stderr. The main fields of each line are the following:
 | `tuning` | Holds the load and vLLM server settings of the run, such as the data type in `dtype` |
 | `vllm_version`, `guidellm_version` | Give the pinned versions |
 
+To compare servers, use the `synchronous` lines for the baseline latency and
+the `throughput` lines for the peak throughput; see
+[GuideLLM Sweep](./docs/workloads.md#guidellm-sweep). For example, this is the
+first line that a `c8a.12xlarge` wrote in production
+([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/006e4d0e7b07d5788f9287e0979eb58d35509bb9/data/aws/c8a.12xlarge/0/vllm__smol_135m/stdout)),
+shown over several lines:
+
+```json
+{
+  "benchmark": "vllm_serving",
+  "model": "smol-135m",
+  "model_id": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "workload": "chat",
+  "prompt_tokens": 256,
+  "output_tokens": 128,
+  "profile": "sweep",
+  "mode": "cpu",
+  "arch": "amd64",
+  "max_model_len": 2048,
+  "tuning_version": 9,
+  "tuning": {
+    "tuning_version": 9,
+    "autoconfig": true,
+    "sweep_size": 3,
+    "max_concurrency": 74,
+    "max_requests": null,
+    "max_workers": 9,
+    "rampup_duration": 8.0,
+    "warmup": "10",
+    "max_seconds_per_strategy": 80,
+    "per_run_budget_sec": 240,
+    "max_num_seqs": 16,
+    "max_num_batched_tokens": 2048,
+    "dtype": "bfloat16",
+    "kv_memory_util": 0.20397299990786405,
+    "gpu_memory_util": 0.92,
+    "max_model_len": 2048
+  },
+  "model_weight_gib": 0.2506,
+  "model_metadata_source": "huggingface:file-metadata+config",
+  "kv_bytes_per_token_per_tp_rank": 23040,
+  "runtime_memory": {},
+  "avx512": true,
+  "avx2_only_image": false,
+  "vllm_version": "0.27.1",
+  "guidellm_version": "0.7.3",
+  "tensor_parallel": 1,
+  "pipeline_parallel": 1,
+  "data_parallel": 3,
+  "omp_threads_bind": "0-15|16-31|32-46",
+  "gpu_count": 0,
+  "gpu_model": null,
+  "total_vram_gb": 0.0,
+  "strategy": "synchronous",
+  "target_rate": null,
+  "concurrency": 0.9998156128935187,
+  "measurement": "ttft",
+  "percentile": "p50",
+  "score": 29.30426597595215,
+  "unit": "ms"
+}
+```
+
 See [Output Fields](./docs/usage.md#output-fields) for the CPU-only and
 GPU-only fields. For full examples, see the production output of the following
 server types:
