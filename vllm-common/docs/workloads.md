@@ -36,7 +36,9 @@ from its `config.json` on Hugging Face first.
 
 The `llama-70b-awq` model is 4-bit quantized with AWQ, which vLLM serves with
 its Marlin kernels, without extra serve options. It can use tensor parallelism,
-and it runs on GPUs only, so five default models run on CPUs.
+and it runs on GPUs only, so five default models run on CPUs. On CPUs,
+`--models llama-70b-awq` skips the model without a log line; with no other
+model, the run exits with code 1.
 
 The `--models` option replaces this list with Hugging Face model IDs or the
 short names above, or the short name of a model outside the default list:
@@ -399,11 +401,12 @@ memory that the container cannot use. The check works as follows:
 On CPUs, despite its name, vLLM's `--gpu-memory-utilization` option sets the
 fraction of the NUMA node's total memory that each worker reserves for itself.
 What is left after the weights and intermediate results goes to the key-value
-cache, so a larger fraction lets a worker hold more requests at once. The
-harness splits the fraction among the workers that share a NUMA node, so that
-together they reserve at most 70% of the node's free memory, and caps each
-worker's fraction at 0.50. It leaves 0.8 GiB of each node for startup, and
-when several workers share a node, it multiplies the 70% budget by 0.90.
+cache, so a larger fraction lets a worker hold more requests at once. By
+default, the harness splits the fraction among the workers that share a NUMA
+node, so that together they reserve at most 70% of the node's free memory, and
+caps each worker's fraction at 0.50. It leaves 0.8 GiB of each node for
+startup, and when several workers share a node, it multiplies the 70% budget by
+0.90.
 
 The harness records the fraction in the `kv_memory_util` field of each line's
 `tuning` object. Set `VLLM_CPU_GPU_MEMORY_UTILIZATION` to override the
@@ -487,6 +490,7 @@ of the formulas in [Load Settings](#load-settings):
 | Throughput-stage ramp-up | None | None |
 | Seconds per stage | `45 + 12 × <parameters in billions>` | `40 + 8 × <parameters in billions>` |
 | Request cap per stage | 25, set with `GUIDELLM_MAX_REQUESTS_CPU` | 120, set with `GUIDELLM_MAX_REQUESTS` |
+| Memory fraction per worker (`--gpu-memory-utilization`) | 0.8 × the host's available share of memory, between 0.12 and 0.45, not split among workers | 0.90 |
 
 Legacy runs also use one vLLM server for all workloads, unless
 `BENCHMARK_VLLM_PER_WORKLOAD_SERVER` is set.

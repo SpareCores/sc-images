@@ -203,6 +203,9 @@ The following messages in stderr explain a skipped model or an early stop:
   memory of each NUMA node or each GPU; see
   [CPU Memory Fit](./workloads.md#cpu-memory-fit) and
   [GPU Memory Fit](./workloads.md#gpu-memory-fit).
+- `Skipping <model> — GPU-only serve config on CPU (e.g. bitsandbytes)`: on
+  CPUs, `--models` named `llama-70b`, which runs on GPUs only; see
+  [Models](./workloads.md#models).
 - `Skipping <model> — insufficient disk space`: the model's weights plus 20 GB
   do not fit in the free space of `/models`; see
   [Hugging Face Access and Model Cache](#hugging-face-access-and-model-cache).
@@ -214,7 +217,9 @@ The following messages in stderr explain a skipped model or an early stop:
   server did not start, and no larger model runs; see
   [Run Sequence](./workloads.md#run-sequence).
 - `Skipping <model> workload=<name> — insufficient KV cache headroom`: the
-  workload's key-value cache did not fit in memory. On GPUs, the line follows
+  workload's key-value cache did not fit in memory, or, on GPUs, the layout
+  needs more GPUs than the host has, for example after too high a
+  `BENCHMARK_VLLM_GPU_TP` or `BENCHMARK_VLLM_GPU_DP`. On GPUs, the line follows
   `No GPU layout fits <model> max_model_len=<n>` or
   `GPU resource plan rejected <model> max_model_len=<n> plan=<dict>`; see
   [CPU Memory Fit](./workloads.md#cpu-memory-fit) and
