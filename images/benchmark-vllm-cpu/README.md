@@ -15,13 +15,13 @@ manual's [Results](../../vllm-common/README.md#results).
 
 ## Purpose
 
-This image runs the vLLM benchmarks on CPUs, with the
+This benchmark measures vLLM on CPUs, with the
 [official vLLM CPU server images](https://hub.docker.com/r/vllm/vllm-openai-cpu)
 from Docker Hub. In production, the
-[Inspector](https://docs.sparecores.com/overview#how-it-works) of Spare Cores
-Navigator tries this image when the
-[`benchmark-vllm-gpu`](../benchmark-vllm-gpu/README.md) probe fails or is
-skipped; see
+[Inspector](https://docs.sparecores.com/overview#how-it-works) of
+[Spare Cores Navigator](https://docs.sparecores.com/overview) tries this
+image when the [`benchmark-vllm-gpu`](../benchmark-vllm-gpu/README.md) probe
+fails or is skipped; see
 [Production Setup](../../vllm-common/docs/usage.md#production-setup).
 
 This benchmark also runs on AMD64 CPUs with AVX2 (Advanced Vector
@@ -32,8 +32,8 @@ float32.
 
 See the manual's [Purpose](../../vllm-common/README.md#purpose) for how the
 vLLM benchmarks relate to the
-[LLM inference speed](../benchmark-llm/README.md) that
-[Spare Cores Navigator](https://docs.sparecores.com/overview) publishes.
+[LLM inference speed](../benchmark-llm/README.md) that the Navigator
+publishes.
 
 ## Limitations
 
@@ -66,7 +66,7 @@ docker run --rm --privileged --network host --shm-size=4g --memory=<limit> --mem
 ```
 
 With `--network host`, the vLLM server listens on port 8000 of the host, so
-that port must be free.
+that port must be free. The port cannot be changed.
 
 The manual describes
 [the Hugging Face access token and the model cache](../../vllm-common/docs/usage.md#hugging-face-access-and-model-cache),
