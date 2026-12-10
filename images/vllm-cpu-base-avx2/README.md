@@ -32,7 +32,7 @@ The image does not check which instruction sets the host CPU supports.
 This image sets no Docker options for ports, shared memory, or the model
 cache. The vLLM benchmarks need `--shm-size=4g`, because they fail with
 Docker's default 64 MiB `/dev/shm`; see the family manual's
-[usage page](../../vllm-common/docs/usage.md#shared-memory-and-versions).
+[usage page](../../vllm-common/docs/usage.md#shared-memory-mode-and-versions).
 
 The image is published for AMD64 only, under two tags: `main-amd64`, which
 `benchmark-vllm-cpu-avx2` builds on, and `main`, which CI creates from it.

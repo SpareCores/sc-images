@@ -1,6 +1,6 @@
 # Usage
 
-## Shared Memory and Versions
+## Shared Memory, Mode, and Versions
 
 The vLLM benchmarks fail with Docker's default 64 MiB `/dev/shm`, so pass
 `--shm-size=4g`. On CPUs, when the harness runs in Docker, it logs a warning
