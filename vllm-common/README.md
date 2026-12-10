@@ -179,21 +179,21 @@ stdout or stderr. The main fields of each line are the following:
 
 | Field | Meaning |
 | --- | --- |
-| `measurement` | Names the metric: `ttft`, `tpot`, `itl`, and `e2el` for latency, and `output_throughput`, `total_throughput`, and `request_throughput` for throughput |
+| `measurement` | The metric: `ttft`, `tpot`, `itl`, and `e2el` for latency, and `output_throughput`, `total_throughput`, and `request_throughput` for throughput |
 | `percentile` | `p50`, `p95`, `p99`, or `mean` for latency, and `null` for throughput |
-| `score` | Holds the value |
+| `score` | The value |
 | `unit` | `ms`, `tokens/sec`, or `requests/sec` |
 | `model` | The short name, such as `llama-8b`; for a `--models` entry outside the default list, the last part of its Hugging Face ID |
-| `model_id` | Holds the Hugging Face model ID |
+| `model_id` | The Hugging Face model ID |
 | `workload` | The workload name: `chat`, `rag`, or `long` |
 | [`strategy`](./docs/workloads.md#guidellm-sweep) | The GuideLLM load stage, `synchronous`, `throughput`, or `constant` |
 | `concurrency` | The mean number of concurrent requests of the stage |
 | `target_rate` | The request rate of a `constant` stage, and `null` when GuideLLM gives no rate, as in production `synchronous` stages |
 | `mode` | `cpu` or `gpu` |
 | `arch` | `amd64` or `arm64` |
-| `tensor_parallel`, `pipeline_parallel`, `data_parallel` | Show how the model was split across the NUMA nodes or GPUs; on GPUs, `idle_gpus`, `kv_headroom_sequences`, and `layout_choice` explain the layout |
-| `tuning` | Holds the load and vLLM server settings of the run, such as the data type in `dtype` |
-| `vllm_version`, `guidellm_version` | Give the pinned versions |
+| `tensor_parallel`, `pipeline_parallel`, `data_parallel` | The model's split across the NUMA nodes or GPUs; on GPUs, `idle_gpus`, `kv_headroom_sequences`, and `layout_choice` explain the layout |
+| `tuning` | The load and vLLM server settings of the run, such as the data type in `dtype` |
+| `vllm_version`, `guidellm_version` | The pinned versions |
 
 To compare servers, use the `synchronous` lines for the baseline latency and
 the `throughput` lines for the peak throughput; see
