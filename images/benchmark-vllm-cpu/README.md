@@ -1,10 +1,11 @@
 # vLLM CPU
 
-This benchmark measures how fast AMD64 and Arm64 CPUs serve LLMs to many
-concurrent requests. It is one of the two CPU images of the vLLM benchmarks:
-it starts each default model with vLLM (`vllm serve`) on the CPU and sends
-synthetic requests to it with GuideLLM, from one request at a time up to peak
-load.
+This benchmark measures how fast AMD64 and Arm64 CPUs serve many concurrent
+requests to LLMs. It is one of the two CPU images of the vLLM benchmarks:
+it starts each
+[default model](../../vllm-common/docs/workloads.md#models) that runs on
+CPUs in a vLLM server (`vllm serve`) and sends synthetic requests to it with
+GuideLLM, from one request at a time up to peak load.
 
 The [vLLM family manual](../../vllm-common/README.md) describes the
 methodology, settings, and output that all vLLM benchmarks share, and this
