@@ -134,15 +134,16 @@ def get_llama_cpp_path():
     if not path.exists(llama_cpp_path):
         logger.info("Using CPU-build of llama.cpp")
         return "/llama_cpp_cpu"
-    # check if we can start the CUDA binary
+    # check if the CUDA binary can start and sees a CUDA device: since the llama.cpp
+    # backends are loaded at runtime, the binary starts on servers without GPUs too
     result = run(
-        ["./llama-cli", "--version"],
+        ["./llama-cli", "--list-devices"],
         cwd=llama_cpp_path,
         capture_output=True,
         text=True,
         env=get_llama_env(llama_cpp_path),
     )
-    if result.returncode != 0:
+    if result.returncode != 0 or "CUDA" not in result.stdout:
         llama_cpp_path = "/llama_cpp_cpu"
         if result.stderr:
             logger.debug(f"GPU llama.cpp probe stderr:\n{result.stderr.strip()}")
@@ -310,7 +311,9 @@ def max_ngl(model: str):
             result = run(
                 COMMAND + ["-m", model, "-ngl", str(ngl), "-r", "1", "-t", "1"],
                 capture_output=True,
-                timeout=120,  # static 2 mins that is longer than any tested scenario
+                # 2 mins for CUDA startup and the tiny benchmark, plus loading the model with
+                # 250 MB/s: a cold read of a 17+ GB model from a slow disk takes minutes
+                timeout=120 + path.getsize(model) / 1024**3 / 0.25,
             )
             if result.returncode == 0:
                 return ngl
@@ -331,10 +334,10 @@ def get_llama_cpp_version():
         env=get_llama_env(llama_cpp_path),
     )
     if result.returncode == 0:
-        # looking for the pattern like "version: 4753 (51f311e0)"
-        match = re.search(r"version: \d+ \(([a-f0-9]+)\)", result.stderr)
+        # looking for the pattern like "version: 1.1.1-dev (build 13119, commit d26407674)"
+        match = re.search(r"version: .* \(build \d+, commit ([a-f0-9]+)\)", result.stderr)
         if match:
-            return match.group(1)  # extract commit hash (51f311e0)
+            return match.group(1)  # extract commit hash (d26407674)
     return "unknown"
 
 

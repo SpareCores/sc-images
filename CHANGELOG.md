@@ -1,5 +1,16 @@
 ## December 2026
 
+Breaking changes:
+
+- `benchmark-llm`: llama.cpp build b13119 (was b4753), published as `:llama-b13119` and
+  `:main`; results are not comparable with b4753 (prompt processing is 50-150% and
+  generation 3-30% faster on the same models), so `:llama-b4753` stays frozen for the
+  six existing models; supports the mixture-of-experts models Gemma 4 26B-A4B and
+  Qwen4 35B-A3B; AMD64 servers without a CUDA device run the CPU backends of the CUDA
+  image's build, and CUDA is detected with `llama-cli --list-devices`; the GPU layer
+  probe waits longer for large models; `--version` prints the commit of the new build
+  (`d26407674`)
+
 Improvements:
 
 - `benchmark-vllm-gpu`, `benchmark-vllm-cpu`, `benchmark-vllm-cpu-avx2`: also published

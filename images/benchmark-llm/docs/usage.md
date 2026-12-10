@@ -15,11 +15,11 @@ docker run --rm ghcr.io/sparecores/benchmark-llm:main > results.jsonl
 No options or environment variables are required. The `:main` tag has variants
 for AMD64 and Arm64, and Docker pulls the variant for the host's architecture.
 The Arm64 variant always uses the CPU build of llama.cpp, and the AMD64 variant
-uses it when the CUDA (Compute Unified Device Architecture) build cannot start,
-for example without GPUs.
+uses it when the CUDA (Compute Unified Device Architecture) build finds no CUDA
+device, for example without GPUs.
 
 The `--version` option prints the commit hash of the llama.cpp build,
-`51f311e0`, and exits:
+`d26407674`, and exits:
 
 ```bash
 docker run --rm ghcr.io/sparecores/benchmark-llm:main --version
@@ -35,10 +35,10 @@ docker run --rm --gpus all ghcr.io/sparecores/benchmark-llm:main > results.jsonl
 ```
 
 Only the AMD64 variant of `:main` includes the CUDA build. At startup,
-[`benchmark.py`](../benchmark.py) runs `llama-cli --version` from the CUDA
-build. If it succeeds, this benchmark uses the CUDA build. If it fails, for
-example on a non-NVIDIA GPU or with NVIDIA driver issues, this benchmark uses
-the CPU build. This fallback runs inside the container, so it does not
+[`benchmark.py`](../benchmark.py) runs `llama-cli --list-devices` from the CUDA
+build. If it succeeds and lists a CUDA device, this benchmark uses the CUDA build.
+If it fails or lists none, for example on a non-NVIDIA GPU, without GPUs or with
+NVIDIA driver issues, this benchmark uses the CPU build. This fallback runs inside the container, so it does not
 replace the host requirements above. The choice is logged to stderr, and each
 output line records it in `backends` (`CUDA` or `CPU`).
 
