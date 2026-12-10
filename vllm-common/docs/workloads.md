@@ -348,8 +348,9 @@ as follows:
   plus `--pipeline-parallel-size <stages>` when the stage count is above 1.
   When no layout fits, the harness skips the workload before any server
   starts and logs `No GPU layout fits <model> max_model_len=<n>`. Without a
-  per-workload server (`BENCHMARK_VLLM_PER_WORKLOAD_SERVER` off), the search
-  runs at the largest context length, and when no layout fits, the one server
+  per-workload server
+  ([`BENCHMARK_VLLM_PER_WORKLOAD_SERVER`](./usage.md#environment-variables)
+  off), the search runs at the largest context length, and when no layout fits, the one server
   for all workloads still starts with a tensor-parallel size of 1, or, for
   `llama-70b`, with pipeline stages on all GPUs. Then `layout_choice` is
   `none_fits`, and vLLM reports the failure.

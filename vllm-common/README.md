@@ -1,8 +1,9 @@
 # vLLM
 
 The vLLM benchmarks measure how fast CPUs and NVIDIA GPUs serve many
-concurrent requests to LLMs. Each run starts the default models with vLLM
-(`vllm serve`), from the smallest to the largest. GuideLLM sends synthetic
+concurrent requests to LLMs. Each run starts the
+[default models](./docs/workloads.md#models) with vLLM (`vllm serve`), from the
+smallest to the largest. GuideLLM sends synthetic
 requests to each model's server over HTTP, from one request at a time up to
 peak load. Three images run the same [harness](./benchmark.py), each on its
 own hardware.
@@ -270,7 +271,8 @@ stderr. It exits with code 1 when no model could run or no line was written;
 see [Exit Codes](./docs/usage.md#exit-codes) for the other cases of code 1 and
 the log messages of skipped models.
 
-In production, `resource-tracker` records the resource usage and
+In production, [`resource-tracker`](../images/resource-tracker/README.md)
+records the resource usage and
 [streams it](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
 to the [Spare Cores Sentinel](https://sentinel.sparecores.com/) platform for
 the Spare Cores team's own monitoring. The resource usage is not published. A
