@@ -77,14 +77,13 @@ that this benchmark takes.
 
 ### Requirements and Versions
 
-The image is built on the official vLLM CPU server images from Docker Hub:
-`vllm/vllm-openai-cpu:v0.27.1-x86_64` for AMD64 and
+The image is built on `vllm/vllm-openai-cpu:v0.27.1-x86_64` for AMD64 and
 `vllm/vllm-openai-cpu:v0.27.1-arm64` for Arm64. Its `:main` tag has a variant
 for each architecture.
 
-On AMD64, vLLM 0.27.1 ships three builds of its compiled CPU extension: one
-for AVX-512 with AMX (Advanced Matrix Extensions), one for AVX-512, and one
-for AVX2. At startup, vLLM loads one of them, chosen by the CPU flags as
+On AMD64, vLLM 0.27.1 ships three builds of its CPU extension, the compiled
+module with its CPU kernels: one for AVX-512 with AMX (Advanced Matrix
+Extensions), one for AVX-512, and one for AVX2. At startup, vLLM loads one of them, chosen by the CPU flags as
 follows
 ([`cpu.py`](https://github.com/vllm-project/vllm/blob/v0.27.1/vllm/platforms/cpu.py#L435-L454)):
 
@@ -96,9 +95,10 @@ So the image runs on AMD64 CPUs with AVX2, with or without AVX-512. vLLM has
 no build for AMD64 CPUs without AVX2, and this benchmark does not check for
 AVX2. On Arm64, `benchmark-vllm-cpu` does not check the CPU generation either.
 
-By default, this benchmark runs the models in bfloat16 on Arm64 CPUs with the
-`bf16` flag and on AMD64 CPUs with the `avx512_bf16` flag, and in float32 on
-the others; see [Data Type](../../vllm-common/docs/workloads.md#data-type).
+The data type depends on the CPU flags: by default, this benchmark runs the
+models in bfloat16 on Arm64 CPUs with the `bf16` flag and on AMD64 CPUs with
+the `avx512_bf16` flag, and in float32 on the others; see
+[Data Type](../../vllm-common/docs/workloads.md#data-type).
 
 ### Results
 
