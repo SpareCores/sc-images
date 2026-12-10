@@ -92,7 +92,9 @@ them, took the following times:
 
 The `--benchmark-timeout-scale` option takes a whole number of one or more, and
 extends the time limit of each GuideLLM process and of each sweep, up to 240
-seconds per sweep; see [Time Budget](./workloads.md#time-budget).
+seconds per sweep before the latency probe on GPUs; see
+[Time Budget](./workloads.md#time-budget). With `BENCHMARK_VLLM_AUTOCONFIG=0`,
+it also multiplies the time limit of each stage, with no 240-second cap.
 
 ## Plan and Probe Modes
 
@@ -297,7 +299,7 @@ warning when it exceeds the GPU count.
 | `BENCHMARK_VLLM_PER_WORKLOAD_SERVER` | Restart vLLM for each workload with its context length; `0`, `false`, or `no` turns this off, so one server with the context length of the longest workload runs all workloads | Same as `BENCHMARK_VLLM_AUTOCONFIG` |
 | `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` | Any non-empty value, even `0`, runs a model with the size estimated from the parameter count in the default model table when its Hugging Face metadata cannot be read | Unset, so the model is skipped |
 | `BENCHMARK_VLLM_VCPUS` | Host vCPU count used for the load settings | The CPUs the process may run on |
-| `BENCHMARK_VLLM_MAX_NUM_SEQS` | Passed to vLLM as `--max-num-seqs` | Computed on CPUs; unset on GPUs, so vLLM's default |
+| `BENCHMARK_VLLM_MAX_NUM_SEQS` | Passed to vLLM as `--max-num-seqs`; on GPUs, also the latency probe's requests per replica | Computed on CPUs; unset on GPUs, so vLLM's default |
 | `BENCHMARK_VLLM_MAX_NUM_BATCHED_TOKENS` | Passed to vLLM as `--max-num-batched-tokens` | Computed on CPUs; unset on GPUs, so vLLM's default |
 | `BENCHMARK_VLLM_RAMPUP` | Ramp-up of the throughput stage in seconds | Computed |
 | `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` | On CPUs: `1`, `true`, or `yes` sets `avx2_only_image` to `true` in the results | Unset; `true` in `benchmark-vllm-cpu-avx2` |

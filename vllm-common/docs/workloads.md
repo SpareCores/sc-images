@@ -190,23 +190,27 @@ On GPUs, the harness uses the following formulas for the load:
   [time budget](#time-budget) of the run
 - **Seconds per stage:** the [time limit](#time-budget) of the sweep divided
   by the sweep size, at least
-  max(25, 22 × `max_model_len` / 2048), and at most 240
+  max(25, 22 × `max_model_len` / 2048), and at most 240 before the latency
+  probe
 - **Latency probe:** after the server is healthy and before GuideLLM, the
-  harness sends `max_num_seqs` times the number of replicas requests of the
-  workload's lengths at once and measures the seconds until all finish; it
-  records them as `probe_latency_sec` in `tuning`. GuideLLM's throughput
-  stage queues more requests than that and sees about twice the latency, so a
-  stage must last 5 times the probe. When it does not, the stage gets that
-  length, at most 600 seconds divided by the sweep size, and the sweep shrinks
-  first to keep the run budget, down to two stages. With two stages, the run
-  may exceed its budget by up to the 600 seconds. A stage never gets shorter,
+  harness sends requests of the workload's lengths at once, as many as the
+  `max_num_seqs` value of `tuning` times the number of replicas, and measures
+  the seconds until all finish. On GPUs, that value is not passed to vLLM
+  unless `BENCHMARK_VLLM_MAX_NUM_SEQS` sets it. The harness records the
+  seconds as `probe_latency_sec` in `tuning`. GuideLLM's throughput stage
+  queues more requests than that and sees a longer latency, so a stage must
+  last 5 times the probe. When it does not, the stage gets that length, at
+  most 600 seconds divided by the sweep size, and the sweep shrinks first to
+  keep the run budget, down to two stages. With two stages, the run may
+  exceed its budget, up to 600 seconds of stages. A stage never gets shorter,
   and a sweep size set with `GUIDELLM_GPU_SWEEP_SIZE` or `GUIDELLM_SWEEP_SIZE`
   stays. A failed probe leaves the settings unchanged, a timeout (300
   seconds) counts as 300 seconds, and the probe does not run on CPUs or
   with `BENCHMARK_VLLM_AUTOCONFIG=0`. A model with a probe of a few seconds
   keeps its stages. A 70B model on four GPUs took 28 to 190 seconds.
 - **Throughput-stage ramp-up in seconds:**
-  min(10, max(2, 0.15 × seconds per stage))
+  min(10, max(2, 0.15 × seconds per stage before the latency probe)); the
+  `autoconfig` log line also shows the values from before the probe
 - **Warmup:** `0.05`, so GuideLLM leaves the first 5% of each stage out of
   the results, to exclude startup effects
   ([GuideLLM](https://github.com/vllm-project/guidellm/blob/v0.7.3/README.md))
@@ -239,7 +243,8 @@ A run has an overall budget of 2 hours. The harness splits it as follows:
 1. It reserves 600 seconds. It also reserves time for each server start, one
    per runnable model and workload: 120 seconds on CPUs and 60 seconds on GPUs.
 2. It divides the rest by the number of sweeps, one per model and workload.
-3. It limits each sweep to 45 to 240 seconds.
+3. It limits each sweep to 45 to 240 seconds. On GPUs, the latency probe can
+   lengthen it later, up to 600 seconds; see [On GPUs](#on-gpus).
 
 For example, on the `g5.16xlarge`, the log shows
 `overall=7200s reserve=1320s runs=12 per_run=240s`
