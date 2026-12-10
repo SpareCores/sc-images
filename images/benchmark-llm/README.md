@@ -62,8 +62,12 @@ Note the following limitations:
 
 ## Usage
 
-Run the image via Docker. Without GPU access, it runs the CPU build of
-llama.cpp:
+> [!CAUTION]
+> At exit, this benchmark deletes every `.gguf` and `.part` file in `/models`,
+> including files that were there before the run. Do not mount a directory
+> with files you want to keep on `/models`.
+
+To measure the default models on the CPU:
 
 ```bash
 docker run --rm ghcr.io/sparecores/benchmark-llm:main > results.jsonl
@@ -71,24 +75,26 @@ docker run --rm ghcr.io/sparecores/benchmark-llm:main > results.jsonl
 
 The image downloads the models from Hugging Face while it runs, so it needs
 network access. Before each download, it skips the model if the free space in
-`/models` is less than (file size × 1.1) + 20 GiB; the largest default model
-is \~42 GB. It deletes each model after measuring it. At exit, it also deletes
+`/models` is less than (file size × 1.1) + 20 GiB; without a mount on
+`/models`, that is the free space of Docker's data disk. The largest default
+model is \~42 GB. It deletes each model after measuring it. At exit, it also deletes
 every `.gguf` and `.part` file in `/models`, so the next run downloads the
 models again. See
 [Model Downloads and Disk Space](./docs/usage.md#model-downloads-and-disk-space)
 for details.
 
-To run on NVIDIA GPUs, the host needs the NVIDIA driver and the
-NVIDIA Container Toolkit. Pass the GPUs to the container. Only the AMD64
-variant of `:main` includes the CUDA build:
+To run on NVIDIA GPUs, with the NVIDIA driver and the NVIDIA Container Toolkit
+on the host:
 
 ```bash
 docker run --rm --gpus all ghcr.io/sparecores/benchmark-llm:main > results.jsonl
 ```
 
-If the CUDA build cannot start inside the container, for example on a
-non-NVIDIA GPU or with NVIDIA driver issues, this benchmark falls back to the
-CPU build. The fallback does not replace the host requirements above. See
+Only the AMD64 variant of `:main` includes the CUDA build. If the CUDA build
+cannot start inside the container, for example on a non-NVIDIA GPU or with
+NVIDIA driver issues, this benchmark falls back to the CPU build. To measure
+the GPUs, the host still needs the NVIDIA driver and the NVIDIA Container
+Toolkit. See
 [GPU Run](./docs/usage.md#gpu-run) for how the build is chosen and how GPU
 layers work.
 
@@ -110,17 +116,17 @@ defaults:
   largest.
 - `--models-dir` sets the download directory (default: `/models`). On exit,
   this benchmark deletes every `.gguf` and `.part` file in it.
-- `--benchmark-timeout-scale` multiplies every per-scenario timeout by an
+- `--benchmark-timeout-scale` multiplies every measurement's timeout by an
   integer (default: 1).
 - `--download-timeout` sets the maximum wait for each model download
   (default: 900s).
-- `--version` prints the commit hash of llama.cpp build `b4753`, `51f311e0`,
+- `--version` prints the llama.cpp commit hash (`51f311e0` for build `b4753`)
   and exits.
 
 ### Results
 
 The process prints JSON Lines to stdout: one line per model, task, and token
-count, written as each measurement finishes. Logs go to stderr. The main fields
+count, in the order the measurements finish. Logs go to stderr. The main fields
 of each line are the following:
 
 - `samples_ts` lists the speeds of the five repetitions in tokens per second,
@@ -130,8 +136,9 @@ of each line are the following:
   `n_prompt: 0` and `n_gen` tokens.
 - `model_filename`, `model_size` (in bytes), and `model_n_params` identify the
   model.
-- `backends` is `CUDA` or `CPU`, and `n_gpu_layers` is the number of model
-  layers offloaded to the GPUs. The `gpu_info`, `cpu_info`, and `n_threads`
+- `backends` names the llama.cpp build, `CUDA` or `CPU`, and `n_gpu_layers`
+  is the number of model layers offloaded to the GPUs, which can be 0 with the
+  CUDA build. The `gpu_info`, `cpu_info`, and `n_threads`
   fields describe the hardware used.
 - `samples_ns` gives the time of each repetition in nanoseconds, and
   `avg_ns` their average.
@@ -140,20 +147,21 @@ For example, on an AWS (Amazon Web Services)
 [`m7i.2xlarge`](https://sparecores.com/server/aws/m7i.2xlarge#llm_prompt_chart),
 the 7B model processed a 512-token prompt at 53.75 tokens/s and generated 128
 tokens at 7.71 tokens/s
-([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/m7i.2xlarge/0/llm/stdout)).
+([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/006e4d0e7b07d5788f9287e0979eb58d35509bb9/data/aws/m7i.2xlarge/0/llm__llama_7b/stdout)).
 
 <!-- embed -->
 [LLM Prompt Processing of m7i.2xlarge](https://sparecores.com/embed/server/aws/m7i.2xlarge/llm_prompt)
 
-When the benchmark finishes, the container exits with the benchmark's exit
-code, `0` on success. The benchmark exits with code 0 even when it skipped
-models or token counts, so check which lines are present, and the reasons logged
-to stderr. An interrupted run (`docker stop`, Ctrl+C) exits `0` with partial or
-no output. Resource usage is recorded with `resource-tracker`, which
+The container exits with this benchmark's exit code: 0 on success, and also
+when it skipped models or token counts, so check which output lines are
+present, and read the reasons logged to stderr. An interrupted run
+(`docker stop`, Ctrl+C) exits with code 0, with partial or no output.
+
+In production runs, `resource-tracker` records the resource usage and
 [streams it](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
-to the
-[Spare Cores Sentinel](https://sentinel.sparecores.com/) monitoring platform
-for the team's own use. The resource usage is not published.
+to the [Spare Cores Sentinel](https://sentinel.sparecores.com/) monitoring
+platform for the team's own use; a plain `docker run` sends nothing to
+Sentinel. The resource usage is not published.
 
 ## Workloads
 
@@ -172,10 +180,11 @@ how slow servers skip larger token counts and models.
 ## Design History
 
 We selected widely used LLMs ranging from 135 million to 70 billion
-parameters. Their 4-bit quantized versions use less memory and load faster.
+parameters. Their 4-bit quantized versions use less memory and load faster
+than the unquantized models.
 We chose llama.cpp because it runs on CPUs and GPUs across the full range of
-server types. We pinned build `b4753`, the latest build that worked in our
-initial tests.
+server types. We pinned build `b4753`, the latest build at the time, which
+worked in our initial tests.
 
 We do not plan to update the pinned build: comparable results would require
 rerunning the benchmark on every server type already measured, potentially
@@ -183,29 +192,31 @@ costing tens of thousands of US dollars. We would reconsider if a newer build
 materially changed the performance differences between server types, not just
 their overall speed.
 
-Long prompts can take hours to process on slow servers. We therefore expect
-speed to increase with token count: 1 token/s may be acceptable for a short
-response, but not for batch processing long inputs. In experiments across
-several cloud server types, speed usually increased with token count up to
-1,024 tokens, so early stops begin at that size.
+Long prompts can take hours to process on slow servers. The timeouts
+therefore assume a minimum speed that rises with the token count: 1 token/s may
+be acceptable for a short response, but not for batch processing long inputs.
+In experiments across several cloud server types, speed usually increased with
+token count up to 1,024 tokens, so
+[early stops](./docs/workloads.md#timeouts-and-early-stops) begin at that size.
 
 In production, speed and download time limit how many models a server
-completes. On an AWS
-[`c7g.large`](https://sparecores.com/server/aws/c7g.large),
-the 7B model timed out on its first scenario
-([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c7g.large/0/llm/stderr)),
-and on a
-[`c9g.48xlarge`](https://sparecores.com/server/aws/c9g.48xlarge),
-this benchmark gave up the 70B model's download at
-25.7 MiB/s
-([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c9g.48xlarge/0/llm/stderr)).
+completes. In April 2025, on an AWS
+[`c7g.large`](https://sparecores.com/server/aws/c7g.large), the 7B model timed
+out on its first measurement
+([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/cf9ba716ea75e012a8f404346a5a6eb0b7868639/data/aws/c7g.large/0/llm/stderr)).
+In August 2026, on a
+[`c9g.48xlarge`](https://sparecores.com/server/aws/c9g.48xlarge), this
+benchmark gave up the 70B model's download at 25.7 MiB/s
+([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/cf9ba716ea75e012a8f404346a5a6eb0b7868639/data/aws/c9g.48xlarge/0/llm/stderr)).
 See the [LLM inference speed](https://sparecores.com/article/llm-inference-speed)
 article for the methodology and results in more detail. The
 [Changelog](./CHANGELOG.md) lists later changes to the image.
 
 ## References
 
-This image's [Glossary](./docs/references.md) defines its own terms.
+This benchmark's [Glossary](./docs/references.md) defines its own terms.
+Common terms are defined in the
+[Spare Cores Glossary](https://docs.sparecores.com/glossary).
 
 ## Contributing
 

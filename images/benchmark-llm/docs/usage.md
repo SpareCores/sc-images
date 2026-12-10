@@ -6,8 +6,7 @@ it accepts.
 
 ## CPU Run
 
-Run the image via Docker without options to measure the default models on the
-CPU:
+To measure the default models on the CPU:
 
 ```bash
 docker run --rm ghcr.io/sparecores/benchmark-llm:main > results.jsonl
@@ -19,8 +18,8 @@ The Arm64 variant always uses the CPU build of llama.cpp, and the AMD64 variant
 uses it when the CUDA (Compute Unified Device Architecture) build cannot start,
 for example without GPUs.
 
-The `--version` option prints the commit hash of the llama.cpp build,
-`51f311e0`, and exits:
+The `--version` option prints the llama.cpp commit hash (`51f311e0` for build
+`b4753`) and exits:
 
 ```bash
 docker run --rm ghcr.io/sparecores/benchmark-llm:main --version
@@ -28,8 +27,8 @@ docker run --rm ghcr.io/sparecores/benchmark-llm:main --version
 
 ## GPU Run
 
-To run on NVIDIA GPUs, the host needs the NVIDIA driver and the
-NVIDIA Container Toolkit. Pass the GPUs to the container:
+To run on NVIDIA GPUs, with the NVIDIA driver and the NVIDIA Container Toolkit
+on the host:
 
 ```bash
 docker run --rm --gpus all ghcr.io/sparecores/benchmark-llm:main > results.jsonl
@@ -39,8 +38,8 @@ Only the AMD64 variant of `:main` includes the CUDA build. At startup,
 [`benchmark.py`](../benchmark.py) runs `llama-cli --version` from the CUDA
 build. If it succeeds, this benchmark uses the CUDA build. If it fails, for
 example on a non-NVIDIA GPU or with NVIDIA driver issues, this benchmark uses
-the CPU build. This fallback runs inside the container, so it does not
-replace the host requirements above. The choice is logged to stderr, and each
+the CPU build. This fallback runs inside the container: to measure the GPUs,
+the host still needs the NVIDIA driver and the NVIDIA Container Toolkit. The choice is logged to stderr, and each
 output line records it in `backends` (`CUDA` or `CPU`).
 
 With the CUDA build, this benchmark then finds how many layers of each model
@@ -52,22 +51,27 @@ This benchmark downloads models from Hugging Face while it runs. It needs
 network access to `huggingface.co` and to the Hugging Face CDN (Content
 Delivery Network), such as `us.aws.cdn.hf.co`, unless the files are already in
 `--models-dir` (default: `/models`). Downloads run one at a time in the
-background while the benchmark measures models that have already finished
+background while this benchmark measures models that have already finished
 downloading. Each file is first saved as `<file>.part` and renamed when the
 download completes.
 
-The `/models` folder is a Docker volume. This benchmark deletes each model
-file after measuring it. When it finishes, it also deletes every `.gguf` and
-`.part` file in `--models-dir`, including files that were there before the run
-and files not in `--model-urls`. The next run therefore downloads the models
-again, and a host directory mounted on `/models` loses any `.gguf` files in it.
+The `/models` folder is a Docker volume. Without a mount, Docker creates an
+anonymous volume on its data disk, and `--rm` removes it with the container. A
+volume or host directory mounted on `/models` moves the models to another disk.
+
+> [!CAUTION]
+> This benchmark deletes each model file after measuring it. When it finishes,
+> it also deletes every `.gguf` and `.part` file in `--models-dir`, including
+> files that were there before the run and files not in `--model-urls`. Do not
+> mount a directory with files you want to keep on `/models`.
+
+The next run therefore downloads the models again.
 
 The six default models range from \~100 MB to \~42 GB. Before each download,
 this benchmark reads the file size from Hugging Face and skips the model if the
 free space in `--models-dir` is less than (file size × 1.1) + 20 GiB. It checks
 once per model when that model's background download starts, while earlier
-models can still be on disk awaiting measurement. A skipped model is not
-retried, even if later deletions free enough space.
+models can still be on disk awaiting measurement.
 
 The `--download-timeout` option (default: 900s) limits the wait for each
 model. Once at least one download has finished, this benchmark also estimates
@@ -86,7 +90,8 @@ models and token counts fit within the timeouts; see
 To give slower servers more time, raise `--benchmark-timeout-scale`, which
 multiplies every measurement's timeout without changing the `llama-bench`
 options. Such a run can then measure models and token counts that a default
-run skips.
+run skips. To give slow downloads more time, raise `--download-timeout`
+(default: 900s).
 
 ## Docker Options
 

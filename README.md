@@ -65,7 +65,7 @@ read its output.
 | ----- | ----------- | ---- |
 | [`benchmark`](images/benchmark) | General CPU, memory, and compression benchmarks, including Geekbench 6, OpenSSL, and LMbench. | [Docs](https://docs.sparecores.com/images/benchmark/) |
 | [`benchmark-ffmpeg`](images/benchmark-ffmpeg) | Measures FFmpeg video and audio transcoding speed on CPUs and NVIDIA GPUs. | [Docs](https://docs.sparecores.com/images/benchmark-ffmpeg/) |
-| [`benchmark-llm`](images/benchmark-llm) | Measures low-concurrency LLM inference speed with llama.cpp on CPUs and NVIDIA GPUs. | [Docs](https://docs.sparecores.com/images/benchmark-llm/) |
+| [`benchmark-llm`](images/benchmark-llm) | Measures single-stream LLM inference speed with llama.cpp on CPUs and NVIDIA GPUs. | [Docs](https://docs.sparecores.com/images/benchmark-llm/) |
 | [`benchmark-passmark`](images/benchmark-passmark) | Measures CPU and memory performance with PassMark PerformanceTest. | [Docs](https://docs.sparecores.com/images/benchmark-passmark/) |
 | [`benchmark-pgbench-postgres`](images/benchmark-pgbench-postgres) | Measures PostgreSQL read-only transaction speed and latency with pgbench, on a local or remote server. | [Docs](https://docs.sparecores.com/images/benchmark-pgbench-postgres/) |
 | [`benchmark-redis`](images/benchmark-redis) | Measures Redis throughput and latency with memtier_benchmark, one server and client pair per CPU. | [Docs](https://docs.sparecores.com/images/benchmark-redis/) |

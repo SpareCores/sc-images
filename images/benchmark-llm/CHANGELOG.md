@@ -1,5 +1,14 @@
 # Changelog
 
+## Production Setup and Signal Handling Removed From the Docs
+
+In December 2026, two passages left the usage docs. The Production Setup
+section, on how production runs the image, gave way to
+[Under the hood](https://docs.sparecores.com/under-the-hood/). The passage on
+SIGINT and SIGTERM, which said that this benchmark deletes its `.part` files
+and exits with code 128 plus the signal number, gave way to the
+interrupted-run sentence in [Results](./README.md#results).
+
 ## Run Duration Moved From the Usage Docs
 
 In December 2026, the production run times moved here from the usage docs.
