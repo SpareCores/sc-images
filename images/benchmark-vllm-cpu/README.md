@@ -105,7 +105,7 @@ the others; see [Data Type](../../vllm-common/docs/workloads.md#data-type).
 The JSON lines in stdout have the fields that the manual's
 [Results](../../vllm-common/README.md#results) and
 [Output Fields](../../vllm-common/docs/usage.md#output-fields) describe for
-CPU runs. In this benchmark, the following fields have these values:
+CPU runs. In this benchmark, the fields have the following values:
 
 - `arch` is `amd64` or `arm64`.
 - `avx512` tells whether an AMD64 CPU has AVX-512, and is `null` on Arm64.

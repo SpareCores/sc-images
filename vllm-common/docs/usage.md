@@ -144,9 +144,9 @@ GPU runs, or read differently on each:
 | `avx512` | Whether an AMD64 CPU has AVX-512 (Advanced Vector Extensions 512); `null` on Arm64 | Describes CPU runs; ignore it |
 | `avx2_only_image` | `true` only when `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` is set, as in [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md) | Describes CPU runs; ignore it |
 | `tensor_parallel`, `data_parallel` | The model's split across the NUMA nodes; see [CPU Parallelism](./workloads.md#cpu-parallelism) | The model's split across the GPUs; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
-| `pipeline_parallel` | Always 1 | The number of pipeline stages of one replica; 1 unless tensor parallelism alone does not fit or would leave GPUs idle, and for the non-default `llama-70b`, which never uses tensor parallelism, the smallest stage count that fits |
-| `idle_gpus` | `null` | The GPUs left unused because they do not make another replica |
-| `kv_headroom_sequences` | `null` | The full-context sequences that fit in the key-value cache of one replica, next to the weights |
+| `pipeline_parallel` | Always 1 | The number of pipeline stages of one replica: 1 unless tensor parallelism alone does not fit or would leave GPUs idle. For the non-default `llama-70b`, the smallest stage count that fits |
+| `idle_gpus` | `null` | The number of GPUs left unused because they are too few for another replica |
+| `kv_headroom_sequences` | `null` | The number of full-context sequences that fit in the key-value cache of one replica, next to the weights |
 | `layout_choice` | `null` | `fits_well` when the layout leaves room for 16 sequences, `fallback` when it is the smallest layout that fits at all, `override` when `BENCHMARK_VLLM_GPU_TP` or `BENCHMARK_VLLM_GPU_DP` set the layout, `none_fits` when no layout fits |
 | `omp_threads_bind` | The CPUs of each vLLM worker, separated by vertical bars, such as `0-15\|16-31\|32-46` for three workers | `null` |
 | `gpu_count` | 0 | The number of GPUs |
@@ -211,7 +211,7 @@ The following messages in stderr explain a skipped model or an early stop:
   [Hugging Face Access and Model Cache](#hugging-face-access-and-model-cache).
 - `weight file list failed for <model>` or
   `weight download failed for <model>`, as a warning: the harness could not
-  download the weights before starting the server; the server starts anyway
+  download the weights before starting the server. The server starts anyway
   and downloads them itself; see [Run Sequence](./workloads.md#run-sequence).
 - `Server failed to become healthy for <model>; stopping ladder`: the model's
   server did not start, and no larger model runs; see

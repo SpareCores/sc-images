@@ -318,19 +318,19 @@ The harness picks it for each workload's context length as follows:
   count that divide the model's attention head count, its key-value head count
   and its intermediate size (when the config gives it), not only powers of two.
   Unknown head counts allow a tensor-parallel size of 1 only.
-  vLLM also accepts more ranks than key-value heads, but the harness does not
-  use that. The pipeline-parallel size is any size up to the GPU count and the
-  layer count. A layout's *world size* is its tensor-parallel size times its
-  pipeline-parallel size. The 4-bit `llama-70b`, which only `--models`
-  selects, is quantized with `bitsandbytes`, and vLLM does not support tensor
-  parallelism for such a pre-quantized checkpoint, so it uses pipeline stages
-  only.
+  vLLM also accepts a tensor-parallel size larger than the key-value head
+  count, but the harness does not use such sizes. The pipeline-parallel size
+  is any size up to the GPU count and the layer count. A layout's *world size*
+  is its tensor-parallel size times its pipeline-parallel size. The 4-bit
+  `llama-70b`, which only `--models` selects, is quantized with
+  `bitsandbytes`, and vLLM does not support tensor parallelism for such a
+  pre-quantized checkpoint, so it uses pipeline stages only.
 - **Choice:** a layout *fits well* when each GPU holds its share of the weights
   plus the key-value cache of 16 full-context sequences (see
-  [GPU Memory Fit](#gpu-memory-fit)). 16 is the lower bound of the
-  `--max-num-seqs` that [Load Settings](#load-settings) computes for GPUs at a
-  context length of 2048 tokens. The harness takes the first layout that
-  meets one of the following conditions, checked in order:
+  [GPU Memory Fit](#gpu-memory-fit)). The 16 sequences match the lower bound
+  of the `--max-num-seqs` that [Load Settings](#load-settings) computes for
+  GPUs at a context length of 2048 tokens. The harness takes the first layout
+  that meets one of the following conditions, checked in order:
 
   1. It fits well, and its world size divides the GPU count, so that no GPU
      is idle.
@@ -343,14 +343,14 @@ The harness picks it for each workload's context length as follows:
   parallelism is used only when it is needed or uses the GPUs better. The
   server starts with `--tensor-parallel-size <size> --gpu-memory-utilization <fraction>`,
   where the fraction is described in [GPU Memory Fit](#gpu-memory-fit),
-  plus `--pipeline-parallel-size <stages>` above 1. When no layout fits, the
-  harness skips the workload before any server starts and logs
-  `No GPU layout fits <model> max_model_len=<n>`. Without a per-workload
-  server (`BENCHMARK_VLLM_PER_WORKLOAD_SERVER` off), the search runs at the
-  largest context length, and when no layout fits, the one server for all
-  workloads still starts with a tensor-parallel size of 1 (`llama-70b`:
-  pipeline stages on all GPUs), `layout_choice` is `none_fits`, and vLLM
-  reports the failure.
+  plus `--pipeline-parallel-size <stages>` when the stage count is above 1.
+  When no layout fits, the harness skips the workload before any server
+  starts and logs `No GPU layout fits <model> max_model_len=<n>`. Without a
+  per-workload server (`BENCHMARK_VLLM_PER_WORKLOAD_SERVER` off), the search
+  runs at the largest context length, and when no layout fits, the one server
+  for all workloads still starts with a tensor-parallel size of 1, or, for
+  `llama-70b`, with pipeline stages on all GPUs. Then `layout_choice` is
+  `none_fits`, and vLLM reports the failure.
 - **Data parallelism:** The GPUs that one copy does not use run further whole
   copies of the model, so the data-parallel size is the GPU count divided by
   `tp × pp`, passed as `--data-parallel-size` when above 1. This also applies
@@ -424,17 +424,18 @@ host.
 Before it starts any server, the harness estimates how much memory each model
 needs on each GPU, without downloading the weights:
 
-- The weight size comes from the file metadata on Hugging Face, and the layer
-  count, attention and key-value heads, hidden size, and data type from the
-  model's `config.json`.
+- The weight size comes from the file metadata on Hugging Face. The layer
+  count, attention and key-value head counts, hidden size, and data type come
+  from the model's `config.json`.
 - Each GPU needs the following, added together:
   - the weights of the heaviest pipeline stage × 1.1, divided by the
     tensor-parallel size (see the stage rule below this list, and
     [GPU Parallelism](#gpu-parallelism) for the layout)
   - the key-value cache of one sequence of the full context length, rounded
-    up to blocks of 16 tokens, for the layers of the heaviest pipeline stage; the
-    layout search asks for 16 sequences, and this fit check for one
-  - 0.5 GiB
+    up to blocks of 16 tokens, for the layers of the heaviest pipeline stage
+    (the layout search requires room for 16 sequences; this fit check
+    requires room for one)
+  - a fixed 0.5 GiB
 - A model fits when every GPU it uses has that much memory, both within the
   memory fraction of its total memory and within 95% of its free memory. The
   memory fraction, also the vLLM `--gpu-memory-utilization`, leaves a fixed
