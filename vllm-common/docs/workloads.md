@@ -310,9 +310,11 @@ frontend
 
 ## GPU Parallelism
 
-On GPUs, the harness does not always use every GPU of the server. A layout is
-`tp` GPUs times `pp` pipeline stages for one copy of the model, and `dp` copies.
-The harness picks it for each workload's context length as follows:
+On GPUs, the harness does not always use every GPU of the server. A layout has
+three sizes: the tensor-parallel size (`tp`) and the number of pipeline stages
+(`pp`) of one copy of the model, and the number of copies (`dp`). One copy uses
+`tp × pp` GPUs. The harness picks the layout for each workload's context length
+as follows:
 
 - **Candidates:** the tensor-parallel sizes are all sizes from 1 up to the GPU
   count that divide the model's attention head count, its key-value head count
