@@ -122,13 +122,14 @@ The following options run part of the harness only:
   ```
 
 - `--probe-only` starts the probe model, set by `VLLM_PROBE_MODEL`
-  (default: `smol-135m`, the smallest), and waits for the server's `/health`
-  endpoint (the health check) for up to 15 minutes on CPUs and 8 minutes on
-  GPUs. The wait is longer than in a benchmark run, because the server
-  downloads the probe model within it. The harness polls the endpoint every
-  2 seconds. It exits with code 0 if
-  the server started, and 1 otherwise. Production uses it to choose the vLLM
-  image; see [Production Setup](#production-setup).
+  (default: `smol-135m`, the smallest), and exits with code 0 if the server
+  started, and 1 otherwise. Production uses it to choose the vLLM image; see
+  [Production Setup](#production-setup).
+  - **Wait:** the harness polls the server's `/health` endpoint (the health
+    check) every 2 seconds, for up to 15 minutes on CPUs and 8 minutes on
+    GPUs.
+  - **Longer wait:** the wait is longer than in a benchmark run, because the
+    server downloads the probe model within it.
 
   With `--plan-only` as well, a started probe server is followed by one JSON line
   on stdout for the controller's setup step: `env` holds
@@ -173,10 +174,12 @@ The `tuning` field holds the following:
   [Load Settings](./workloads.md#load-settings).
 - On GPUs: the GuideLLM load, and the vLLM server settings, of which only
   `gpu_memory_util` is passed to `vllm serve`, as `--gpu-memory-utilization`;
-  the others are computed but not passed. `probe_latency_sec` is the seconds
-  that `max_num_seqs` requests per replica took to finish together before
-  GuideLLM started, and `sweep_size` and `max_seconds_per_strategy` are those
-  of the run, after the probe; see [On GPUs](./workloads.md#on-gpus).
+  the others are computed but not passed; see
+  [On GPUs](./workloads.md#on-gpus).
+  - `probe_latency_sec`: the seconds that `max_num_seqs` requests per replica
+    took to finish together before GuideLLM started.
+  - `sweep_size` and `max_seconds_per_strategy`: those of the run, after the
+    probe.
 
 The following fields read the same in both modes:
 
@@ -223,9 +226,9 @@ exits with one of the following codes:
     ones.
 - **3:** with `BENCHMARK_VLLM_KEEP_MODELS=1`, a model stopped the run
   because its peak output throughput was below the minimum, or the 2-hour
-  limit was reached, so the caller skips the remaining models. Without that
-  variable, the run stops at the same point and exits with code 0 if it wrote
-  a JSON line.
+  limit was reached, so the caller skips the remaining models.
+  - **Without that variable:** the run stops at the same point and exits with
+    code 0 if it wrote a JSON line.
 
 The following messages in stderr explain a skipped model or an early stop:
 
@@ -251,12 +254,14 @@ The following messages in stderr explain a skipped model or an early stop:
   [Run Sequence](./workloads.md#run-sequence).
 - `Skipping <model> workload=<name> — insufficient KV cache headroom`: the
   workload's key-value cache did not fit in memory, or, on GPUs, the layout
-  needs more GPUs than the host has, for example after too high a
-  `BENCHMARK_VLLM_GPU_TP` or `BENCHMARK_VLLM_GPU_DP`. On GPUs, the line follows
-  `No GPU layout fits <model> max_model_len=<n>` or
-  `GPU resource plan rejected <model> max_model_len=<n> plan=<dict>`; see
+  needs more GPUs than the host has; see
   [CPU Memory Fit](./workloads.md#cpu-memory-fit) and
   [GPU Memory Fit](./workloads.md#gpu-memory-fit).
+  - **Too many GPUs:** for example after too high a `BENCHMARK_VLLM_GPU_TP` or
+    `BENCHMARK_VLLM_GPU_DP`.
+  - **Line before it:** on GPUs, the line follows
+    `No GPU layout fits <model> max_model_len=<n>` or
+    `GPU resource plan rejected <model> max_model_len=<n> plan=<dict>`.
 - `Overall timeout reached`: the run reached its 2-hour stop, and the
   remaining models did not run; see [Time Budget](./workloads.md#time-budget).
 

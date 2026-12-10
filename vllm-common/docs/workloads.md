@@ -67,10 +67,11 @@ Then it runs the following steps for each workload:
    not fit.
 3. Before the model's first workload that passes step 2, downloads the
    model's weight files from Hugging Face to `/models`, for up to 30 minutes.
-   The download does not count toward the server's health check wait (the
-   wait for its `/health` endpoint, which the harness polls every 2 seconds).
-   If the download fails, the harness logs a warning and starts the server
-   anyway, and the server downloads the files itself.
+   - **Health check:** the download does not count toward the server's health
+     check wait (the wait for its `/health` endpoint, which the harness polls
+     every 2 seconds).
+   - **Failure:** if the download fails, the harness logs a warning and starts
+     the server anyway, and the server downloads the files itself.
 4. Starts `vllm serve` and waits for its health check, up to 10 minutes on
    CPUs and 5 minutes on GPUs.
 5. Runs one [GuideLLM sweep](#guidellm-sweep), and converts its results into
@@ -204,9 +205,11 @@ On GPUs, the harness uses the following formulas for the load:
   - **Longer stages:** GuideLLM's throughput stage queues more requests than
     that and sees a longer latency, so a stage must last 5 times the probe.
     When it does not, the stage gets that length, at most 600 seconds divided
-    by the sweep size, and the sweep shrinks first to keep the run budget,
-    down to two stages. With two stages, the run may exceed its budget, up to
-    600 seconds of stages. A stage never gets shorter, and a sweep size set
+    by the sweep size.
+  - **Smaller sweep:** the sweep shrinks first to keep the run budget, down to
+    two stages. With two stages, the run may exceed its budget, up to 600
+    seconds of stages.
+  - **No shorter stages:** a stage never gets shorter, and a sweep size set
     with `GUIDELLM_GPU_SWEEP_SIZE` or `GUIDELLM_SWEEP_SIZE` stays.
   - **Failures:** a failed probe leaves the settings unchanged, and a timeout
     (300 seconds) counts as 300 seconds.
@@ -291,11 +294,13 @@ cores as follows:
     node.
 - **Thread binding:** The harness sets `VLLM_CPU_OMP_THREADS_BIND` to an
   explicit CPU list for each worker, with one logical CPU per physical core,
-  all from one NUMA node. It finds the SMT (Simultaneous Multithreading)
-  siblings of each core in sysfs (`thread_siblings_list`) and leaves them out.
-  On hosts with at least 2 vCPUs, it keeps one CPU free for the server's
-  frontend process. A `VLLM_CPU_OMP_THREADS_BIND` value other than `auto`
-  replaces these lists.
+  all from one NUMA node. A `VLLM_CPU_OMP_THREADS_BIND` value other than
+  `auto` replaces these lists.
+  - **SMT siblings:** the harness finds the SMT (Simultaneous Multithreading)
+    siblings of each core in sysfs (`thread_siblings_list`) and leaves them
+    out.
+  - **Frontend CPU:** on hosts with at least 2 vCPUs, it keeps one CPU free for
+    the server's frontend process.
 
 The cores per worker depend on the model size:
 
@@ -324,9 +329,10 @@ as follows:
   - **Tensor-parallel sizes:** all sizes from 1 up to the GPU count that
     divide the model's attention head count, its key-value head count and its
     intermediate size (when the config gives it), not only powers of two.
-    Unknown head counts allow a tensor-parallel size of 1 only. vLLM also
-    accepts a tensor-parallel size larger than the key-value head count, but
-    the harness does not use such sizes.
+    Unknown head counts allow a tensor-parallel size of 1 only.
+  - **Above the key-value head count:** vLLM also accepts a tensor-parallel
+    size larger than the key-value head count, but the harness does not use
+    such sizes.
   - **Pipeline-parallel sizes:** any size up to the GPU count and the layer
     count.
   - **World size:** a layout's *world size* is its tensor-parallel size times
@@ -335,12 +341,13 @@ as follows:
     quantized with `bitsandbytes`, and vLLM does not support tensor
     parallelism for such a pre-quantized checkpoint, so it uses pipeline
     stages only.
-- **Choice:** a layout *fits well* when each GPU holds its share of the weights
-  plus the key-value cache of 16 full-context sequences (see
+- **Fitting well:** a layout *fits well* when each GPU holds its share of the
+  weights plus the key-value cache of 16 full-context sequences (see
   [GPU Memory Fit](#gpu-memory-fit)). The 16 sequences match the lower bound
   of the `--max-num-seqs` that [Load Settings](#load-settings) computes for
-  GPUs at a context length of 2048 tokens. The harness takes the first layout
-  that meets one of the following conditions, checked in order:
+  GPUs at a context length of 2048 tokens.
+- **Choice:** the harness takes the first layout that meets one of the
+  following conditions, checked in order:
 
   1. It fits well, and its world size divides the GPU count, so that no GPU
      is idle.
@@ -356,13 +363,14 @@ as follows:
   the fraction is described in [GPU Memory Fit](#gpu-memory-fit), plus
   `--pipeline-parallel-size <stages>` when the stage count is above 1.
 - **No fit:** the harness skips the workload before any server starts and
-  logs `No GPU layout fits <model> max_model_len=<n>`. Without a per-workload
-  server
+  logs `No GPU layout fits <model> max_model_len=<n>`.
+- **No fit with one server:** without a per-workload server
   ([`BENCHMARK_VLLM_PER_WORKLOAD_SERVER`](./usage.md#environment-variables)
   off), the search runs at the largest context length, and when no layout
-  fits, the one server for all workloads still starts with a tensor-parallel
-  size of 1, or, for `llama-70b`, with pipeline stages on all GPUs. Then
-  `layout_choice` is `none_fits`, and vLLM reports the failure.
+  fits, the one server for all workloads still starts:
+  - **Layout:** a tensor-parallel size of 1, or, for `llama-70b`, pipeline
+    stages on all GPUs.
+  - **Outcome:** `layout_choice` is `none_fits`, and vLLM reports the failure.
 - **Data parallelism:** The GPUs that one copy does not use run further whole
   copies of the model, so the data-parallel size is the GPU count divided by
   `tp × pp`, passed as `--data-parallel-size` when above 1. To turn data
@@ -457,10 +465,11 @@ needs on each GPU, without downloading the weights:
   check applies to each GPU on its own, not to the total memory of all GPUs.
 - The memory fraction, also the vLLM `--gpu-memory-utilization`, leaves a
   fixed 3 GiB of each GPU unused, as vLLM needs it for the CUDA context, NCCL,
-  and graph buffers: `1 - 3 GiB / memory of the smallest GPU`, rounded down to
-  2 decimals, at most 0.92 and at least 0.5. `VLLM_GPU_MEMORY_UTILIZATION`
-  overrides it. The fraction is 0.86 on an L4 or A10G (22.5 GiB), 0.90 on an
-  RTX PRO 4500 (31.9 GiB), and 0.92 on 48 GB and larger GPUs.
+  and graph buffers. `VLLM_GPU_MEMORY_UTILIZATION` overrides it.
+  - **Formula:** `1 - 3 GiB / memory of the smallest GPU`, rounded down to 2
+    decimals, at most 0.92 and at least 0.5.
+  - **Examples:** 0.86 on an L4 or A10G (22.5 GiB), 0.90 on an RTX PRO 4500
+    (31.9 GiB), and 0.92 on 48 GB and larger GPUs.
 
 With pipeline parallelism, each stage holds ceil(layers / stages) of the
 model's layers, without the embedding and the LM head (the output layer); vLLM

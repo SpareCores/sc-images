@@ -62,10 +62,11 @@ image:
 
 - **[Load Follows vCPU Count](./docs/workloads.md#load-settings):**
   Concurrency, GuideLLM workers, and the number of load stages scale with the
-  host's vCPU count, on GPUs too. On GPUs, the maximum concurrency is also
-  multiplied by the number of model replicas, but does not follow the GPU
-  model or GPU memory. On CPUs, the vLLM batch limits (`--max-num-seqs` and
-  `--max-num-batched-tokens`) scale with the vCPU count as well.
+  host's vCPU count, on GPUs too.
+  - **On GPUs:** the maximum concurrency is also multiplied by the number of
+    model replicas, but does not follow the GPU model or GPU memory.
+  - **On CPUs:** the vLLM batch limits (`--max-num-seqs` and
+    `--max-num-batched-tokens`) scale with the vCPU count as well.
 - **[Data Type Follows the CPU](./docs/workloads.md#data-type):** On CPUs,
   models run in bfloat16 where the CPU supports it, and in float32
   otherwise, so two server types can serve the same model in different data
@@ -81,19 +82,21 @@ image:
 - **[GPU Layout](./docs/workloads.md#gpu-parallelism):** Each model runs with
   the smallest layout that leaves room on each GPU for 16 full-context
   sequences, preferring one that uses every GPU, or else the smallest layout
-  that fits at all. The harness adds pipeline parallelism when tensor
-  parallelism alone does not fit or would leave GPUs idle. The 4-bit
-  `bitsandbytes` build of [`llama-70b`](./docs/workloads.md#models), which only
-  `--models` selects, uses pipeline parallelism only. The GPUs that one copy of
-  the model does not use run more copies (data parallelism).
+  that fits at all.
+  - **Pipeline parallelism:** the harness adds it when tensor parallelism
+    alone does not fit or would leave GPUs idle. The 4-bit `bitsandbytes`
+    build of [`llama-70b`](./docs/workloads.md#models), which only `--models`
+    selects, uses pipeline parallelism only.
+  - **Data parallelism:** the GPUs that one copy of the model does not use run
+    more copies.
 - **[Skipped Models and Workloads](./docs/workloads.md#cpu-memory-fit):** A
   model or workload is skipped when it does not fit in the memory of each NUMA
-  node on CPUs, or of each GPU on GPUs. The 4-bit `llama-70b-awq`
-  model and the
-  [`long`](./docs/workloads.md#prompt-and-output-lengths) workload never run
-  on CPUs. The run still exits with code 0 as long as another model or
-  workload wrote results. See also
+  node on CPUs, or of each GPU on GPUs; see also
   [GPU Memory Fit](./docs/workloads.md#gpu-memory-fit).
+  - **Never on CPUs:** the 4-bit `llama-70b-awq` model and the
+    [`long`](./docs/workloads.md#prompt-and-output-lengths) workload.
+  - **Exit code:** the run still exits with code 0 as long as another model or
+    workload wrote results.
 - **[No Failed-Request Count](./docs/usage.md#output-fields):** The lines do
   not record how many requests failed. Their scores cover the successful
   requests where GuideLLM gives separate statistics for them, and all requests
@@ -101,8 +104,9 @@ image:
 - **[One Host, Synthetic Prompts](./docs/workloads.md#guidellm-sweep):** The
   vLLM benchmarks measure serving latency and throughput on one host, with
   synthetic prompts of fixed lengths, sent by GuideLLM from the same container
-  as the server. They do not measure the network latency between a client and
-  the server, or the quality of the model output.
+  as the server.
+  - **Not measured:** the network latency between a client and the server, and
+    the quality of the model output.
 
 ## Usage
 
