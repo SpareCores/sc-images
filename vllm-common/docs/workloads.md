@@ -160,8 +160,9 @@ data-parallel size:
 - **Seconds per stage:** the [time limit](#time-budget) of the sweep divided
   by the sweep size, at most 240 seconds, and at least 25 seconds for `chat`
   and 44 seconds for `rag`, a minimum that grows with the context length
-- **Throughput-stage ramp-up:** 15% of the seconds per stage, between 2s and
-  8s, and short enough to leave at least 25s of the stage at peak concurrency
+- **Throughput-stage ramp-up:** 15% of the seconds per stage, between 2 and 8
+  seconds, and short enough to leave at least 25 seconds of the stage at peak
+  concurrency
 - **Warmup:** `10`, passed to GuideLLM as `warmup`
 
 On CPUs, the harness also computes the following vLLM server settings and
