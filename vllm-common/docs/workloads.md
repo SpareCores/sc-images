@@ -500,11 +500,18 @@ It passes the data type to `vllm serve` as `--dtype`, and records it in the
 `-e VLLM_CPU_DTYPE=bfloat16`, to use another data type; the
 [memory check](#cpu-memory-fit) then uses that data type.
 
+At startup, the harness logs to stderr one `cpu_flag_<name>=yes` line for each
+of the following flags that the CPU has: `avx512f`, `avx512_bf16`, `avx2`,
+`asimd`, and `bf16`. A separate line, `cpu_bf16=True` or `cpu_bf16=False`,
+shows whether the CPU has either bfloat16 flag, `bf16` or `avx512_bf16`.
+
 Two server types can therefore serve the same model in different data types.
 An AMD64 CPU without AVX-512 has no `avx512_bf16` flag, so it runs the models
 in float32, which takes 4 bytes per weight, twice as many as bfloat16. Such a
 host can fit fewer models than a host with the same memory that supports
-bfloat16.
+bfloat16. float32 also takes twice the memory per token in the key-value cache,
+so the memory cap on `max_num_seqs` is lower, and a model can serve fewer
+requests at once than on a host that supports bfloat16.
 
 The harness does not fall back to float16: on AWS Graviton2 CPUs, which lack
 `bf16`, the vLLM server hangs with float16, as recorded in the

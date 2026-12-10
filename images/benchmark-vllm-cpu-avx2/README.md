@@ -1,8 +1,8 @@
 # vLLM CPU AVX2
 
 This benchmark measures how fast AMD64 CPUs with AVX2 (Advanced Vector
-Extensions 2) but without AVX-512 (Advanced Vector Extensions 512) serve LLMs
-to many concurrent requests. It runs the vLLM benchmarks on vLLM built from
+Extensions 2) but without AVX-512 (Advanced Vector Extensions 512) serve many
+concurrent requests to LLMs. It runs the vLLM benchmarks on vLLM built from
 source: it starts `vllm serve` with each of the five
 [default models](../../vllm-common/docs/workloads.md#models) that run on CPUs,
 and sends synthetic requests to each server with GuideLLM, from one request at
@@ -22,10 +22,11 @@ identifies the AVX2 image and the data type that the model ran in; see
 
 This benchmark runs the same measurements as
 [`benchmark-vllm-cpu`](../benchmark-vllm-cpu/README.md), on vLLM built from
-source instead of the
+source by [`vllm-cpu-base-avx2`](../vllm-cpu-base-avx2/README.md) instead of
+the
 [official vLLM CPU server image](https://hub.docker.com/r/vllm/vllm-openai-cpu)
-from Docker Hub. Production tries this image after `benchmark-vllm-cpu`; see
-the manual's
+from Docker Hub. Production runs this image when the `--probe-only` check of
+`benchmark-vllm-cpu` fails; see the manual's
 [Production Setup](../../vllm-common/docs/usage.md#production-setup).
 The manual's
 [Purpose](../../vllm-common/README.md#purpose) describes how the vLLM
@@ -39,13 +40,14 @@ The results of this benchmark share the
 on CPUs. In addition, `benchmark-vllm-cpu-avx2` has the following limitation:
 
 - **[Data Type and Memory](#data-type):** On CPUs without AVX-512, the models
-  run in float32 by default, so a host fits fewer models; see the manual's
+  run in float32 by default, so a host fits fewer models than a host with the
+  same memory that supports bfloat16. See also the manual's
   [CPU Memory Fit](../../vllm-common/docs/workloads.md#cpu-memory-fit).
 
 ## Usage
 
-To run this benchmark with 4 GiB of shared memory and a
-Hugging Face access token in `HF_TOKEN`:
+To run this benchmark with 4 GiB of shared memory, with your Hugging Face
+access token exported as `HF_TOKEN`:
 
 ```bash
 docker run --rm --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu-avx2:main > results.jsonl 2> results.log
@@ -74,20 +76,17 @@ Hugging Face access token, the model cache, and the 2-hour time budget.
 
 This image and its base are published for AMD64 only. The image is built on
 [`vllm-cpu-base-avx2`](../vllm-cpu-base-avx2/README.md), which builds vLLM
-from source, including the AVX2 variant of the vLLM CPU extension. Both this
-image and `benchmark-vllm-cpu` take the vLLM version,
-[0.27.1](../../CHANGELOG.md#august-2026), from the same pin.
+from source, including the AVX2 build of vLLM's CPU extension, the compiled
+module with its CPU kernels. This image and `benchmark-vllm-cpu` use the same
+pinned vLLM version, [0.27.1](../../CHANGELOG.md#august-2026).
 
 The [`Dockerfile`](./Dockerfile) sets `BENCHMARK_VLLM_ALLOW_AVX2_ONLY=true`,
-which makes each result line report `avx2_only_image` as `true` and changes
+which makes each JSON line report `avx2_only_image` as `true` and changes
 nothing else; see [Results](#results).
 
-At startup, the [harness](../../vllm-common/benchmark.py) logs to stderr which
-of the CPU flags `avx512f`, `avx512_bf16`, `avx2`, `asimd`, and `bf16` the CPU
-has, each as `cpu_flag_<name>=yes`. For example, the log has
-`cpu_flag_avx2=yes` on a CPU with AVX2, and no `cpu_flag_avx512f` line on a
-CPU without AVX-512. A separate line, `cpu_bf16=True` or `cpu_bf16=False`,
-shows whether the CPU has either bfloat16 flag.
+On a CPU without AVX-512, the startup log has no `cpu_flag_avx512f` line, and
+`cpu_bf16=False`; see the manual's
+[Data Type](../../vllm-common/docs/workloads.md#data-type).
 
 ### Settings
 
@@ -102,17 +101,17 @@ to `true`.
 The JSON lines in stdout have the fields that the manual's
 [Results](../../vllm-common/README.md#results) and
 [Output Fields](../../vllm-common/docs/usage.md#output-fields) describe for
-CPU runs. The following fields read differently in this image:
+CPU runs. On the AMD64 hosts this image runs on, the fields read as follows:
 
 - `avx2_only_image` is `true`, because this image sets
-  `BENCHMARK_VLLM_ALLOW_AVX2_ONLY`.
+  `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` to `true`.
 - `avx512` is `true` or `false`, depending on the CPU.
 - `mode` is `cpu`, and `arch` is `amd64`.
 - `tuning` includes the data type in `dtype`, which is `float32` by default on
   CPUs without AVX-512.
 
-The process exits with the codes of the manual's
-[Exit Codes](../../vllm-common/docs/usage.md#exit-codes).
+The process exits with the exit codes that the manual's
+[Exit Codes](../../vllm-common/docs/usage.md#exit-codes) lists.
 
 ## Workloads
 
@@ -122,14 +121,10 @@ unchanged, on the five default models that run on CPUs; see the manual's
 
 ### Data Type
 
-By default, the harness runs a model in bfloat16 on a CPU with the `bf16` or
-`avx512_bf16` flag, and in float32 otherwise; the
-[`VLLM_CPU_DTYPE`](../../vllm-common/docs/usage.md#environment-variables)
-environment variable overrides this. An AMD64 CPU without AVX-512 has
-no `avx512_bf16` flag. On such a CPU, this image runs the models in float32 by
-default; see the manual's
+An AMD64 CPU without AVX-512 has no `avx512_bf16` flag, so this benchmark runs
+the models in float32 by default; see the manual's
 [Data Type](../../vllm-common/docs/workloads.md#data-type) for what this
-changes in the memory check.
+changes in the memory check and the load.
 
 To see which models fit on a host before a full run, use the
 [`--plan-only`](../../vllm-common/docs/usage.md#plan-and-probe-modes) option:

@@ -189,7 +189,7 @@ The following fields read the same in both modes:
 | `model_weight_gib` | The size of the model weights in GiB |
 | `model_torch_dtype` | The data type in the model's configuration |
 | `model_metadata_source` | Where the harness read the metadata from (`huggingface:file-metadata+config` or `declared-fallback`) |
-| `kv_bytes_per_token_per_tp_rank` | The size in bytes of one token's key-value cache on each vLLM worker of a tensor-parallel group |
+| `kv_bytes_per_token_per_tp_rank` | The size in bytes of one token's key-value cache on each vLLM worker of a tensor-parallel group, in the serving data type on CPUs |
 | `runtime_memory` | The key-value cache sizes read from the server's log; see below this table |
 
 The `runtime_memory` field holds the following values, read from the server's
