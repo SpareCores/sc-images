@@ -1,7 +1,7 @@
 # Workloads
 
 How a run of the llama.cpp image works: its models, prompt processing and text
-generation tests, llama-bench settings, GPU layers, and timeouts.
+generation tests, `llama-bench` settings, GPU layers, and timeouts.
 
 ## How a Run Works
 
@@ -12,11 +12,14 @@ Each run of the [harness](../benchmark.py) goes through the following steps:
    [GPU Run](./usage.md#gpu-run).
 2. It starts downloading all models in one background process, at low
    priority (`nice 19`), one after another in list order. Model files already
-   in `--models-dir` are reused.
+   in `--models-dir` are used without downloading.
 3. For each model, in list order, it waits for the model's download, finds the
    number of [GPU layers](#gpu-layers) (CUDA build only), and then runs
    [prompt processing](#prompt-processing) and
    [text generation](#text-generation), each over increasing token counts.
+   Then it deletes the model file.
+4. On exit, it deletes every `.gguf` and `.part` file in `--models-dir`; see
+   [Model Downloads and Disk Space](./usage.md#model-downloads-and-disk-space).
 
 Each measurement of one model, task, and token count runs as a separate
 `llama-bench` process, one at a time, so that it can have its own timeout. A
@@ -82,7 +85,8 @@ recorded as `n_gpu_layers`.
 ## Timeouts and Early Stops
 
 Each measurement's timeout in seconds depends on the model size, the token
-count, and the expected speed for that task and token count:
+count, and the expected speed (the minimum speed that the timeout allows for)
+for that task and token count:
 
 ```text
 timeout = round((model_GiB / 0.25 + 1 + 5 × tokens / expected_speed) × scale)
@@ -104,7 +108,8 @@ token count:
 | 16,384 | 1,000 | Not run |
 
 For example, text generation of 16 tokens with a model of 4 GiB gets
-`4 / 0.25 + 1 + 5 × 16 / 1 = 97` seconds, and at 512 tokens 119 seconds. A
+`4 / 0.25 + 1 + 5 × 16 / 1 = 97` seconds, and text generation of 512 tokens
+gets 119 seconds. A
 server that generates 15 tokens/s needs \~171 seconds for the five
 repetitions at 512 tokens, so its measurement times out and the larger token
 counts of that task are skipped. The load allowance adds some slack: a server
@@ -112,8 +117,8 @@ slightly below the expected speed can still finish in time.
 
 After a successful measurement of 1,024 or more tokens that is not the last of
 its task, this benchmark also estimates whether the next token count can meet
-its expected speed. If the measurement took longer than the following limit,
-the remaining token counts of that task are skipped:
+its expected speed. The remaining token counts of that task are skipped if
+the measurement took longer than the following limit:
 
 ```text
 limit = timeout × expected_speed / next_expected_speed × 1.1
@@ -126,8 +131,8 @@ count. For prompt processing at 1,024 tokens, that limit is 22% of the timeout
 
 When a measurement times out or fails, the following happens:
 
-- On the first, 16-token measurement of either task, this benchmark stops and
-  skips all larger models.
+- On the first, 16-token measurement of either task, this benchmark stops: the
+  rest of that model and all larger models are skipped.
 - On a later token count, the remaining token counts of that task are skipped
   for that model.
 

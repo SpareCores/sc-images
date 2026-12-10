@@ -29,11 +29,12 @@ declares `/models` as a volume. The container entrypoint is
 | `LLAMA_CPP_BUILD` | Tag of the llama.cpp container images. Both the AMD64 and the Arm64 images must exist for the tag. | `b4753` |
 | `RESOURCE_TRACKER_IMAGE` | Image to copy the `resource-tracker` binary from. CI passes the image for the target architecture, `ghcr.io/sparecores/resource-tracker:main-<arch>`. | `ghcr.io/sparecores/resource-tracker:main` |
 
-CI builds the image for `amd64` and `arm64`, after the `resource-tracker` image
-it depends on.
+On pushes to `main`, CI builds the image for `amd64` and `arm64`, after the
+`resource-tracker` image it depends on.
 
 To build the image locally, run the following command from the root of the
-`sc-images` repository. The image folder is the build context:
+[`sc-images`](https://github.com/SpareCores/sc-images) repository; the image
+folder is the build context:
 
 ```bash
 docker build --build-arg LLAMA_CPP_BUILD=b4753 -t benchmark-llm images/benchmark-llm

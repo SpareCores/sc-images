@@ -1,10 +1,11 @@
 # vLLM
 
-The vLLM benchmarks measure how fast CPUs and NVIDIA GPUs serve LLMs to many
-concurrent requests. Each run starts the default models with vLLM
-(`vllm serve`), from the smallest to the largest. GuideLLM sends synthetic
-requests to each over HTTP, from one request at a time up to peak load.
-Three images run the same [harness](./benchmark.py), each on its
+The vLLM benchmarks measure how fast CPUs and NVIDIA GPUs serve many
+concurrent requests to LLMs. Each run starts the
+[default models](./docs/workloads.md#models) with vLLM (`vllm serve`), from the
+smallest to the largest. GuideLLM sends synthetic
+requests to each model's server over HTTP, from one request at a time up to
+peak load. Three images run the same [harness](./benchmark.py), each on its
 own hardware.
 
 The vLLM benchmarks write one JSON line per model, workload, load stage,
@@ -16,8 +17,9 @@ metric, and statistic. The lines report the following metrics:
   - TPOT (Time per Output Token)
   - ITL (Inter-Token Latency)
   - E2EL (End-to-End Request Latency)
-- **Throughput:** each as a mean, in TPS (Tokens per Second) or RPS (Requests
-  per Second):
+- **Throughput:** each as the mean of the rate distribution that GuideLLM
+  reports for a load stage, in TPS (Tokens per Second) or RPS (Requests per
+  Second):
   - Output TPS: output tokens generated
   - Total TPS: prompt and output tokens
   - RPS: requests served
@@ -25,15 +27,15 @@ metric, and statistic. The lines report the following metrics:
 ## Purpose
 
 [Spare Cores Navigator](https://docs.sparecores.com/overview) publishes
-empirical performance measurements for over 5,000 cloud server types, among
+empirical performance measurements for over 5000 cloud server types, among
 them [LLM inference speed](../images/benchmark-llm/README.md): how fast
 `llama.cpp` processes prompts and generates text for one request at a time.
 
 The vLLM benchmarks measure LLM *serving* instead: the latency and throughput
 of a vLLM server under concurrent load, from one request at a time up to peak
 load. In its note on the LLM inference speed scores, the Navigator points
-readers who need high concurrency to the vLLM benchmarks, but the Navigator
-does not show their results yet.
+readers who need high concurrency to the vLLM benchmarks, but it does not
+show their results yet.
 
 The harness runs in the following images, in the order that production tries
 them:
@@ -45,11 +47,12 @@ them:
   with AVX2 (Advanced Vector Extensions 2) or AVX-512 (Advanced Vector
   Extensions 512), and Arm64 CPUs
 - [`benchmark-vllm-cpu-avx2`](../images/benchmark-vllm-cpu-avx2/README.md):
-  AMD64 CPUs with AVX2 but without AVX-512, on vLLM built from source
+  AMD64 CPUs with AVX2 but without AVX-512, on
+  [vLLM built from source](../images/vllm-cpu-base-avx2/README.md)
 
-Each image's own page covers what differs: its base image, hardware check, and
-run command. This manual covers the shared methodology, with CPU and GPU
-sections where they differ.
+Each image's own page covers what differs: its base image, its supported
+hardware and startup checks, and its run command. This manual covers the
+shared methodology, with CPU and GPU sections where they differ.
 
 ## Limitations
 
@@ -59,43 +62,51 @@ image:
 
 - **[Load Follows vCPU Count](./docs/workloads.md#load-settings):**
   Concurrency, GuideLLM workers, and the number of load stages scale with the
-  host's vCPU count, on GPUs too: not with the GPU count, GPU model, or GPU
-  memory. On CPUs, the vLLM batch limits scale with it as well.
+  host's vCPU count, on GPUs too.
+  - **On GPUs:** the maximum concurrency is also multiplied by the number of
+    model replicas, but does not follow the GPU model or GPU memory.
+  - **On CPUs:** the vLLM batch limits (`--max-num-seqs` and
+    `--max-num-batched-tokens`) scale with the vCPU count as well.
 - **[Data Type Follows the CPU](./docs/workloads.md#data-type):** On CPUs,
-  models run in bfloat16 on CPUs that support it, and in float32 on the
-  others, so two server types can serve the same model in different data
+  models run in bfloat16 where the CPU supports it, and in float32
+  otherwise, so two server types can serve the same model in different data
   types.
 - **[vLLM Server Defaults on GPUs](./docs/workloads.md#load-settings):** On
-  GPUs, vLLM runs with its own batch limits and data type. The vLLM server
-  settings recorded in each line's `tuning` object are not passed to
-  `vllm serve`.
+  GPUs, vLLM runs with its own batch limits and data type. Of the vLLM server
+  settings recorded in the `tuning` field of each output line, only the memory
+  fraction (`gpu_memory_util`) is passed to `vllm serve`.
 - **[One Thread per Physical Core](./docs/workloads.md#cpu-parallelism):** On
   CPUs, vLLM runs with one thread on each physical core, so it does not use
   the second SMT (Simultaneous Multithreading) thread of a core. The threads
   of each vLLM worker stay on one NUMA (Non-Uniform Memory Access) node.
-- **[GPU Layout](./docs/workloads.md#gpu-parallelism):** A model runs with the
-  smallest tensor-parallel size that divides its attention and key-value head
-  counts and leaves room in each GPU for 16 full-context sequences, preferring
-  layouts that use every GPU, or else the smallest that fits at all. When
-  tensor parallelism alone does not fit or wastes GPUs, it adds pipeline
-  parallelism. The 4-bit
-  `bitsandbytes` 70B model, [`llama-70b`](./docs/workloads.md#models), which
-  only `--models` selects, uses pipeline parallelism only.
-  One copy of the model runs on each remaining group of GPUs, as data
-  parallelism.
+- **[GPU Layout](./docs/workloads.md#gpu-parallelism):** Each model runs with
+  the smallest layout that leaves room on each GPU for 16 full-context
+  sequences, preferring one that uses every GPU, or else the smallest layout
+  that fits at all.
+  - **Pipeline parallelism:** the harness adds it when tensor parallelism
+    alone does not fit or would leave GPUs idle. The 4-bit `bitsandbytes`
+    build of [`llama-70b`](./docs/workloads.md#models), which only `--models`
+    selects, uses pipeline parallelism only.
+  - **Data parallelism:** the GPUs that one copy of the model does not use run
+    more copies.
 - **[Skipped Models and Workloads](./docs/workloads.md#cpu-memory-fit):** A
-  model or workload that does not fit in the memory it would use, of each NUMA
-  node on CPUs or of each GPU on GPUs, is skipped. The 4-bit `llama-70b-awq`
-  model and the
-  [`long`](./docs/workloads.md#prompt-and-output-lengths) workload never run
-  on CPUs. The run still exits with code 0 as long as another model or
-  workload wrote results. See also
+  model or workload is skipped when it does not fit in the memory of each NUMA
+  node on CPUs, or of each GPU on GPUs; see also
   [GPU Memory Fit](./docs/workloads.md#gpu-memory-fit).
+  - **Never on CPUs:** the 4-bit `llama-70b-awq` model and the
+    [`long`](./docs/workloads.md#prompt-and-output-lengths) workload.
+  - **Exit code:** the run still exits with code 0 as long as another model or
+    workload wrote results.
+- **[No Failed-Request Count](./docs/usage.md#output-fields):** The lines do
+  not record how many requests failed. Their scores cover the successful
+  requests where GuideLLM gives separate statistics for them, and all requests
+  otherwise, so a run with many failed requests looks like any other.
 - **[One Host, Synthetic Prompts](./docs/workloads.md#guidellm-sweep):** The
   vLLM benchmarks measure serving latency and throughput on one host, with
   synthetic prompts of fixed lengths, sent by GuideLLM from the same container
-  as the server. They do not measure the network latency between a client and
-  the server, or the quality of the model output.
+  as the server.
+  - **Not measured:** the network latency between a client and the server, and
+    the quality of the model output.
 
 ## Usage
 
@@ -104,8 +115,8 @@ following:
 
 - **Shared memory:** `--shm-size=4g`, because the vLLM benchmarks fail with
   Docker's default 64 MiB `/dev/shm`.
-- **Hugging Face token:** export your Hugging Face
-  [access token](https://huggingface.co/docs/hub/security-tokens) as
+- **Hugging Face access token, for the gated models:** export your Hugging
+  Face [access token](https://huggingface.co/docs/hub/security-tokens) as
   `HF_TOKEN` in the shell, and pass it with `-e HF_TOKEN`.
 - **GPUs, for `benchmark-vllm-gpu` only:** `--gpus all`, with the NVIDIA
   driver and the NVIDIA Container Toolkit on the host.
@@ -116,17 +127,22 @@ before comparing results with production.
 
 The vLLM benchmarks download the models from Hugging Face while they run, and
 use `HF_TOKEN` for the downloads and the model metadata. Two
-[default models](./docs/workloads.md#models), `gemma-2b` and `llama-8b`, are
+[default models](./docs/workloads.md#models),
+[`gemma-2b`](https://huggingface.co/google/gemma-2-2b-it) and
+[`llama-8b`](https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct), are
 gated models: they need an access token from an account that has accepted
-their licenses. Without one, the vLLM benchmarks skip them and run the other
-models.
+their licenses. Without such a token, the vLLM benchmarks skip them and run the
+other models.
 
-The models are cached in `/models`, a Docker volume; see
+The harness downloads the models to `/models`, a Docker volume, and deletes
+each one after its run; see
 [Hugging Face Access and Model Cache](./docs/usage.md#hugging-face-access-and-model-cache)
-to reuse them across runs.
+for the disk space a run needs.
 
-A run fits its models and workloads into a 2-hour time budget. Sample
-production runs took from 28 minutes to 1 hour 40 minutes; see
+The harness fits the models and workloads into a 2-hour time budget. Earlier
+production runs of all default models in one container, as a plain
+`docker run` runs them, took from 28 minutes to 1 hour 40 minutes, before the
+latency probe and `llama-70b-awq` changed the GPU runs; see
 [Run Duration](./docs/usage.md#run-duration).
 
 ### Settings
@@ -137,16 +153,20 @@ it. The following settings are the most common; see the
 and their defaults:
 
 - `--models` replaces the default models with Hugging Face model IDs or the
-  short names of the default models, separated by spaces, such as
-  `--models qwen-0.5b <owner>/<model>`.
-- `BENCHMARK_VLLM_WORKLOADS` selects workloads by name, such as `chat`.
+  short names of the default models, separated by spaces, as in
+  `--models qwen-0.5b <owner>/<model>`. It also takes `llama-70b`, the
+  bitsandbytes build outside the default list.
+- `BENCHMARK_VLLM_WORKLOADS` selects workloads by name, separated by
+  commas, from `chat`, `rag`, and `long`.
 - `BENCHMARK_VLLM_CPU_TP` and `BENCHMARK_VLLM_GPU_TP` override the
-  tensor-parallel size, and `BENCHMARK_VLLM_CPU_DP` and
-  `BENCHMARK_VLLM_GPU_DP` the data-parallel size.
-- `VLLM_CPU_DTYPE` overrides the data type on CPUs, which is `bfloat16` or
-  `float32` by default, depending on the CPU.
+  tensor-parallel size.
+- `BENCHMARK_VLLM_CPU_DP` and `BENCHMARK_VLLM_GPU_DP` override the
+  data-parallel size.
+- `VLLM_CPU_DTYPE` overrides the data type on CPUs (default: `bfloat16` or
+  `float32`, depending on the CPU).
 - `VLLM_GPU_MEMORY_UTILIZATION` sets the fraction of each GPU's memory that
-  vLLM may use (default: 3 GiB less than the smallest GPU's memory, at most 0.92).
+  vLLM may use (default: the fraction that leaves 3 GiB of the smallest GPU
+  free, between 0.5 and 0.92).
 - `--plan-only` prints the host's resources and whether each model fits in
   memory, as JSON, without starting vLLM.
 - `--version` prints the pinned versions, `vllm=0.27.1 guidellm=0.7.3`, and
@@ -157,50 +177,110 @@ and their defaults:
 The process prints one JSON line to stdout per model, workload, GuideLLM load
 stage, metric, and statistic. Logs go to stderr, including the load settings,
 each `vllm serve` command, and the cause when a server fails to start. The
-vLLM server's own log goes to a temporary file inside the container, not to
+vLLM server's own log goes to a
+[temporary file](./docs/usage.md#exit-codes) inside the container, not to
 stdout or stderr. The main fields of each line are the following:
 
-- `measurement` names the metric: `ttft`, `tpot`, `itl`, and `e2el` for
-  latency, and `output_throughput`, `total_throughput`, and
-  `request_throughput` for throughput.
-- `percentile` is `p50`, `p95`, `p99`, or `mean` for latency, and `null` for
-  throughput. The `score` field holds the value, and `unit` is `ms`,
-  `tokens/sec`, or `requests/sec`.
-- `model` (the short name, such as `llama-8b`), `workload`, and `strategy`
-  identify the run, and `model_id` holds the Hugging Face model ID. The
-  `strategy` field is the GuideLLM load stage, `synchronous`, `throughput`, or
-  `constant`, and `concurrency` is its mean number of concurrent requests. The
-  `target_rate` field is the request rate of a `constant` stage, and `null`
-  when GuideLLM gives no rate, as in production `synchronous` stages.
-- `mode` is `cpu` or `gpu`, and `arch` is `amd64` or `arm64`.
-- `tensor_parallel`, `pipeline_parallel`, and `data_parallel` show how the
-  model was split across the NUMA nodes or GPUs. On GPUs, `idle_gpus`,
-  `kv_headroom_sequences` and `layout_choice` explain the layout; see
-  [Output Fields](./docs/usage.md#output-fields).
-- `tuning` holds the load and vLLM server settings of the run, such as the
-  data type in `dtype`.
-- `vllm_version` and `guidellm_version` give the pinned versions.
+| Field | Meaning |
+| --- | --- |
+| `measurement` | The metric: `ttft`, `tpot`, `itl`, and `e2el` for latency, and `output_throughput`, `total_throughput`, and `request_throughput` for throughput |
+| `percentile` | `p50`, `p95`, `p99`, or `mean` for latency, and `null` for throughput |
+| `score` | The value |
+| `unit` | `ms`, `tokens/sec`, or `requests/sec` |
+| `model` | The short name, such as `llama-8b`; for a `--models` entry outside the default list, the last part of its Hugging Face ID |
+| `model_id` | The Hugging Face model ID |
+| `workload` | The workload name: `chat`, `rag`, or `long` |
+| [`strategy`](./docs/workloads.md#guidellm-sweep) | The GuideLLM load stage, `synchronous`, `throughput`, or `constant` |
+| `concurrency` | The mean number of concurrent requests of the stage |
+| `target_rate` | The request rate of a `constant` stage, and `null` when GuideLLM gives no rate, as in production `synchronous` stages |
+| `mode` | `cpu` or `gpu` |
+| `arch` | `amd64` or `arm64` |
+| `tensor_parallel`, `pipeline_parallel`, `data_parallel` | The model's split across the NUMA nodes or GPUs; on GPUs, `idle_gpus`, `kv_headroom_sequences`, and `layout_choice` explain the layout |
+| `tuning` | The load and vLLM server settings of the run, such as the data type in `dtype` |
+| `vllm_version`, `guidellm_version` | The pinned versions |
+
+To compare servers, use the `synchronous` lines for the baseline latency and
+the `throughput` lines for the peak throughput; see
+[GuideLLM Sweep](./docs/workloads.md#guidellm-sweep). For example, this is the
+first line that a `c8a.12xlarge` wrote in production
+([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/006e4d0e7b07d5788f9287e0979eb58d35509bb9/data/aws/c8a.12xlarge/0/vllm__smol_135m/stdout)),
+shown over several lines:
+
+```json
+{
+  "benchmark": "vllm_serving",
+  "model": "smol-135m",
+  "model_id": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "workload": "chat",
+  "prompt_tokens": 256,
+  "output_tokens": 128,
+  "profile": "sweep",
+  "mode": "cpu",
+  "arch": "amd64",
+  "max_model_len": 2048,
+  "tuning_version": 9,
+  "tuning": {
+    "tuning_version": 9,
+    "autoconfig": true,
+    "sweep_size": 3,
+    "max_concurrency": 74,
+    "max_requests": null,
+    "max_workers": 9,
+    "rampup_duration": 8.0,
+    "warmup": "10",
+    "max_seconds_per_strategy": 80,
+    "per_run_budget_sec": 240,
+    "max_num_seqs": 16,
+    "max_num_batched_tokens": 2048,
+    "dtype": "bfloat16",
+    "kv_memory_util": 0.20397299990786405,
+    "gpu_memory_util": 0.92,
+    "max_model_len": 2048
+  },
+  "model_weight_gib": 0.2506,
+  "model_metadata_source": "huggingface:file-metadata+config",
+  "kv_bytes_per_token_per_tp_rank": 23040,
+  "runtime_memory": {},
+  "avx512": true,
+  "avx2_only_image": false,
+  "vllm_version": "0.27.1",
+  "guidellm_version": "0.7.3",
+  "tensor_parallel": 1,
+  "pipeline_parallel": 1,
+  "data_parallel": 3,
+  "omp_threads_bind": "0-15|16-31|32-46",
+  "gpu_count": 0,
+  "gpu_model": null,
+  "total_vram_gb": 0.0,
+  "strategy": "synchronous",
+  "target_rate": null,
+  "concurrency": 0.9998156128935187,
+  "measurement": "ttft",
+  "percentile": "p50",
+  "score": 29.30426597595215,
+  "unit": "ms"
+}
+```
 
 See [Output Fields](./docs/usage.md#output-fields) for the CPU-only and
-GPU-only fields. For full examples, see the production output of an AWS
-(Amazon Web Services)
-[`c8a.12xlarge`](https://sparecores.com/server/aws/c8a.12xlarge)
-([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c8a.12xlarge/0/vllm/stdout))
-on CPUs and of an AWS
-[`g5.16xlarge`](https://sparecores.com/server/aws/g5.16xlarge)
-([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/g5.16xlarge/0/vllm/stdout))
-with one NVIDIA A10G GPU.
+GPU-only fields. For full examples, see the production output of the following
+server types:
+
+- AWS (Amazon Web Services) [`c8a.12xlarge`](https://sparecores.com/server/aws/c8a.12xlarge) on CPUs ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/95d4c602fdfb4592d14679eb59410e411849876c/data/aws/c8a.12xlarge/0/vllm/stdout))
+- AWS [`g5.16xlarge`](https://sparecores.com/server/aws/g5.16xlarge) with one NVIDIA A10G GPU ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/95d4c602fdfb4592d14679eb59410e411849876c/data/aws/g5.16xlarge/0/vllm/stdout))
 
 The process exits with code 0 even when it skipped models or workloads, so
 check which lines are present in stdout and which reasons are logged to
 stderr. It exits with code 1 when no model could run or no line was written;
-see [Exit Codes](./docs/usage.md#exit-codes) for the other codes and the log
-messages of skipped models.
+see [Exit Codes](./docs/usage.md#exit-codes) for the other cases of code 1 and
+the log messages of skipped models.
 
-Resource usage is recorded with `resource-tracker`, which
+In production, [`resource-tracker`](../images/resource-tracker/README.md)
+records the resource usage and
 [streams it](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
 to the [Spare Cores Sentinel](https://sentinel.sparecores.com/) platform for
-the Spare Cores team's own monitoring. The resource usage is not published.
+the Spare Cores team's own monitoring. The resource usage is not published. A
+`docker run` without `SENTINEL_API_TOKEN` sends nothing to Sentinel.
 
 ## Workloads
 
@@ -222,7 +302,7 @@ time budget allows, constant-rate stages between the two. On CPUs, hosts with
 fewer than 8 vCPUs run no constant-rate stages.
 
 See [Models](./docs/workloads.md#models) for the six default models, from 135
-million to 70 billion parameters, five of which run on CPUs, and
+million to 70 billion parameters. Five of them run on CPUs. See
 [Run Sequence](./docs/workloads.md#run-sequence) for when a model is skipped
 or stops the run.
 
@@ -234,10 +314,13 @@ Before it starts the server for each model, the harness does the following:
 - It checks that the model fits in the memory of each NUMA node or each GPU;
   see [CPU Memory Fit](./docs/workloads.md#cpu-memory-fit) and
   [GPU Memory Fit](./docs/workloads.md#gpu-memory-fit).
+- It checks that the model's weights plus 20 GB fit in the free space of
+  `/models`, and downloads the weights before the model's first server; see
+  [Run Sequence](./docs/workloads.md#run-sequence).
 - On CPUs, it picks a data type that the CPU supports; see
   [Data Type](./docs/workloads.md#data-type).
-- It derives the load from the host's vCPU count, and on CPUs also the vLLM
-  batch limits; see [Load Settings](./docs/workloads.md#load-settings).
+- It derives the load, and on CPUs also the vLLM batch limits, from the host's
+  vCPU count; see [Load Settings](./docs/workloads.md#load-settings).
 
 ## Design History
 
@@ -249,10 +332,10 @@ The fixed settings remain as
 older results.
 
 An early version also scaled the throughput stage's ramp-up with the vCPU
-count, which left almost no time at peak concurrency on hosts with more than
-96 vCPUs. The ramp-up is now a share of the stage, capped at 8 seconds on CPUs
-and 10 seconds on GPUs. See the [changelog](./CHANGELOG.md) for the details of
-both changes.
+count. On hosts with more than 96 vCPUs, the ramp-up left almost no time at
+peak concurrency. The ramp-up is now a share of the stage, capped at 8 seconds
+on CPUs and 10 seconds on GPUs. See the [changelog](./CHANGELOG.md) for the
+details of both changes.
 
 ## References
 

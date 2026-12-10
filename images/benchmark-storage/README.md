@@ -16,7 +16,7 @@ on ephemeral servers.
 ## Purpose
 
 [Spare Cores Navigator](https://docs.sparecores.com/overview) publishes
-empirical performance measurements for over 5,000 cloud server types, such as
+empirical performance measurements for cloud server types, such as
 [raw CPU speed](../stress-ng/README.md),
 [memory bandwidth](../benchmark/docs/bw-mem.md), and
 [LLM inference speed](../benchmark-llm/README.md). This benchmark adds storage
@@ -54,8 +54,8 @@ limitations:
   image tests every real block device it finds, including any volume attached on
   demand.
 - **[Partial Preconditioning](./docs/limitations.md#partial-fill):** The
-  sequential fill is capped at 300s in total, which filled 26-33% of each NVMe
-  (Non-Volatile Memory Express) drive on the first production servers.
+  sequential fill is capped at 300s total. Drives that take longer to fill are
+  only partly filled, which inflates random-write results.
 - **[Disks in Use Are Read-Only](./docs/limitations.md#read-only-disks):** The
   boot disk and other disks in use get read tests only, on whatever data they
   already hold.
@@ -82,15 +82,17 @@ docker run --rm --privileged --pid=host ghcr.io/sparecores/benchmark-storage:mai
 Both flags are required. `--privileged` gives the container raw access to the
 host's disks. `--pid=host` lets it read the host's mount table from
 `/proc/1/mountinfo` and unmount filesystems in the host's mount namespace, which
-the disk safety checks depend on. The image does not check if it runs in the
-host's PID (Process Identifier) namespace.
+the disk safety checks depend on. When this benchmark detects that it runs in a
+container without the host's PID (Process Identifier) namespace, it refuses to
+run and prints the reason to stderr. See
+[Disk Safety](./docs/usage.md#disk-safety) for how the check works.
 
-See [Production Setup](./docs/usage.md#production-setup) for how production runs
-differ.
+See [Docker Options](./docs/usage.md#docker-options) to learn what each option
+does.
 
-A run took about 21-22 minutes on the first production servers. This benchmark
-shortens or drops tests when its estimate exceeds 2400 seconds. See
-[Run Duration](./docs/usage.md#run-duration) for how the time is spent.
+This benchmark shortens or drops tests when the estimated test time exceeds
+2,400 seconds.
+See [Run Duration](./docs/usage.md#run-duration) for how the time is spent.
 
 ### Settings
 
@@ -113,8 +115,8 @@ This benchmark prints one JSON document to stdout when the run ends, and a
 timestamped progress log with per-test IOPS, MiB/s, and 99th-percentile latency
 to stderr. The JSON document's main fields are the following:
 
-- `inventory` lists each disk with its model, size, and transport. The `mode` field
-  is `read_write` or `read_only`, and `mode_reason` says why.
+- `inventory` lists each disk with its model, size, and transport. The `mode`
+  field is `read_write` or `read_only`, and `mode_reason` explains why.
 - `groups` lists the groups of identical disks, each with its members and the
   `representative` that runs the single-disk tests.
 - Each `benchmarks[]` entry is one test, named
@@ -128,6 +130,11 @@ to stderr. The JSON document's main fields are the following:
   field shows how much of each disk the fill wrote.
 - `skipped` lists every test that did not run, with the reason.
 
+When the benchmark finishes, the container returns its exit code (`0` on
+success). If the benchmark refuses to run, it returns a non-zero code. An
+interrupted run (`docker stop`, Ctrl+C) returns `0` and prints no JSON, because
+the benchmark writes it only after every test has finished.
+
 See [Output](./docs/usage.md#output) for every field and its unit.
 
 ## Workloads
@@ -139,8 +146,8 @@ group of identical disks:
   each writable disk sequentially, and later writes it randomly before the
   random-write tests.
 - **[Single-Disk Tests](./docs/workloads.md#single-disk-tests):** Run random
-  reads and writes at eight block sizes, sequential reads and writes, and 70/30 mixed
-  I/O on one representative disk.
+  reads and writes at eight block sizes, sequential reads and writes, and 70/30
+  mixed I/O on one representative disk.
 - **[Group Tests](./docs/workloads.md#group-tests):** Run random and sequential
   reads on all disks of a group at once, and writes when at least two disks are
   writable.
@@ -161,7 +168,7 @@ The fill is still capped by time. On the first production servers, it wrote
 about a quarter to a third of each NVMe drive. See
 [Partial Fill](./docs/limitations.md#partial-fill).
 
-See the [changelog](./CHANGELOG.md) for the changes to this benchmark.
+See this image's [changelog](./CHANGELOG.md) for its history.
 
 ## References
 

@@ -2,9 +2,9 @@
 
 This benchmark measures how the sustained CPU throughput of a server type
 changes over 24 hours. Once a minute, it runs the `cpu` stressor of
-`stress-ng` with the stress-ng div16 method and one worker per CPU. The load
-lasts 5 seconds per minute in the first hour and rises to 55 seconds per minute
-from about the 11th hour on.
+`stress-ng` with the stress-ng div16 method and one worker per vCPU (all vCPUs
+available to the container). The load lasts 5 seconds per minute in the first
+hour and rises to 55 seconds per minute from about the 11th hour on.
 
 For each one-minute sample, this benchmark reports stress-ng bogo ops/s
 (bogus operations per second) measured over wall-clock (real) time, along with
@@ -36,7 +36,7 @@ benchmark on only eight server types.
 Two limitations of the `stress-ng` image also apply to this benchmark:
 [bogo ops/s compare only for the same stressor](../stress-ng/docs/limitations.md#cross-stressor-comparison),
 and the
-[worker count is one per logical CPU, not per physical core](../stress-ng/docs/limitations.md#worker-count).
+[worker count is one per vCPU, not per physical core](../stress-ng/docs/limitations.md#worker-count).
 This benchmark also has the following limitations:
 
 - **[Older `stress-ng` Version](#design-history):** This image pins
@@ -50,7 +50,7 @@ This benchmark also has the following limitations:
   such as a CPU credit balance. The samples show throughput drops, but this
   benchmark does not attribute them to a specific cause, such as CPU credits
   or a neighboring server.
-- **[Eight Server Types](#production-setup):** Production runs this benchmark
+- **[Eight Server Types](#purpose):** Production runs this benchmark
   on only eight server types, and its completed runs are from 2024.
 - **[Loop Not in the Image](#usage):** The image contains `stress-ng` and
   `resource-tracker` only. The loop of 24 hours is a command that the caller
@@ -60,7 +60,7 @@ This benchmark also has the following limitations:
 
 The image has no default command: its [entrypoint](./Dockerfile) runs `sh`
 under `resource-tracker`, so pass the command to run with `-c`. To run one
-sample with 5 seconds of load and one worker per CPU and save its stress-ng
+sample with 5 seconds of load and one worker per vCPU and save its stress-ng
 YAML report from stderr:
 
 ```bash
@@ -68,41 +68,27 @@ docker run --rm ghcr.io/sparecores/stress-ng-longrun:main \
   -c 'stress-ng --metrics --cpu $(nproc) --cpu-method div16 -t 5 -Y /dev/stderr' 2> sample.yaml
 ```
 
-To run the full 24-hour loop as production does and save stdout and stderr:
+To run the full 24-hour loop and save stdout and stderr:
 
 ```bash
-docker run --rm --privileged --network host ghcr.io/sparecores/stress-ng-longrun:main \
+docker run --rm --privileged ghcr.io/sparecores/stress-ng-longrun:main \
   -c "nice -n -20 sh -c 'for i in \$(seq 1 1440); do SPM=\$((\$((\$i / 60 + 1)) * 5)); SPM=\$(( \$SPM > 55 ? 55 : \$SPM )); stress-ng --metrics --cpu \$(nproc) --cpu-method div16 -t \$SPM -Y /dev/stderr; sleep \$((60 - \$(date +%-S) )); done'" > longrun.log 2> longrun.yaml
 ```
 
 In `bash` and other `sh`-compatible shells, the backslashes keep the host shell
 from expanding the `$` signs; the shell in the container evaluates them.
-The `nice -n -20` command needs `--privileged`. Without `--privileged`, remove
-`nice -n -20` from the command, and the loop runs at normal priority. The loop
-runs no network workload, so `--network host`, which production sets with its
-other Docker options, is optional.
 
-### Production Setup
+### Docker Options
 
-The Navigator's
-[Inspector](https://github.com/SpareCores/sc-inspector) runs the loop above as
-its `stressnglongrun` task, defined in
-[`inspector/tasks.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/tasks.py).
-It uses `--privileged` and `--network host` and runs the loop under
-`nice -n -20`. The Inspector runs no other benchmark in parallel with this
-one and stops a run that lasts longer than 26 hours. Full production runs took
-about 24 hours. Production retries failed runs, so a server type's latest
-result can be a failed or partial run. For example, the latest `cax11`
-attempts (2026-09-29 and 2026-10-23) ended early.
+The image recommends the following `docker run` option:
 
-Production runs this benchmark on only the following server types:
+- `--privileged` (or `--cap-add=SYS_NICE`): lets a command run under
+  `nice -n -20`, as the loop above does, for the highest priority. Without it,
+  `nice` prints a permission warning to stderr and the loop runs at normal
+  priority. The image itself does not set a priority.
 
-- AWS (Amazon Web Services): `t4g.medium`, `c7g.large`
-- GCP (Google Cloud Platform): `e2-medium`, `c2d-highcpu-2`
-- Hetzner Cloud: `cx21`, `cx22`, `cax11`, `ccx13`
-
-The completed production runs are from 2024. The image itself does not limit
-the server types it runs on.
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Navigator runs the images.
 
 ### Results
 
@@ -117,6 +103,11 @@ stress-ng: metrc: [9] stressor       bogo ops real time  usr time  sys time   bo
 stress-ng: metrc: [9]                           (secs)    (secs)    (secs)   (real time) (usr+sys time) instance (%)          (KB)
 stress-ng: metrc: [9] cpu               15177      5.00      9.91      0.00      3035.31        1531.58        99.09          1192
 ```
+
+The container returns the exit code of the command passed with `-c` (`0` on
+success). The loop above ignores failed stress-ng samples, so its status comes
+from the last `sleep`. An interrupted run (`docker stop`, Ctrl+C) returns `0`
+with partial or no output.
 
 Each sample also writes one stress-ng YAML report to stderr. The report's
 `system-info` section describes the run and system, including the
@@ -156,10 +147,10 @@ of that run.
 
 The loop of the `stressnglongrun` task in
 [`inspector/tasks.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/tasks.py)
-runs 1,440 samples, one per minute. Each sample runs the `cpu`
-stressor with the div16 method (`--cpu-method div16`) and one worker per
-logical CPU available to the container (`nproc`), then waits until the start of
-the next minute. The load time for each sample depends on its sample number:
+runs 1,440 samples, one per minute. Each sample runs the `cpu` stressor with
+the div16 method (`--cpu-method div16`) and one worker per vCPU (`nproc`, all
+vCPUs available to the container), then waits until the start of the next
+minute. The load time for each sample depends on its sample number:
 
 | Samples | Load time |
 | ------- | --------- |
@@ -178,12 +169,18 @@ do not show the separate effects of load time and time of day.
 
 ## Design History
 
-This image pins `stress-ng` 0.17.08 through the tag of its base image,
-`ghcr.io/colinianking/stress-ng`, in its [`Dockerfile`](./Dockerfile). The
-`stress-ng` image used 0.17.08 until its update to 0.20.01 (see the
+This image pins `stress-ng` 0.17.08: its [`Dockerfile`](./Dockerfile)
+compiles the upstream `V0.17.08` source tag, set in the `STRESSNG_TAG` build
+argument, on `debian:bookworm-slim`. It does not use the upstream
+`ghcr.io/colinianking/stress-ng` image for 0.17.08: that image is based on
+Alpine Linux, which does not use glibc. The `resource-tracker` binary is linked
+against glibc, so it cannot start there. The `stress-ng` image used
+0.17.08 until its update to 0.20.01 (see the
 `stress-ng` [changelog](../stress-ng/CHANGELOG.md#stressor-suite-and-stress-ng-02001)).
 The completed production runs from 2024 used this version, and we keep it so
 that new runs stay comparable with them. We do not plan to update it.
+
+See this image's [changelog](./CHANGELOG.md) for its history.
 
 ## References
 

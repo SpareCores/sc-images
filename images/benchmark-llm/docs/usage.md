@@ -1,12 +1,12 @@
 # Usage
 
 How to run the llama.cpp image on CPUs and GPUs, the disk space its models
-need, how long a run takes, how production runs it, and its options.
+need, how long a run takes, the `docker run` options it needs, and the options
+it accepts.
 
 ## CPU Run
 
-Run the image via Docker without options to measure the default models on the
-CPU:
+To measure the default models on the CPU:
 
 ```bash
 docker run --rm ghcr.io/sparecores/benchmark-llm:main > results.jsonl
@@ -18,8 +18,8 @@ The Arm64 variant always uses the CPU build of llama.cpp, and the AMD64 variant
 uses it when the CUDA (Compute Unified Device Architecture) build cannot start,
 for example without GPUs.
 
-The `--version` option prints the commit hash of the llama.cpp build,
-`51f311e0`, and exits:
+The `--version` option prints the llama.cpp commit hash (`51f311e0` for build
+`b4753`) and exits:
 
 ```bash
 docker run --rm ghcr.io/sparecores/benchmark-llm:main --version
@@ -27,8 +27,8 @@ docker run --rm ghcr.io/sparecores/benchmark-llm:main --version
 
 ## GPU Run
 
-To run on NVIDIA GPUs, the host needs the NVIDIA driver and the
-NVIDIA Container Toolkit. Pass the GPUs to the container:
+To run on NVIDIA GPUs, with the NVIDIA driver and the NVIDIA Container Toolkit
+on the host:
 
 ```bash
 docker run --rm --gpus all ghcr.io/sparecores/benchmark-llm:main > results.jsonl
@@ -38,8 +38,8 @@ Only the AMD64 variant of `:main` includes the CUDA build. At startup,
 [`benchmark.py`](../benchmark.py) runs `llama-cli --version` from the CUDA
 build. If it succeeds, this benchmark uses the CUDA build. If it fails, for
 example on a non-NVIDIA GPU or with NVIDIA driver issues, this benchmark uses
-the CPU build. This fallback runs inside the container, so it does not
-replace the host requirements above. The choice is logged to stderr, and each
+the CPU build. This fallback runs inside the container: to measure the GPUs,
+the host still needs the NVIDIA driver and the NVIDIA Container Toolkit. The choice is logged to stderr, and each
 output line records it in `backends` (`CUDA` or `CPU`).
 
 With the CUDA build, this benchmark then finds how many layers of each model
@@ -51,24 +51,27 @@ This benchmark downloads models from Hugging Face while it runs. It needs
 network access to `huggingface.co` and to the Hugging Face CDN (Content
 Delivery Network), such as `us.aws.cdn.hf.co`, unless the files are already in
 `--models-dir` (default: `/models`). Downloads run one at a time in the
-background while the benchmark measures models that have already finished
+background while this benchmark measures models that have already finished
 downloading. Each file is first saved as `<file>.part` and renamed when the
 download completes.
 
-The `/models` folder is a Docker volume, so a plain run downloads the models
-again each time. To reuse them across runs, mount a host directory on it:
+The `/models` folder is a Docker volume. Without a mount, Docker creates an
+anonymous volume on its data disk, and `--rm` removes it with the container. A
+volume or host directory mounted on `/models` moves the models to another disk.
 
-```bash
-docker run --rm -v "$PWD/models:/models" ghcr.io/sparecores/benchmark-llm:main > results.jsonl
-```
+> [!CAUTION]
+> This benchmark deletes each model file after measuring it. When it finishes,
+> it also deletes every `.gguf` and `.part` file in `--models-dir`, including
+> files that were there before the run and files not in `--model-urls`. Do not
+> mount a directory with files you want to keep on `/models`.
 
-Together, the six default models take \~58 GB, the largest \~42 GB. Before each
-download, this benchmark reads the file size from Hugging Face and skips the
-model if the free space is less than the file size plus 10%. The check reads
-the free space of the container's root filesystem (`/`), not of
-`--models-dir`, so with a separately mounted models directory, it does not
-reflect that directory's free space. Check the free space of the mounted
-directory yourself.
+The next run therefore downloads the models again.
+
+The six default models range from \~100 MB to \~42 GB. Before each download,
+this benchmark reads the file size from Hugging Face and skips the model if the
+free space in `--models-dir` is less than (file size × 1.1) + 20 GiB. It checks
+once per model when that model's background download starts, while earlier
+models can still be on disk awaiting measurement.
 
 The `--download-timeout` option (default: 900s) limits the wait for each
 model. Once at least one download has finished, this benchmark also estimates
@@ -78,64 +81,29 @@ when the wait ends, this benchmark stops the downloads and exits with code 0,
 skipping that model and all larger ones. The check runs only after all
 earlier models have been measured, so their results are complete.
 
-On `SIGINT` or `SIGTERM`, this benchmark deletes the incomplete `.part` files
-and exits with code 128 plus the signal number.
-
 ## Run Duration
 
 Run time depends on the download speed, on the server's speed, and on how many
-models and token counts fit in their timeouts; see
-[Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops). Sample
-production runs on AWS (Amazon Web Services) took the following times. Each
-server type links to its LLM scores in
-[Spare Cores Navigator](https://docs.sparecores.com/overview), and each run to
-its production output:
-
-- [`c7g.large`](https://sparecores.com/server/aws/c7g.large#llm_prompt_chart):
-  18 min, stopped at the 7B model
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c7g.large/0/llm/meta.json))
-- [`c9g.48xlarge`](https://sparecores.com/server/aws/c9g.48xlarge#llm_prompt_chart):
-  26 min, stopped at the 70B model's download
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c9g.48xlarge/0/llm/meta.json))
-- [`m7i.2xlarge`](https://sparecores.com/server/aws/m7i.2xlarge#llm_prompt_chart):
-  31 min
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/m7i.2xlarge/0/llm/meta.json))
-- [`g4dn.xlarge`](https://sparecores.com/server/aws/g4dn.xlarge#llm_prompt_chart)
-  with an NVIDIA GPU: 32 min
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/g4dn.xlarge/0/llm/meta.json))
+models and token counts fit within the timeouts; see
+[Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops).
 
 To give slower servers more time, raise `--benchmark-timeout-scale`, which
 multiplies every measurement's timeout without changing the `llama-bench`
 options. Such a run can then measure models and token counts that a default
-run skips.
+run skips. To give slow downloads more time, raise `--download-timeout`
+(default: 900s).
 
-## Production Setup
+## Docker Options
 
-The Navigator's Inspector
-([`sc-inspector`](https://github.com/SpareCores/sc-inspector)) runs this image
-on every server type except those on the
-[`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
-blocklist, with the following settings:
+The image recommends the following `docker run` option:
 
-| Setting | Production | Plain `docker run` |
-| --- | --- | --- |
-| Privileges | Privileged | Not privileged |
-| Networking | Host networking | Docker's default bridge network |
-| GPUs | All GPUs, as with `--gpus all`. If that run fails or times out, it is retried without GPUs. | None, unless `--gpus` is passed |
-| Overall timeout | 1.5 hours | None, only per-measurement and download timeouts |
-| Memory minimum | Skips servers with less than 1 GiB | None |
-| Options | None, so the default models and timeouts | As passed |
+- `--gpus all`: passes the NVIDIA GPUs to the container. The option also needs
+  the NVIDIA driver and the NVIDIA Container Toolkit on the host. Without the
+  option, the CUDA build cannot start, so this benchmark falls back to the CPU
+  build, even on a server with GPUs.
 
-To reproduce the container settings above, run the following command on a
-server with GPUs. Omit `--gpus all` on a server without GPUs:
-
-```bash
-docker run --rm --privileged --network host --gpus all ghcr.io/sparecores/benchmark-llm:main > results.jsonl
-```
-
-We investigate failed production runs, manually or semi-automatically, and
-then run them again. Until then, a server type's latest result in
-`sc-inspector-data` can be a failed or partial run.
+To learn how the Navigator runs the images, see
+[Under the hood](https://docs.sparecores.com/under-the-hood/).
 
 ## Options
 
@@ -146,7 +114,7 @@ output fields.
 | Option | Meaning | Default |
 | --- | --- | --- |
 | `--model-urls` | URLs of GGUF (GGML Universal File) model files to download and measure, in order, separated by spaces after one flag. Order them from smallest to largest: a model that fails its first measurement stops the run. | The six [default models](./workloads.md#models) |
-| `--models-dir` | Directory to download and cache the models in. | `/models` |
+| `--models-dir` | Directory to download the models to. Every `.gguf` and `.part` file in it is deleted on exit. | `/models` |
 | `--benchmark-timeout-scale` | Integer that multiplies every measurement's timeout. | `1` |
 | `--download-timeout` | Maximum wait for each model download in seconds. This benchmark also gives up a model when its remaining download, at the average speed of the earlier downloads, would take longer. | `900` |
 | `--no-download` | Do not download: the model files must already exist in `--models-dir` (an external fetcher provides them), otherwise exit with code 4. A failed first measurement exits with code 3 instead of 0, so the caller can skip the remaining models. | Off |
