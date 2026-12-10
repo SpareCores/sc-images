@@ -77,11 +77,11 @@ image:
   the second SMT (Simultaneous Multithreading) thread of a core. The threads
   of each vLLM worker stay on one NUMA (Non-Uniform Memory Access) node.
 - **[GPU Layout](./docs/workloads.md#gpu-parallelism):** Each model runs with
-  the smallest tensor-parallel size that divides its attention and key-value
-  head counts and leaves room on each GPU for 16 full-context sequences, or
-  else the smallest layout that fits at all. The harness prefers layouts that
-  use every GPU, and adds pipeline parallelism when tensor parallelism alone
-  does not fit or would leave GPUs idle. The 4-bit `bitsandbytes` build of
+  the smallest layout that leaves room on each GPU for 16 full-context
+  sequences, preferring one that uses every GPU, or else the smallest layout
+  that fits at all. The harness adds pipeline parallelism when tensor
+  parallelism alone does not fit or would leave GPUs idle. The 4-bit
+  `bitsandbytes` build of
   [`llama-70b`](./docs/workloads.md#models), which only `--models` selects,
   uses pipeline parallelism only. The remaining GPUs run more copies of the
   model, as data parallelism.
@@ -148,7 +148,8 @@ and their defaults:
 
 - `--models` replaces the default models with Hugging Face model IDs or the
   short names of the default models, separated by spaces, as in
-  `--models qwen-0.5b <owner>/<model>`.
+  `--models qwen-0.5b <owner>/<model>`. It also takes `llama-70b`, the
+  bitsandbytes build outside the default list.
 - `BENCHMARK_VLLM_WORKLOADS` selects workloads by name, separated by
   commas, from `chat`, `rag`, and `long`.
 - `BENCHMARK_VLLM_CPU_TP` and `BENCHMARK_VLLM_GPU_TP` override the

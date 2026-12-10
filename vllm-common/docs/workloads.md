@@ -115,7 +115,7 @@ output records each stage as a `strategy`:
 
 Each stage stops at its time limit, and the throughput stage ramps up its
 concurrency at the start. A stage has a request cap only when
-`GUIDELLM_MAX_REQUESTS` or, on CPUs, `GUIDELLM_MAX_REQUESTS_CPU` sets one. The
+`GUIDELLM_MAX_REQUESTS` or `GUIDELLM_MAX_REQUESTS_CPU` sets one. The
 GuideLLM command and its options are in the [harness](../benchmark.py).
 
 For example, on an AWS (Amazon Web Services)
