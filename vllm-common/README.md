@@ -48,8 +48,8 @@ them:
   AMD64 CPUs with AVX2 but without AVX-512, on
   [vLLM built from source](../images/vllm-cpu-base-avx2/README.md)
 
-Each image's own page covers what differs: its base image, hardware check, and
-run command. This manual covers the shared methodology, with CPU and GPU
+Each image's own page covers what differs: its base image, its supported
+hardware and startup checks, and its run command. This manual covers the shared methodology, with CPU and GPU
 sections where they differ.
 
 ## Limitations

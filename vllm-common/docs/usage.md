@@ -15,8 +15,8 @@ Each image's `Dockerfile` sets `BENCHMARK_VLLM_MODE`, so the
 without GPUs, and `cpu` in
 [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md) and
 [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md),
-even on a server with GPUs. Each image checks its hardware at startup; see its
-page.
+even on a server with GPUs. Each image's page says which hardware it supports
+and which checks it runs at startup.
 
 The `--version` option prints the pinned vLLM and GuideLLM versions and exits.
 To print the pinned versions, run:

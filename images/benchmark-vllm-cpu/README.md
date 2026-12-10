@@ -27,7 +27,8 @@ skipped; see
 This benchmark also runs on AMD64 CPUs with AVX2 (Advanced Vector
 Extensions 2) but without AVX-512 (Advanced Vector Extensions 512). The
 [`benchmark-vllm-cpu-avx2`](../benchmark-vllm-cpu-avx2/README.md) image was
-made for such CPUs.
+made for such CPUs. Either image works there, and both run the models in
+float32.
 
 See the manual's [Purpose](../../vllm-common/README.md#purpose) for how the
 vLLM benchmarks relate to the
@@ -41,13 +42,15 @@ The results of this benchmark share the
 on CPUs. In addition, `benchmark-vllm-cpu` has the following limitation:
 
 - **[No AVX2 Check](#requirements-and-versions):** On AMD64, vLLM 0.27.1 has
-  builds of its CPU extension only for CPUs with AVX2, and this benchmark does
-  not check for AVX2.
+  no build of its CPU extension for CPUs without AVX2. This benchmark does not
+  check for AVX2, but its stderr log has the line `cpu_flag_avx2=yes` when the
+  CPU has the flag.
 
 ## Usage
 
-To run this benchmark with 4 GiB of shared memory and a
-Hugging Face access token in `HF_TOKEN`:
+Export a Hugging Face access token as `HF_TOKEN` first; without it, the run
+skips the gated `gemma-2b` and `llama-8b` models. Then, to run this benchmark
+with 4 GiB of shared memory:
 
 ```bash
 docker run --rm --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu:main > results.jsonl 2> results.log
@@ -81,11 +84,17 @@ for each architecture.
 
 On AMD64, vLLM 0.27.1 ships three builds of its compiled CPU extension: one
 for AVX-512 with AMX (Advanced Matrix Extensions), one for AVX-512, and one
-for AVX2. At startup, vLLM loads the best one that the CPU supports
-([`cpu.py`](https://github.com/vllm-project/vllm/blob/v0.27.1/vllm/platforms/cpu.py#L426-L459)),
-so the image runs on AMD64 CPUs with AVX2, with or without AVX-512. vLLM has
+for AVX2. At startup, vLLM loads one of them, chosen by the CPU flags as
+follows
+([`cpu.py`](https://github.com/vllm-project/vllm/blob/v0.27.1/vllm/platforms/cpu.py#L435-L454)):
+
+- the AVX-512 with AMX build on CPUs with the `avx512_bf16` flag
+- the AVX-512 build on other CPUs with AVX-512
+- the AVX2 build on all other CPUs
+
+So the image runs on AMD64 CPUs with AVX2, with or without AVX-512. vLLM has
 no build for AMD64 CPUs without AVX2, and this benchmark does not check for
-AVX2.
+AVX2. On Arm64, `benchmark-vllm-cpu` does not check the CPU generation either.
 
 By default, this benchmark runs the models in bfloat16 on Arm64 CPUs with the
 `bf16` flag and on AMD64 CPUs with the `avx512_bf16` flag, and in float32 on
@@ -108,7 +117,7 @@ For the exit codes, see the manual's
 ## Workloads
 
 This benchmark runs the `chat` and `rag` workloads of the vLLM benchmarks on
-five of the six default models that run on CPUs; see the manual's
+the five default models that run on CPUs, all but `llama-70b`; see the manual's
 [Workloads](../../vllm-common/README.md#workloads).
 
 ## References
