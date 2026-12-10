@@ -49,8 +49,8 @@ them:
   [vLLM built from source](../images/vllm-cpu-base-avx2/README.md)
 
 Each image's own page covers what differs: its base image, its supported
-hardware and startup checks, and its run command. This manual covers the shared methodology, with CPU and GPU
-sections where they differ.
+hardware and startup checks, and its run command. This manual covers the
+shared methodology, with CPU and GPU sections where they differ.
 
 ## Limitations
 
@@ -110,8 +110,8 @@ following:
 
 - **Shared memory:** `--shm-size=4g`, because the vLLM benchmarks fail with
   Docker's default 64 MiB `/dev/shm`.
-- **Hugging Face access token:** export your Hugging Face
-  [access token](https://huggingface.co/docs/hub/security-tokens) as
+- **Hugging Face access token, for the gated models:** export your Hugging
+  Face [access token](https://huggingface.co/docs/hub/security-tokens) as
   `HF_TOKEN` in the shell, and pass it with `-e HF_TOKEN`.
 - **GPUs, for `benchmark-vllm-gpu` only:** `--gpus all`, with the NVIDIA
   driver and the NVIDIA Container Toolkit on the host.
