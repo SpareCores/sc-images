@@ -326,9 +326,7 @@ Pass the following options after the image name. See
 
 A default marked "legacy" applies with `BENCHMARK_VLLM_AUTOCONFIG=0`; see
 [Legacy Settings](./workloads.md#legacy-settings). If a row lists two
-variables and both are set, the first wins. The harness does not check the GPU
-tensor-parallel override against the head counts of the model, and only logs a
-warning when it exceeds the GPU count.
+variables and both are set, the first wins.
 
 | Variable | Meaning | Default |
 | --- | --- | --- |
@@ -352,7 +350,7 @@ warning when it exceeds the GPU count.
 | `VLLM_CPU_GPU_MEMORY_UTILIZATION` | On CPUs: value of `--gpu-memory-utilization` for each vLLM worker | Computed |
 | `VLLM_CPU_KVCACHE_SPACE` | On CPUs: passed to vLLM, the key-value cache size of its CPU backend in GiB | Unset |
 | `VLLM_CPU_DTYPE` | On CPUs: value of `--dtype` | `bfloat16` or `float32`, depending on the CPU |
-| `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size | Chosen by the layout search; ignored for the non-default `llama-70b`; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
+| `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size; the harness does not check it against the model's head counts, and only logs a warning when it exceeds the GPU count | Chosen by the layout search; ignored for the non-default `llama-70b`; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
 | `BENCHMARK_VLLM_GPU_DP`, `VLLM_GPU_DATA_PARALLEL_SIZE` | On GPUs: data-parallel size | The GPU count / (tensor-parallel size × pipeline-parallel size) |
 | `VLLM_GPU_MEMORY_UTILIZATION` | On GPUs: value of `--gpu-memory-utilization`, also used by the memory fit check; with `BENCHMARK_VLLM_AUTOCONFIG=0`, vLLM gets a fixed 0.90, and this variable applies to the fit check only | `1 - 3 GiB / memory of the smallest GPU`, rounded down to 2 decimals, at most `0.92` and at least `0.5`; see [GPU Memory Fit](./workloads.md#gpu-memory-fit) |
 | `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC` | Fixed time budget of each model and workload run in seconds, instead of the one computed from the models of this run | Computed |
