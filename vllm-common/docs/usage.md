@@ -151,11 +151,32 @@ GPU runs, or read differently on each:
 | `pipeline_parallel` | Always 1 | The number of pipeline stages of one replica: 1 unless tensor parallelism alone does not fit or would leave GPUs idle. For the non-default `llama-70b`, the smallest stage count that fits |
 | `idle_gpus` | `null` | The number of GPUs left unused because they are too few for another replica |
 | `kv_headroom_sequences` | `null` | The number of full-context sequences that fit in the key-value cache of one replica, next to the weights |
-| `layout_choice` | `null` | `fits_well` when the layout leaves room for 16 sequences, `fallback` when it is the smallest layout that fits at all, `override` when `BENCHMARK_VLLM_GPU_TP` or `BENCHMARK_VLLM_GPU_DP` set the layout, `none_fits` when no layout fits |
+| `layout_choice` | `null` | How the harness chose the layout; see the values below this table |
 | `omp_threads_bind` | The CPUs of each vLLM worker, separated by vertical bars, such as `0-15\|16-31\|32-46` for three workers | `null` |
 | `gpu_count` | 0 | The number of GPUs |
 | `gpu_model`, `total_vram_gb` | Describe GPU runs; ignore them | The name of the first GPU, and the memory of all GPUs together in GiB |
-| `tuning` | The GuideLLM load, such as `max_concurrency` and `sweep_size`, and the vLLM server settings `max_num_seqs`, `max_num_batched_tokens`, `dtype`, and `kv_memory_util`, passed to `vllm serve`; see [Load Settings](./workloads.md#load-settings) | The GuideLLM load; of the vLLM server settings, only `gpu_memory_util` is passed to `vllm serve`, as `--gpu-memory-utilization`, and the others are computed but not passed. `probe_latency_sec` is the seconds that `max_num_seqs` requests per replica took to finish together before GuideLLM started, and `sweep_size` and `max_seconds_per_strategy` are those of the run, after the probe; see [On GPUs](./workloads.md#on-gpus) |
+| `tuning` | The GuideLLM load, and the vLLM server settings passed to `vllm serve`; see below this table | The GuideLLM load, and the vLLM server settings, of which only `gpu_memory_util` is passed to `vllm serve`; see below this table |
+
+The `layout_choice` field has one of the following values:
+
+- `fits_well`: the layout leaves room for 16 sequences.
+- `fallback`: the layout is the smallest that fits at all.
+- `override`: `BENCHMARK_VLLM_GPU_TP` or `BENCHMARK_VLLM_GPU_DP` set the
+  layout.
+- `none_fits`: no layout fits.
+
+The `tuning` field holds the following:
+
+- On CPUs: the GuideLLM load, such as `max_concurrency` and `sweep_size`, and
+  the vLLM server settings `max_num_seqs`, `max_num_batched_tokens`, `dtype`,
+  and `kv_memory_util`, passed to `vllm serve`; see
+  [Load Settings](./workloads.md#load-settings).
+- On GPUs: the GuideLLM load, and the vLLM server settings, of which only
+  `gpu_memory_util` is passed to `vllm serve`, as `--gpu-memory-utilization`;
+  the others are computed but not passed. `probe_latency_sec` is the seconds
+  that `max_num_seqs` requests per replica took to finish together before
+  GuideLLM started, and `sweep_size` and `max_seconds_per_strategy` are those
+  of the run, after the probe; see [On GPUs](./workloads.md#on-gpus).
 
 The following fields read the same in both modes:
 
@@ -166,7 +187,15 @@ The following fields read the same in both modes:
 | `model_torch_dtype` | The data type in the model's configuration |
 | `model_metadata_source` | Where the harness read the metadata from (`huggingface:file-metadata+config` or `declared-fallback`) |
 | `kv_bytes_per_token_per_tp_rank` | The size in bytes of one token's key-value cache on each vLLM worker of a tensor-parallel group |
-| `runtime_memory` | The key-value cache size per vLLM worker in GiB (`kv_cache_gib_per_worker`) and in tokens (`kv_cache_tokens_per_worker`), and the `--kv-cache-memory-bytes` value that vLLM suggests (`suggested_kv_cache_memory_bytes`), as read from the server's log. It is empty when the log has none of them |
+| `runtime_memory` | The key-value cache sizes read from the server's log; see below this table |
+
+The `runtime_memory` field holds the following values, read from the server's
+log, and is empty when the log has none of them:
+
+- `kv_cache_gib_per_worker`: the key-value cache size per vLLM worker in GiB
+- `kv_cache_tokens_per_worker`: the same size in tokens
+- `suggested_kv_cache_memory_bytes`: the `--kv-cache-memory-bytes` value that
+  vLLM suggests
 
 Where GuideLLM gives separate statistics of successful requests for a
 metric, the scores of that metric cover only those requests; otherwise, they
