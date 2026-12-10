@@ -1,5 +1,8 @@
 # Contributor Guide
 
+How the vLLM images are laid out and built, the build arguments they take,
+how to change their vLLM and GuideLLM versions, and their unit tests.
+
 ## Image Layout
 
 The three vLLM images differ only in their `Dockerfile` and base image. Each

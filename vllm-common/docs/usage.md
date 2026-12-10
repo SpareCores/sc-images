@@ -1,5 +1,9 @@
 # Usage
 
+The Docker options, Hugging Face access, and run duration of the vLLM
+benchmarks, their plan and probe modes, their output fields and exit codes,
+and the options and environment variables they take.
+
 ## Shared Memory, Mode, and Versions
 
 The vLLM benchmarks fail with Docker's default 64 MiB `/dev/shm`, so pass

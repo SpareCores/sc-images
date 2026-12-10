@@ -1,5 +1,9 @@
 # Workloads
 
+How a run of the vLLM benchmarks works: its prompts, models, run sequence,
+GuideLLM sweep, load settings, and time budget, and how the harness fits each
+model to the CPUs or GPUs and their memory.
+
 ## Prompt and Output Lengths
 
 Each workload sends synthetic prompts of a fixed length and requests a fixed
