@@ -53,7 +53,11 @@ CI reads `VLLM_VERSION` and `GUIDELLM_VERSION` from the files in
 `resource-tracker` image it depends on. The `Dockerfile` defaults match the
 files. The `benchmark-vllm-cpu-avx2` image takes its vLLM version from its
 base image, which `vllm-cpu-base-avx2` builds from the same
-`VLLM_VERSION` file.
+`VLLM_VERSION` file. On a maintenance branch
+(`tag/benchmark-vllm-cpu-avx2/<TAG>`), CI does not rebuild the base: set
+`VLLM_CPU_BASE_AMD64` to `ghcr.io/sparecores/vllm-cpu-base-avx2:<TAG>-amd64`
+in the branch's `Dockerfile`, or the build uses the base's current `main`; see
+[Fixing a Frozen Tag](../../docs/ci.md#fixing-a-frozen-tag).
 
 To build an image locally, run the following command from the root of the
 `sc-images` repository, with the image's folder name, such as
@@ -80,6 +84,14 @@ architectures, because CI builds the images for both:
   both the `linux/amd64` and `linux/arm64` platforms
 - [`vllm/vllm-openai-cpu`](https://hub.docker.com/r/vllm/vllm-openai-cpu/tags),
   as both the `-x86_64` and `-arm64` tags
+
+Each vLLM image folder, and `images/vllm-cpu-base-avx2/`, has a `TAG` file
+with the release tag that CI also publishes the image under. Change it in the
+same commit as `VLLM_VERSION`, or CI publishes the new vLLM under the old tag;
+see [Release Tags](../../docs/ci.md#release-tags) and
+[When to Change TAG](../../docs/ci.md#when-to-change-tag). To fix an image
+whose tag no longer follows `main`, push a `tag/<folder>/<TAG>` maintenance
+branch; see [Fixing a Frozen Tag](../../docs/ci.md#fixing-a-frozen-tag).
 
 Changing either version makes new results incomparable with earlier ones, so
 every server type would need a rerun. We do not plan to change the pinned
