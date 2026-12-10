@@ -117,8 +117,8 @@ For the exit codes, see the manual's
 ## Workloads
 
 This benchmark runs the `chat` and `rag` workloads of the vLLM benchmarks on
-the five default models that run on CPUs, all but `llama-70b`; see the manual's
-[Workloads](../../vllm-common/README.md#workloads).
+the five default models that run on CPUs, all but the GPU-only `llama-70b-awq`;
+see the manual's [Workloads](../../vllm-common/README.md#workloads).
 
 ## References
 
