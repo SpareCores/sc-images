@@ -32,7 +32,7 @@ permissions:
 env:
   ZRAM_PERCENT: "125"
   # Set to false after resource-tracker consumers have been rebuilt once.
-  FORCE_REBUILD_RESOURCE_TRACKER: "true"
+  FORCE_REBUILD_RESOURCE_TRACKER: "false"
 jobs:
   # Always runs (a skipped job would skip the level jobs behind it); only the steps
   # are limited to pushes to main. PRs run the same check in check-image-tags.yml.
