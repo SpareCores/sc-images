@@ -18,8 +18,7 @@ without GPUs, and `cpu` in
 even on a server with GPUs. Each image's page says which hardware it supports
 and which checks it runs at startup.
 
-The `--version` option prints the pinned vLLM and GuideLLM versions and exits.
-To print the pinned versions, run:
+To print the pinned vLLM and GuideLLM versions, run:
 
 ```bash
 docker run --rm ghcr.io/sparecores/benchmark-vllm-cpu:main --version
@@ -53,7 +52,7 @@ downloads on another disk, mount a host directory there with `-v`, such as an
 empty `models` directory:
 
 > [!CAUTION]
-> After each model's run, the harness deletes that model's folder from
+> After each model's run, the harness deletes the model's folder in
 > `/models`. If a mounted Hugging Face cache already holds a default
 > model, the harness deletes that model from it.
 >
@@ -66,14 +65,15 @@ docker run --rm --shm-size=4g -e HF_TOKEN -v "$PWD/models:/models" ghcr.io/spare
 If `/models` has less than 1 GB of free space at startup, the harness exits
 with code 1. Before each model, it checks that the model's weights plus 20 GB
 fit in the free space of `/models`, and skips the model otherwise. After a
-model's run, it tries to delete that model's cache, so a run needs room for its
-largest model plus 20 GB: 49.3 GB on CPUs for `phi-4` (29.3 GB), and 59.5 GB
-on GPUs for `llama-70b` (39.5 GB), which runs only when `--models` names it.
+model's run, it tries to delete the model's folder in `/models`, so a run
+needs room for its largest model plus 20 GB: 49.3 GB on CPUs for `phi-4`
+(29.3 GB), and 59.5 GB on GPUs for `llama-70b` (39.5 GB), which runs only
+when `--models` names it.
 Production logs show these sizes
 ([CPU log](https://github.com/SpareCores/sc-inspector-data/blob/a8d9ac0b626c1f9154f7decb1edbaea417f8c229/data/aws/c5.12xlarge/0/vllm/stderr),
 [GPU log](https://github.com/SpareCores/sc-inspector-data/blob/8c5e5755d5dda11efec2d0addfc728358fe80451/data/ovh/h100-380/0/vllm/stderr)).
-The harness ignores deletion errors and logs the cache as removed anyway, so a
-failed deletion leaves the files in `/models`, where they take up space in
+The harness ignores deletion errors and logs the folder as removed anyway, so
+a failed deletion leaves the files in `/models`, where they take up space in
 later runs. The harness also caches the memory
 footprint it computes for each model in `.vllm-footprints/` under `/models`.
 
@@ -122,7 +122,9 @@ The following options run part of the harness only:
 - `--probe-only` starts the probe model, set by `VLLM_PROBE_MODEL`
   (default: `smol-135m`, the smallest), and waits for the server's `/health`
   endpoint (the health check) for up to 15 minutes on CPUs and 8 minutes on
-  GPUs. The harness polls the endpoint every 2 seconds. It exits with code 0 if
+  GPUs. The wait is longer than in a benchmark run, because the server
+  downloads the probe model within it. The harness polls the endpoint every
+  2 seconds. It exits with code 0 if
   the server started, and 1 otherwise. Production uses it to choose the vLLM
   image; see [Production Setup](#production-setup).
 
