@@ -425,7 +425,7 @@ cannot be read and `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is unset, the
 model is skipped.
 
 For example, on the `g5.16xlarge`, whose A10G GPU has 22 GiB of memory,
-`phi-4` and `llama-70b-awq` were skipped for insufficient memory
+`phi-4` and `llama-70b` were skipped for insufficient memory
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/0fb49e72ead66078c2ea01d11b2c2229b73f3632/data/aws/g5.16xlarge/0/vllm/stderr)).
 Run the image with `--plan-only` to see the plan of each model on a host.
 
