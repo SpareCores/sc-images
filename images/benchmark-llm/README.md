@@ -46,8 +46,9 @@ Note the following limitations:
   measures speed in tokens per second, not the quality or accuracy of the
   model output.
 - **[Fixed Models and Build](./docs/limitations.md#fixed-models-and-build):**
-  Every run uses the same six models, 4-bit quantization, and llama.cpp build
-  `b4753`. Other models, quantization levels, and builds are not covered.
+  Every run of an image tag uses the same models, 4-bit quantization, and
+  llama.cpp build (`b4753` for `:llama-b4753`, `b13119` for `:llama-b13119`).
+  Other models, quantization levels, and builds are not covered.
 - **[CPU or GPU Results](./docs/limitations.md#cpu-or-gpu-results):**
   On a GPU server, a score can come from the GPU or from the CPU fallback, and
  the Navigator does not mark which. Only NVIDIA GPUs are used, and only on
@@ -113,7 +114,7 @@ defaults:
   integer (default: 1).
 - `--download-timeout` sets the maximum wait for each model download
   (default: 900s).
-- `--version` prints the commit hash of llama.cpp build `b4753`, `51f311e0`,
+- `--version` prints the commit hash of llama.cpp build `b13119`, `d26407674`,
   and exits.
 
 ### Results
@@ -171,14 +172,13 @@ how slow servers skip larger token counts and models.
 We selected widely used LLMs ranging from 135 million to 70 billion
 parameters. Their 4-bit quantized versions use less memory and load faster.
 We chose llama.cpp because it runs on CPUs and GPUs across the full range of
-server types. We pinned build `b4753`, the latest build that worked in our
-initial tests.
-
-We do not plan to update the pinned build: comparable results would require
-rerunning the benchmark on every server type already measured, potentially
-costing tens of thousands of US dollars. We would reconsider if a newer build
-materially changed the performance differences between server types, not just
-their overall speed.
+server types. Results from different builds are not comparable, so each build has
+its own image tag: `:llama-b4753` is frozen at build `b4753` for the six models
+above, and `:llama-b13119` (also `:main`) uses build `b13119`, which supports newer
+model architectures such as the mixture-of-experts models Gemma 4 26B-A4B and
+Qwen4 35B-A3B. Running a new build on the existing models would need a rerun on
+every server type already measured, potentially costing tens of thousands of US
+dollars.
 
 Long prompts can take hours to process on slow servers. We therefore expect
 speed to increase with token count: 1 token/s may be acceptable for a short

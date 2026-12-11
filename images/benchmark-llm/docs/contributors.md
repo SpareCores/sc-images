@@ -9,16 +9,16 @@ The [`Dockerfile`](../Dockerfile) builds the image from the official llama.cpp
 container images, at the build set by `LLAMA_CPP_BUILD`:
 
 - **AMD64:** the final stage is `ghcr.io/ggml-org/llama.cpp:full-cuda-<build>`,
-  with its llama.cpp build moved to `/llama_cpp_gpu`. The CPU build from
-  `ghcr.io/ggml-org/llama.cpp:full-<build>` is copied to `/llama_cpp_cpu`.
+  with its llama.cpp build moved to `/llama_cpp_gpu`. That build also contains the
+  CPU backends for every x86-64 CPU generation, so `/llama_cpp_cpu` is a symbolic
+  link to it, used on servers without a CUDA device. The separate CPU image
+  (`full-<build>`) is not used on AMD64, because it needs a newer glibc than the
+  CUDA image has.
 - **Arm64:** the final stage is `ghcr.io/ggml-org/llama.cpp:full-<build>`, with
   its llama.cpp build moved to `/llama_cpp_cpu`. There is no CUDA build.
 
-On AMD64, [`extract-shared-cpu-libs.sh`](../extract-shared-cpu-libs.sh) copies
-every shared library that `ldd` reports for the CPU build's `llama-bench` into
-`/llama_cpp_cpu/libs`.
-
-The image installs `psutil` with pip, copies the `resource-tracker` binary, and
+The image installs `psutil` with pip (with `--break-system-packages`, as the base
+images have an externally managed Python), copies the `resource-tracker` binary, and
 declares `/models` as a volume. The container entrypoint is
 `resource-tracker -- /benchmark.py`, with `TRACKER_QUIET=true`.
 
@@ -26,7 +26,7 @@ declares `/models` as a volume. The container entrypoint is
 
 | Argument | Meaning | Default |
 | --- | --- | --- |
-| `LLAMA_CPP_BUILD` | Tag of the llama.cpp container images. Both the AMD64 and the Arm64 images must exist for the tag. | `b4753` |
+| `LLAMA_CPP_BUILD` | Tag of the llama.cpp container images. Both the AMD64 and the Arm64 images must exist for the tag. | `b13119` |
 | `RESOURCE_TRACKER_IMAGE` | Image to copy the `resource-tracker` binary from. CI passes the image for the target architecture, `ghcr.io/sparecores/resource-tracker:main-<arch>`. | `ghcr.io/sparecores/resource-tracker:main` |
 
 CI builds the image for `amd64` and `arm64`, after the `resource-tracker` image
@@ -36,7 +36,7 @@ To build the image locally, run the following command from the root of the
 `sc-images` repository. The image folder is the build context:
 
 ```bash
-docker build --build-arg LLAMA_CPP_BUILD=b4753 -t benchmark-llm images/benchmark-llm
+docker build --build-arg LLAMA_CPP_BUILD=b13119 -t benchmark-llm images/benchmark-llm
 ```
 
 To check the rebuilt image, print the llama.cpp commit hash:
