@@ -56,9 +56,11 @@ Note the following limitations:
   servers, timeouts skip larger token counts and models, and a run without
   `--no-download` still exits with code 0. The Navigator shows "no data" for the skipped results.
 - **[Downloads and Disk Space](./docs/limitations.md#downloads-and-disk-space):**
-  The models are downloaded during the run, so a slow download can skip the
-  largest models, even on a fast server. A model is also skipped if the disk has
-  too little free space for it.
+  Without `--no-download`, the models are downloaded during the run, so a slow
+  download can skip the largest models, even on a fast server. A model is also
+  skipped if the disk has too little free space for it. In production, a model
+  can still be missing when its download times out, fails, or finds too little
+  disk space.
 
 ## Usage
 
@@ -199,8 +201,8 @@ In experiments across several cloud server types, speed usually increased with
 token count up to 1,024 tokens, so
 [early stops](./docs/workloads.md#timeouts-and-early-stops) begin at that size.
 
-In production, speed and download time limit how many models a server
-completes. In April 2025, on an AWS
+Until December 2026, production measured all six models in one run, so speed
+and download time limited how many models a server completed. In April 2025, on an AWS
 [`c7g.large`](https://sparecores.com/server/aws/c7g.large), the 7B model timed
 out on its first measurement
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/cf9ba716ea75e012a8f404346a5a6eb0b7868639/data/aws/c7g.large/0/llm/stderr)).

@@ -82,10 +82,11 @@ measurement has a timeout. The following rules skip measurements or models:
 - If a measurement of 1,024 or more tokens takes too long to meet the next
   token count's expected speed, the remaining token counts of that task are
   skipped.
-- If a model would not finish downloading within `--download-timeout`, the
-  run stops, so that model and all larger ones are skipped.
-- If the disk has too little free space for a model, only that model is
-  skipped, and the run continues with the next model.
+- Without `--no-download`, if a model would not finish downloading within
+  `--download-timeout`, the run stops, so that model and all larger ones are
+  skipped.
+- Without `--no-download`, if the disk has too little free space for a model,
+  only that model is skipped, and the run continues with the next model.
 
 In all of these cases, a run without `--no-download` exits with code 0, so a
 run with missing results looks like a successful run. See
@@ -108,9 +109,10 @@ the smaller models only.
 
 ### Downloads and Disk Space
 
-The models are downloaded from Hugging Face during the run, not built into the
-image, so download speed affects which models a run reaches. In production,
-in August 2026, an AWS
+Without `--no-download`, the models are downloaded from Hugging Face during the
+run, not built into the image, so download speed affects which models a run
+reaches. Production results measured before December 2026, when production ran
+all six models in one run, are affected too. In August 2026, an AWS
 [`c9g.48xlarge`](https://sparecores.com/server/aws/c9g.48xlarge) downloaded at
 25.7 MiB/s and gave up the 70B model, whose file is \~42 GB
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/cf9ba716ea75e012a8f404346a5a6eb0b7868639/data/aws/c9g.48xlarge/0/llm/stderr)).
@@ -120,6 +122,11 @@ stop at the 14B model.
 
 <!-- embed -->
 [LLM Prompt Processing of c9g.48xlarge](https://sparecores.com/embed/server/aws/c9g.48xlarge/llm_prompt)
+
+In current production, the models are downloaded before each run, so the
+download give-up and the disk check of this benchmark do not apply. A model can
+still be missing when its download times out, fails, or finds too little disk
+space.
 
 Before each download, this benchmark skips the model if the free space of
 `--models-dir` is less than (file size × 1.1) + 20 GiB; see
