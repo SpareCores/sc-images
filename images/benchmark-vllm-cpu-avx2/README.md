@@ -59,7 +59,7 @@ settings, and set `<limit>` as the manual's
 describes:
 
 ```bash
-docker run --rm --privileged --network host --shm-size=4g --memory=<limit> --memory-swap=<limit> --memory-swappiness=0 -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu-avx2:main > results.jsonl 2> results.log
+docker run --rm --privileged --network host --shm-size=4g --memory=<limit> -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu-avx2:main > results.jsonl 2> results.log
 ```
 
 To check that this image starts on a server type before a full run, use the

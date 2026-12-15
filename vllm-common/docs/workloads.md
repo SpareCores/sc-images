@@ -121,8 +121,9 @@ output records each stage as a `strategy`:
    synchronous and throughput stages.
 
 Each stage stops at its time limit, and the throughput stage ramps up its
-concurrency at the start. A stage has a request cap only when
-`GUIDELLM_MAX_REQUESTS` or `GUIDELLM_MAX_REQUESTS_CPU` sets one. The
+concurrency at the start. By default, a stage has a request cap only when
+`GUIDELLM_MAX_REQUESTS` or `GUIDELLM_MAX_REQUESTS_CPU` sets one. See
+[Legacy Settings](#legacy-settings) for the caps of legacy runs. The
 GuideLLM command and its options are in the [harness](../benchmark.py).
 
 For example, on an AWS (Amazon Web Services)
@@ -220,8 +221,9 @@ On GPUs, the harness uses the following formulas for the load:
     (300 seconds) counts as 300 seconds.
   - **When it runs:** on GPUs only, and not with
     `BENCHMARK_VLLM_AUTOCONFIG=0`.
-  - **Examples:** a model with a probe of a few seconds keeps its stages. A
-    70B model on four GPUs took 28 to 190 seconds.
+  - **Examples:** a model with a probe of a few seconds keeps its stages. The
+    bitsandbytes `llama-70b` on four GPUs took 28 to 112 seconds, before
+    `llama-70b-awq` became the default.
 - **Throughput-stage ramp-up in seconds:**
   min(10, max(2, 0.15 × seconds per stage before the latency probe)); the
   `autoconfig` log line also shows the values from before the probe
@@ -468,13 +470,14 @@ needs on each GPU, without downloading the weights:
 - A model fits when every GPU it uses has that much memory, both within the
   memory fraction of its total memory and within 95% of its free memory. The
   check applies to each GPU on its own, not to the total memory of all GPUs.
-- The memory fraction, also the vLLM `--gpu-memory-utilization`, leaves a
-  fixed 3 GiB of each GPU unused, as vLLM needs it for the CUDA context, NCCL,
-  and graph buffers. `VLLM_GPU_MEMORY_UTILIZATION` overrides it.
+- The memory fraction, also the vLLM `--gpu-memory-utilization`, is the share
+  that leaves 3 GiB of the smallest GPU free, as vLLM needs that memory for
+  the CUDA context, NCCL, and graph buffers. One fraction applies to every
+  GPU. `VLLM_GPU_MEMORY_UTILIZATION` overrides it.
   - **Formula:** `1 - 3 GiB / memory of the smallest GPU`, rounded down to 2
     decimals, at most 0.92 and at least 0.5.
-  - **Examples:** 0.86 on an L4 or A10G (22.5 GiB), 0.90 on an RTX PRO 4500
-    (31.9 GiB), and 0.92 on 48 GB and larger GPUs.
+  - **Examples:** 0.86 on an L4 (22.04 GiB) or an A10G (22.5 GiB), 0.90 on an
+    RTX PRO 4500 (31.9 GiB), and 0.92 on 48 GB and larger GPUs.
 
 With pipeline parallelism, each stage holds ceil(layers / stages) of the
 model's layers, without the embedding and the LM head (the output layer); vLLM
@@ -489,7 +492,7 @@ and a workload that does not fit is skipped. If the Hugging Face metadata
 cannot be read and `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is unset, the
 model is skipped.
 
-For example, on the `g5.16xlarge`, whose A10G GPU has 22 GiB of memory,
+For example, on the `g5.16xlarge`, whose A10G GPU has 22.5 GiB of memory,
 `phi-4` and `llama-70b` were skipped for insufficient memory, before
 `llama-70b-awq` replaced `llama-70b` among the default models
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/95d4c602fdfb4592d14679eb59410e411849876c/data/aws/g5.16xlarge/0/vllm/stderr)).

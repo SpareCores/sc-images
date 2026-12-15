@@ -286,7 +286,7 @@ Spare Cores Navigator runs the three vLLM images with the following settings:
 | Shared memory | 4 GiB | 64 MiB, unless `--shm-size` is passed |
 | Privileges | Privileged | Not privileged, unless `--privileged` is passed |
 | Networking | Host networking | Docker's default bridge network, unless `--network host` is passed |
-| Memory limit | 85% of the host's available memory, with swap disabled and a swappiness of 0 | None, unless `--memory` is passed, and swap as the host allows |
+| Memory limit | 85% of the memory that Kubernetes can allocate on the node | None, unless `--memory` is passed |
 | Environment | The host's `HF_TOKEN` and the `resource-tracker` settings | As passed with `-e`, such as `-e HF_TOKEN`, without the `resource-tracker` settings |
 | Other tasks | Not run in parallel with other benchmarks | Whatever else runs on the host at the same time |
 
@@ -299,12 +299,9 @@ Production picks the image as follows:
 - The first image whose setup step succeeds runs the benchmark, with no
   fallback after that.
 
-To reproduce the memory limit, pass `--memory=<limit>`, `--memory-swap=<limit>`,
-and `--memory-swappiness=0`, with `<limit>` set to 85% of the host's available
-memory; the same value for `--memory-swap` disables swap. Production reads
-the memory that Linux reports as available, the `available` column of
-`free -g` in GiB. Write the limit with a unit: for example, with 40 GiB
-available, pass `--memory=34g --memory-swap=34g`.
+To come close to the memory limit, pass `--memory=<limit>`, with `<limit>` set
+to 85% of the host's memory and written with a unit: for example, on a host
+with 40 GiB, pass `--memory=34g`.
 
 With `--network host`, the vLLM server listens on port 8000 of the host, so
 that port must be free. The port cannot be changed.

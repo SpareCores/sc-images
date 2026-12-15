@@ -64,7 +64,7 @@ set as the manual's
 describes:
 
 ```bash
-docker run --rm --privileged --network host --shm-size=4g --memory=<limit> --memory-swap=<limit> --memory-swappiness=0 -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu:main > results.jsonl 2> results.log
+docker run --rm --privileged --network host --shm-size=4g --memory=<limit> -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu:main > results.jsonl 2> results.log
 ```
 
 The manual describes
