@@ -30,8 +30,8 @@ quality or accuracy of the model output.
 Every run uses the same six models, all 4-bit quantized, and the same llama.cpp
 build, `b4753` (commit `51f311e0`). The models are a diverse set of widely used
 LLMs, from 135 million to 70 billion parameters, and their quantized versions
-need much less memory and load faster than the unquantized models. See [Models](./workloads.md#models) for
-the list.
+need much less memory and load faster than the unquantized models. See
+[Models](./workloads.md#models) for the list.
 
 Other models, quantization levels, and llama.cpp builds are not covered. We do
 not plan to update the build, because comparable results would need a rerun on
@@ -98,10 +98,9 @@ can have been skipped.
 
 The Navigator's LLM
 [workload profile](https://docs.sparecores.com/benchmarks/workload-profile)
-includes a penalty when the smaller models
-have scores but the larger ones are missing, because then the larger models
-could not load or finish in time. For example, as of December 2026, the AWS
-(Amazon Web Services)
+includes a penalty when the smaller models have scores but the larger ones are
+missing, because then the larger models could not load or finish in time. For
+example, as of December 2026, the AWS (Amazon Web Services)
 [`c7g.large` page](https://sparecores.com/server/aws/c7g.large) has scores for
 the smaller models only.
 
@@ -115,7 +114,7 @@ run, not built into the image, so download speed affects which models a run
 reaches. Production results measured before December 2026, when production ran
 all six models in one run, are affected too. In August 2026, an AWS
 [`c9g.48xlarge`](https://sparecores.com/server/aws/c9g.48xlarge) downloaded at
-25.7 MiB/s and gave up the 70B model, whose file is \~42 GB
+25.7 MiB/s and gave up downloading the 70B model, whose file is \~42 GB
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/cf9ba716ea75e012a8f404346a5a6eb0b7868639/data/aws/c9g.48xlarge/0/llm/stderr)).
 As of December 2026, its
 [LLM scores](https://sparecores.com/server/aws/c9g.48xlarge#llm_prompt_chart)

@@ -26,7 +26,8 @@ We needed one method that could run on every server type, from hosts with less
 than 1 GB of RAM to hosts with terabytes of memory, hundreds of CPU cores, and
 several GPUs. We chose llama.cpp because it runs inference on both CPUs and
 GPUs with minimal tuning. The project also publishes container images for
-AMD64 and Arm64, a CUDA build, and the configurable `llama-bench` tool.
+AMD64 and Arm64 and a CUDA build, and it includes the configurable
+`llama-bench` tool.
 
 For a single user, llama.cpp is often the fastest self-hosted option, so
 this benchmark measures one request stream at a time. For shared serving
@@ -54,7 +55,8 @@ Note the following limitations:
   AMD64. See also [GPU Coverage](./docs/limitations.md#gpu-coverage).
 - **[Missing Results](./docs/limitations.md#missing-results):** On slow
   servers, timeouts skip larger token counts and models, and a run without
-  `--no-download` still exits with code 0. The Navigator shows "no data" for the skipped results.
+  `--no-download` still exits with code 0. The Navigator shows "no data" for
+  the skipped results.
 - **[Downloads and Disk Space](./docs/limitations.md#downloads-and-disk-space):**
   Without `--no-download`, the models are downloaded during the run, so a slow
   download can skip the largest models, even on a fast server. A model is also
@@ -66,13 +68,15 @@ Note the following limitations:
 
 > [!CAUTION]
 > At exit, this benchmark deletes every `.gguf` and `.part` file in `/models`,
-> including files that were there before the run. Do not mount a directory
-> with files you want to keep on `/models`.
+> including files that were there before the run.
+>
+> Do not mount a directory that holds files to keep on `/models`.
 
-To measure the default models on the CPU:
+To measure the default models on the CPU, with the results in `results.jsonl`
+and the log in `run.log`:
 
 ```bash
-docker run --rm ghcr.io/sparecores/benchmark-llm:main > results.jsonl
+docker run --rm ghcr.io/sparecores/benchmark-llm:main > results.jsonl 2> run.log
 ```
 
 The image downloads the models from Hugging Face while it runs, so it needs
@@ -80,8 +84,9 @@ network access. Before each download, it skips the model if the free space in
 `/models` is less than (file size × 1.1) + 20 GiB; without a mount on
 `/models`, that is the free space of Docker's data disk. With less than about
 20 GiB free, it skips every model and exits with code 0 and no results. The
-largest default
-model is \~42 GB. It deletes each model after measuring it. At exit, it also deletes
+largest default model is \~42 GB.
+
+This benchmark deletes each model after measuring it. At exit, it also deletes
 every `.gguf` and `.part` file in `/models`, so the next run downloads the
 models again. See
 [Model Downloads and Disk Space](./docs/usage.md#model-downloads-and-disk-space)
@@ -96,9 +101,7 @@ docker run --rm --gpus all ghcr.io/sparecores/benchmark-llm:main > results.jsonl
 
 Only the AMD64 variant of `:main` includes the CUDA build. If the CUDA build
 cannot start inside the container, for example on a non-NVIDIA GPU or with
-NVIDIA driver issues, this benchmark falls back to the CPU build. To measure
-the GPUs, the host still needs the NVIDIA driver and the NVIDIA Container
-Toolkit. See
+NVIDIA driver issues, this benchmark falls back to the CPU build. See
 [GPU Run](./docs/usage.md#gpu-run) for how the build is chosen and how GPU
 layers work.
 
@@ -160,16 +163,20 @@ tokens at 7.71 tokens/s
 <!-- embed -->
 [LLM Prompt Processing of m7i.2xlarge](https://sparecores.com/embed/server/aws/m7i.2xlarge/llm_prompt)
 
-The container exits with this benchmark's exit code. Without `--no-download`,
-it is 0 on success, and also when it skipped models or token counts, so check which output lines are
-present, and read the reasons logged to stderr. An interrupted run
-(`docker stop`, Ctrl+C) exits with code 0, with partial or no output.
+Check which output lines are present, and read the reasons logged to stderr
+(`run.log` in the first example). A default run prints at most 11 lines per
+model: six for prompt processing and five for text generation.
+
+The container exits with this benchmark's exit code, which does not show
+skips. Without `--no-download`, it is 0 on success and also when this benchmark
+skipped models or token counts. An interrupted run (`docker stop`, Ctrl+C)
+exits with code 0, with partial or no output.
 
 In production runs, `resource-tracker` records the resource usage and
 [streams it](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
 to the [Spare Cores Sentinel](https://sentinel.sparecores.com/) monitoring
-platform for the team's own use; a plain `docker run` sends nothing to
-Sentinel. The resource usage is not published.
+platform for the Spare Cores team's own use; a plain `docker run` sends
+nothing to Sentinel. The resource usage is not published.
 
 ## Workloads
 
@@ -208,13 +215,13 @@ token count up to 1,024 tokens, so
 [early stops](./docs/workloads.md#timeouts-and-early-stops) begin at that size.
 
 Until December 2026, production measured all six models in one run, so speed
-and download time limited how many models a server completed. In April 2025, on an AWS
-[`c7g.large`](https://sparecores.com/server/aws/c7g.large), the 7B model timed
-out on its first measurement
+and download time limited how many models a server completed. In April 2025, on
+an AWS [`c7g.large`](https://sparecores.com/server/aws/c7g.large), the 7B model
+timed out on its first measurement
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/cf9ba716ea75e012a8f404346a5a6eb0b7868639/data/aws/c7g.large/0/llm/stderr)).
 In August 2026, on a
 [`c9g.48xlarge`](https://sparecores.com/server/aws/c9g.48xlarge), this
-benchmark gave up the 70B model's download at 25.7 MiB/s
+benchmark gave up downloading the 70B model at 25.7 MiB/s
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/cf9ba716ea75e012a8f404346a5a6eb0b7868639/data/aws/c9g.48xlarge/0/llm/stderr)).
 See the [LLM inference speed](https://sparecores.com/article/llm-inference-speed)
 article for the methodology and results in more detail. The

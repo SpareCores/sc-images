@@ -47,8 +47,9 @@ docker run --rm benchmark-llm --version
 ```
 
 Changing `LLAMA_CPP_BUILD` or the default models makes new results
-incomparable with the published ones, which would need a rerun on every server
-type; see [Fixed Models and Build](./limitations.md#fixed-models-and-build).
+incomparable with the published ones. Comparable results would need a rerun on
+every server type; see
+[Fixed Models and Build](./limitations.md#fixed-models-and-build).
 
 Such a change also needs a new value in the image's `TAG` file, so that
 `:llama-b4753` stays frozen at the build that production measured. Once

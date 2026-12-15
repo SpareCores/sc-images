@@ -1,15 +1,16 @@
 # Usage
 
 How to run the llama.cpp image on CPUs and GPUs, the disk space its models
-need, how long a run takes, the `docker run` options it needs, and the options
-it accepts.
+need, how long a run takes, the `docker run` option it recommends, and the
+options it accepts.
 
 ## CPU Run
 
-To measure the default models on the CPU:
+To measure the default models on the CPU, with the results in `results.jsonl`
+and the log in `run.log`:
 
 ```bash
-docker run --rm ghcr.io/sparecores/benchmark-llm:main > results.jsonl
+docker run --rm ghcr.io/sparecores/benchmark-llm:main > results.jsonl 2> run.log
 ```
 
 No options or environment variables are required. The `:main` tag has variants
@@ -43,9 +44,8 @@ Only the AMD64 variant of `:main` includes the CUDA build. At startup,
 [`benchmark.py`](../benchmark.py) runs `llama-cli --version` from the CUDA
 build. If it succeeds, this benchmark uses the CUDA build. If it fails, for
 example on a non-NVIDIA GPU or with NVIDIA driver issues, this benchmark uses
-the CPU build. This fallback runs inside the container: to measure the GPUs,
-the host still needs the NVIDIA driver and the NVIDIA Container Toolkit. The choice is logged to stderr, and each
-output line records it in `backends` (`CUDA` or `CPU`).
+the CPU build. This fallback runs inside the container. The choice is logged
+to stderr, and each output line records it in `backends` (`CUDA` or `CPU`).
 
 With the CUDA build, this benchmark then finds how many layers of each model
 fit on the GPUs; see [GPU Layers](./workloads.md#gpu-layers).
@@ -60,16 +60,25 @@ downloading. Each file is first saved as `<file>.part` and renamed when the
 download completes.
 
 The `/models` folder is a Docker volume. Without a mount, Docker creates an
-anonymous volume on its data disk, and `--rm` removes it with the container. A
-volume or host directory mounted on `/models` moves the models to another disk.
+anonymous volume on its data disk, and `--rm` removes it with the container.
 
 > [!CAUTION]
 > This benchmark deletes each model file after measuring it. When it finishes,
 > it also deletes every `.gguf` and `.part` file in `--models-dir`, including
-> files that were there before the run and files not in `--model-urls`. Do not
-> mount a directory with files you want to keep on `/models`.
+> files that were there before the run and files not in `--model-urls`.
+>
+> Do not mount a directory that holds files to keep on `/models`.
 
-The next run therefore downloads the models again.
+Because of this cleanup, the next run downloads the models again.
+
+To move the models to another disk, mount a host directory on `/models`, where
+`<dir>` is the absolute path of a directory on that disk:
+
+```bash
+docker run --rm -v <dir>:/models ghcr.io/sparecores/benchmark-llm:main > results.jsonl
+```
+
+A different `--models-dir` needs its own mount.
 
 The six default models range from \~100 MB to \~42 GB. Before each download,
 this benchmark reads the file size from Hugging Face and skips the model if the
@@ -84,8 +93,8 @@ model. Once at least one download has finished, this benchmark also estimates
 from the average download speed whether the next model can finish downloading
 within that time. If a model would miss that limit, or is still downloading
 when the wait ends, this benchmark stops the downloads and exits with code 0,
-skipping that model and all larger ones. The check runs only after all
-earlier models have been measured, so their results are complete.
+skipping that model and all larger ones. This benchmark stops the downloads
+only after it has measured all earlier models, so their results are complete.
 
 ## Run Duration
 
@@ -123,8 +132,8 @@ output fields.
 | `--models-dir` | Directory to download the models to. Every `.gguf` and `.part` file in it is deleted on exit. | `/models` |
 | `--benchmark-timeout-scale` | Integer that multiplies every measurement's timeout. | `1` |
 | `--download-timeout` | Maximum wait for each model download in seconds. This benchmark also stops the run, skipping that model and all later ones, when its remaining download, at the average speed of the earlier downloads, would take longer. | `900` |
-| `--no-download` | Production/fetcher flag, used together with `--keep-models`. Do not download: the model files must already exist in `--models-dir`, otherwise exit with code 4. A failed first measurement exits with code 3 instead of 0, so the caller can skip the remaining models. | Off |
-| `--keep-models` | Production/fetcher flag. Do not delete the model files, neither after measuring each model nor at exit. | Off |
+| `--no-download` | Production/fetcher flag, used together with `--keep-models`. Skips the download: the model files must already exist in `--models-dir`, otherwise this benchmark exits with code 4. A failed first measurement exits with code 3 instead of 0, so the caller can skip the remaining models. | Off |
+| `--keep-models` | Production/fetcher flag. Keeps the model files: this benchmark deletes none, neither after measuring each model nor at exit. | Off |
 | `--version` | Print the llama.cpp commit hash and exit; `unknown` if it cannot be read. | Off |
 
 Production passes `--no-download` and `--keep-models` on every run. Without

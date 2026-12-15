@@ -7,8 +7,8 @@ generation tests, `llama-bench` settings, GPU layers, and timeouts.
 
 Each run of the [harness](../benchmark.py) goes through the following steps:
 
-1. It logs the CPU model and flags to stderr, and picks the CUDA (Compute
-   Unified Device Architecture) or the CPU build of llama.cpp; see
+1. It logs the CPU model and its feature flags to stderr, and picks the CUDA
+   (Compute Unified Device Architecture) or the CPU build of llama.cpp; see
    [GPU Run](./usage.md#gpu-run).
 2. It starts downloading all models in one background process, at low
    priority (`nice 19`), one after another in list order. Model files already
@@ -70,15 +70,16 @@ Every `llama-bench` measurement uses the following settings, set in
 | Flash attention | `-fa` | `1` (on) |
 | Logical batch size | `-b` | 2,048 |
 | Physical batch size | `-ub` | 512 |
-| Repetitions | `-r` | Not set, so `llama-bench`'s default applies; production output has five repetitions per line |
+| Repetitions | `-r` | Not set, so the pinned build's default of five applies |
 | Output | `-o` | `jsonl` (JSON Lines), printed to stdout as is |
 
 ## GPU Layers
 
 With the CUDA build, this benchmark sets how many model layers to offload to
-the GPUs (`-ngl`) before it measures each model. It tries 999, 40, 24, and 12,
-in this order. For each value, it runs `llama-bench` with one repetition and a
-fixed timeout of 120 seconds, and uses the first value whose run succeeds. If none succeeds, or with the CPU build, it uses 0. The value is
+the GPUs (`-ngl`) before it measures each model. It tries 999, 40, 24, and 12
+layers, in this order. For each value, it runs `llama-bench` with one
+repetition and a fixed timeout of 120 seconds, and uses the first value whose
+run succeeds. If none succeeds, or with the CPU build, it uses 0. The value is
 recorded as `n_gpu_layers`.
 
 ## Timeouts and Early Stops
@@ -111,8 +112,9 @@ For example, text generation of 16 tokens with a model of 4 GiB gets
 gets 119 seconds. A
 server that generates 15 tokens/s needs \~171 seconds for the five
 repetitions at 512 tokens, so its measurement times out and the larger token
-counts of that task are skipped. The load allowance adds some slack: a server
-slightly below the expected speed can still finish in time.
+counts of that task are skipped. The 4 seconds per GiB allowed for loading
+add some slack: a server slightly below the expected speed can still finish in
+time.
 
 After a successful measurement of 1,024 or more tokens that is not the last of
 its task, this benchmark also estimates whether the next token count can meet
