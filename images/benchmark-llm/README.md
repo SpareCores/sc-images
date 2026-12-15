@@ -103,6 +103,9 @@ layers work.
 See [Docker Options](./docs/usage.md#docker-options) for the recommended
 `docker run` option.
 
+To reproduce the Navigator's results, use the production tag `:llama-b4753`
+instead of `:main`; see [CPU Run](./docs/usage.md#cpu-run).
+
 Run time depends on the download speed, on the server's speed, and on how many
 models and token counts fit within the timeouts. See
 [Run Duration](./docs/usage.md#run-duration) for the timeouts.

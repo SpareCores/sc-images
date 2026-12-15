@@ -18,6 +18,11 @@ The Arm64 variant always uses the CPU build of llama.cpp, and the AMD64 variant
 uses it when the CUDA (Compute Unified Device Architecture) build cannot start,
 for example without GPUs.
 
+Production uses the `:llama-b4753` tag, so use it instead of `:main` to
+reproduce the Navigator's results. Both tags come from the same build, but
+`:llama-b4753` stays frozen when a later change to the llama.cpp build or the
+default models changes the results.
+
 The `--version` option prints the llama.cpp commit hash (`51f311e0` for build
 `b4753`) and exits:
 
