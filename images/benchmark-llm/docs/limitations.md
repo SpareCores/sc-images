@@ -34,8 +34,8 @@ need much less memory and load faster than the unquantized models. See [Models](
 the list.
 
 Other models, quantization levels, and llama.cpp builds are not covered. We do
-not plan to update the build or the models, because comparable results would
-need a rerun on every server type already measured. A newer llama.cpp build may
+not plan to update the build, because comparable results would need a rerun on
+every server type already measured. A newer llama.cpp build may
 be faster in general; the published results show the differences between server
 types at build `b4753`.
 
@@ -87,8 +87,8 @@ measurement has a timeout. The following rules skip measurements or models:
 - If the disk has too little free space for a model, only that model is
   skipped, and the run continues with the next model.
 
-In all of these cases, the run exits with code 0, so a run with missing results looks like a
-successful run. See
+In all of these cases, a run without `--no-download` exits with code 0, so a
+run with missing results looks like a successful run. See
 [Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops) for the
 timeouts.
 
