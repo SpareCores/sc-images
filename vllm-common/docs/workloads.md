@@ -38,9 +38,8 @@ The `gemma-2b` and `llama-8b` models are gated models; see
 The head counts above are fallbacks: the harness reads each model's head count
 from its `config.json` on Hugging Face first.
 
-The `llama-70b-awq` model is 4-bit quantized with AWQ, which vLLM serves with
-its Marlin kernels, without extra serve options. It can use tensor parallelism,
-and it runs on GPUs only, so five default models run on CPUs. On CPUs,
+The `llama-70b-awq` model is 4-bit quantized with AWQ. It can use tensor
+parallelism, and it runs on GPUs only, so five default models run on CPUs. On CPUs,
 `--models llama-70b-awq` skips the model without a log line; with no other
 model, the run exits with code 1.
 
@@ -337,9 +336,6 @@ as follows:
     divide the model's attention head count, its key-value head count and its
     intermediate size (when the config gives it), not only powers of two.
     Unknown head counts allow a tensor-parallel size of 1 only.
-  - **Above the key-value head count:** vLLM also accepts a tensor-parallel
-    size larger than the key-value head count, but the harness does not use
-    such sizes.
   - **Pipeline-parallel sizes:** any size up to the GPU count and the layer
     count.
   - **World size:** a layout's *world size* is its tensor-parallel size times
@@ -388,8 +384,6 @@ as follows:
     replica count, so each replica gets the load of a single-GPU run (unless
     `GUIDELLM__MAX_CONCURRENCY` is set). The results are those of the whole
     server, as GuideLLM measures them from the client side.
-  - **`llama-70b`:** data parallelism applies too: vLLM does not restrict it
-    with `bitsandbytes`, but vLLM's tests do not cover that combination.
 - **Overrides:** `BENCHMARK_VLLM_GPU_TP` and `BENCHMARK_VLLM_GPU_DP` override
   the sizes; `llama-70b` ignores the tensor-parallel override.
 - **Output:** `tensor_parallel`, `pipeline_parallel` and `data_parallel` give

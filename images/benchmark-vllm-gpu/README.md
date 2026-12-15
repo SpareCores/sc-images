@@ -54,7 +54,8 @@ to run; see [GPU Parallelism](../../vllm-common/docs/workloads.md#gpu-parallelis
 
 The [`Dockerfile`](./Dockerfile) builds the image on `vllm/vllm-openai:v0.27.1`
 from Docker Hub. The `:main` tag has variants for AMD64 and Arm64; the Arm64
-variant is built but has not run in production.
+variant is built but has not run in production. Production runs the
+`:vllm-0.27.1` tag, which stays on vLLM 0.27.1.
 
 ### GPU Requirements
 

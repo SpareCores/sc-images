@@ -287,15 +287,14 @@ Spare Cores Navigator runs the three vLLM images with the following settings:
 | Privileges | Privileged | Not privileged, unless `--privileged` is passed |
 | Networking | Host networking | Docker's default bridge network, unless `--network host` is passed |
 | Memory limit | 85% of the memory that Kubernetes can allocate on the node | None, unless `--memory` is passed |
-| Environment | The host's `HF_TOKEN` and the `resource-tracker` settings | As passed with `-e`, such as `-e HF_TOKEN`, without the `resource-tracker` settings |
+| Environment | The host's `HF_TOKEN` and the `resource-tracker` settings, among other task settings | As passed with `-e`, such as `-e HF_TOKEN`, without the `resource-tracker` settings |
 | Other tasks | Not run in parallel with other benchmarks | Whatever else runs on the host at the same time |
 
 Production picks the image as follows:
 
 - The GPU image is skipped on servers without GPUs or with GPUs below compute
   capability 8.0, and `benchmark-vllm-cpu-avx2` is skipped on Arm64.
-- Each image first runs a setup step with `--probe-only --plan-only`, for at
-  most 18 minutes.
+- Each image first runs a setup step with `--probe-only --plan-only`.
 - The first image whose setup step succeeds runs the benchmark, with no
   fallback after that.
 
@@ -313,9 +312,8 @@ Production stores the results of all three images in one folder per model,
 fastest image first, so the result of a server type comes from the fastest
 image that runs on it.
 
-We investigate failed production runs, manually or semi-automatically, and
-then run them again. Until then, a server type's latest result in
-`sc-inspector-data` can be a failed or partial run.
+To learn how the Navigator runs the images, see
+[Under the hood](https://docs.sparecores.com/under-the-hood/).
 
 ## Options
 
