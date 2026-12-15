@@ -1,5 +1,17 @@
 # Changelog
 
+## Production Tag Added
+
+In December 2026, builds from `main` started to publish the image also as
+`:llama-b4753`, the tag that production uses. See
+[CPU Run](./docs/usage.md#cpu-run).
+
+## Production Download Options Added
+
+In December 2026, this benchmark gained the `--no-download` and
+`--keep-models` options, which production uses, and exit codes 3 and 4. See
+[Options](./docs/usage.md#options).
+
 ## Production Setup and Signal Handling Removed From the Docs
 
 In December 2026, two passages left the usage docs. The Production Setup

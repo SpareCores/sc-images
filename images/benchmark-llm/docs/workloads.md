@@ -77,9 +77,8 @@ Every `llama-bench` measurement uses the following settings, set in
 
 With the CUDA build, this benchmark sets how many model layers to offload to
 the GPUs (`-ngl`) before it measures each model. It tries 999, 40, 24, and 12,
-in this order. For each value, it runs `llama-bench` with one repetition, one
-thread, and a fixed timeout of 120 seconds, and uses the first value whose run
-succeeds. If none succeeds, or with the CPU build, it uses 0. The value is
+in this order. For each value, it runs `llama-bench` with one repetition and a
+fixed timeout of 120 seconds, and uses the first value whose run succeeds. If none succeeds, or with the CPU build, it uses 0. The value is
 recorded as `n_gpu_layers`.
 
 ## Timeouts and Early Stops

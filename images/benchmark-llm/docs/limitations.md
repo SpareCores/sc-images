@@ -46,9 +46,8 @@ results of such a run are not comparable with the Navigator's.
 
 On AMD64, this benchmark first tries the CUDA (Compute Unified Device
 Architecture) build of llama.cpp, and falls back to the CPU build if it cannot
-start, for example on a non-NVIDIA GPU or with NVIDIA driver issues. For the
-Navigator's results, a failed GPU run is also retried without GPUs; the image
-itself does not retry. See
+start, for example on a non-NVIDIA GPU or with NVIDIA driver issues. It does
+not retry a failed GPU run with the CPU build. See
 [GPU Run](./usage.md#gpu-run) and
 [Docker Options](./usage.md#docker-options).
 
