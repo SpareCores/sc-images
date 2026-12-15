@@ -48,8 +48,7 @@ fit on the GPUs; see [GPU Layers](./workloads.md#gpu-layers).
 ## Model Downloads and Disk Space
 
 This benchmark downloads models from Hugging Face while it runs. It needs
-network access to `huggingface.co` and to the Hugging Face CDN (Content
-Delivery Network), such as `us.aws.cdn.hf.co`, unless the files are already in
+network access to `huggingface.co`, unless the files are already in
 `--models-dir` (default: `/models`). Downloads run one at a time in the
 background while this benchmark measures models that have already finished
 downloading. Each file is first saved as `<file>.part` and renamed when the
