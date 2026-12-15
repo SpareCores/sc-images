@@ -1,8 +1,8 @@
 # vLLM CPU AVX2
 
 This benchmark measures how fast AMD64 CPUs with AVX2 (Advanced Vector
-Extensions 2) but without AVX-512 (Advanced Vector Extensions 512) serve many
-concurrent requests to LLMs. It runs the vLLM benchmarks on vLLM built from
+Extensions 2) but without AVX-512 (Advanced Vector Extensions 512) serve LLMs
+under many concurrent requests. It runs the vLLM benchmarks on vLLM built from
 source: it starts `vllm serve` with each of the five
 [default models](../../vllm-common/docs/workloads.md#models) that run on CPUs,
 and sends synthetic requests to each server with GuideLLM, from one request at

@@ -28,9 +28,9 @@ quality or accuracy of the model output.
 ### Fixed Models and Build
 
 Every run uses the same six models, all 4-bit quantized, and the same llama.cpp
-build, `b4753` (commit `51f311e0`). The models are a diverse set of widely used
-LLMs, from 135 million to 70 billion parameters, and their quantized versions
-need much less memory and load faster than the unquantized models. See
+build, `b4753` (commit `51f311e0`). The models range from 135 million to 70
+billion parameters, and their quantized versions need much less memory and
+load faster than the unquantized models. See
 [Models](./workloads.md#models) for the list.
 
 Other models, quantization levels, and llama.cpp builds are not covered. We do

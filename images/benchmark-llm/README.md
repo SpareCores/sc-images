@@ -194,9 +194,9 @@ how slow servers skip larger token counts and models.
 
 ## Design History
 
-We selected widely used LLMs ranging from 135 million to 70 billion
-parameters. Their 4-bit quantized versions use less memory and load faster
-than the unquantized models.
+We selected LLMs ranging from 135 million to 70 billion parameters. Their
+4-bit quantized versions use less memory and load faster than the unquantized
+models.
 We chose llama.cpp because it runs on CPUs and GPUs across the full range of
 server types. We pinned build `b4753`, the latest build at the time, which
 worked in our initial tests.

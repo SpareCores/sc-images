@@ -1,7 +1,7 @@
 # vLLM GPU
 
-This benchmark measures how fast NVIDIA GPUs serve many concurrent requests
-to LLMs. It is the GPU image of the vLLM benchmarks: it starts each
+This benchmark measures how fast NVIDIA GPUs serve LLMs under many concurrent
+requests. It is the GPU image of the vLLM benchmarks: it starts each
 [default model](../../vllm-common/docs/workloads.md#models) with vLLM
 (`vllm serve`), from the smallest to the largest, and sends synthetic requests
 to it with GuideLLM, from one request at a time up to peak load.

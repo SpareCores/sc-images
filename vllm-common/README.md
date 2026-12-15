@@ -1,7 +1,7 @@
 # vLLM
 
-The vLLM benchmarks measure how fast CPUs and NVIDIA GPUs serve many
-concurrent requests to LLMs. Each run starts the
+The vLLM benchmarks measure how fast CPUs and NVIDIA GPUs serve LLMs under
+many concurrent requests. Each run starts the
 [default models](./docs/workloads.md#models) with vLLM (`vllm serve`), from the
 smallest to the largest. GuideLLM sends synthetic
 requests to each model's server over HTTP, from one request at a time up to
