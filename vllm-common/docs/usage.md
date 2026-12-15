@@ -72,7 +72,8 @@ fit in the free space of `/models`, and skips the model otherwise. After a
 model's run, it tries to delete the model's folder in `/models`, so a run
 needs room for its largest model plus 20 GB: 49.3 GB on CPUs for `phi-4`
 (29.3 GB), and 59.5 GB on GPUs for `llama-70b` (39.5 GB), which runs only
-when `--models` names it.
+when `--models` names it. A default GPU run needs room for the weights of
+`llama-70b-awq`, its largest model, plus 20 GB.
 Production logs show these sizes
 ([CPU log](https://github.com/SpareCores/sc-inspector-data/blob/a8d9ac0b626c1f9154f7decb1edbaea417f8c229/data/aws/c5.12xlarge/0/vllm/stderr),
 [GPU log](https://github.com/SpareCores/sc-inspector-data/blob/8c5e5755d5dda11efec2d0addfc728358fe80451/data/ovh/h100-380/0/vllm/stderr)).

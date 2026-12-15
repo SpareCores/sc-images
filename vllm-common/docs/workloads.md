@@ -347,8 +347,8 @@ as follows:
 - **Fitting well:** a layout *fits well* when each GPU holds its share of the
   weights plus the key-value cache of 16 full-context sequences (see
   [GPU Memory Fit](#gpu-memory-fit)). The 16 sequences match the lower bound
-  of the `--max-num-seqs` that [Load Settings](#load-settings) computes for
-  GPUs at a context length of 2048 tokens.
+  of the `max_num_seqs` value that the harness computes for GPUs at a context
+  length of 2048 tokens and records in `tuning`.
 - **Choice:** the harness takes the first layout that meets one of the
   following conditions, checked in order:
 
