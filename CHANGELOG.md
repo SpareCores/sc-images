@@ -25,6 +25,10 @@ Improvements:
 
 Fixes:
 
+- `fetcher`: xet downloads (`hf download`) keep a flat memory use of about 0.5 GiB regardless of the
+  file size (8 parallel range downloads and 64 MiB reconstruction buffers via `HF_XET_*`
+  environment variables); xet's defaults scale with the memory it sees and used about
+  2 GiB, which got the Pod OOM-killed on large models (DEV-1269)
 - `benchmark-passmark`: installs PassMark 11.0 build 1004 from archives kept in the
   image directory instead of downloading the latest release from `passmark.com` (the
   download URL returned 404); same build as the results since January 2026, so scores
