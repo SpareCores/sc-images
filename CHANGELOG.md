@@ -25,6 +25,10 @@ Improvements:
 
 Fixes:
 
+- `benchmark-passmark`: installs PassMark 11.0 build 1004 from archives kept in the
+  image directory instead of downloading the latest release from `passmark.com` (the
+  download URL returned 404); same build as the results since January 2026, so scores
+  are unchanged
 - `benchmark-vllm-gpu`: the GPU memory fraction (`--gpu-memory-utilization`, also used
   by the fit check) leaves a fixed 3 GiB per GPU instead of 8%: `1 - 3 GiB / memory of
   the smallest GPU`, rounded down, at most 0.92, at least 0.5; `llama-70b-awq` ran out

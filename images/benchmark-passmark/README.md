@@ -43,9 +43,9 @@ limitations are the following:
   its scores plateau and may even degrade as the vCPU count increases.
   Production runs this benchmark only on servers with at most 32 vCPUs; the
   image does not enforce this limit and runs on any server.
-- **[PassMark Version](#passmark-version):** The image downloads the latest
-  PassMark release when it is built, without a version pin, so a rebuild can
-  change the PassMark build that produces the scores.
+- **[PassMark Version](#passmark-version):** The image contains PassMark 11.0
+  build 1004, so a rebuild does not change the build; results recorded before
+  2026 come from build 1002.
 - **[Default Test Settings](#settings):** This benchmark passes no test
   duration or iteration options, so PassMark's defaults apply: in production
   output, one iteration at the `Medium` test duration. This benchmark runs it
@@ -96,11 +96,11 @@ individual test results the Navigator publishes, with their units.
 
 ### PassMark Version
 
-PassMark publishes no versioned download URLs, so the image downloads the
-current release from `passmark.com` at build time. Production results come
-from two builds of PassMark PerformanceTest for Linux 11.0, `1002` and
-`1004`; check `Version.Build` in the output to see which build produced a
-result.
+The image contains PassMark PerformanceTest for Linux 11.0 build `1004`, kept
+in [`pkgs/`](./pkgs), because `passmark.com` serves only the latest release.
+Production results come from two builds, `1002` (until December 2025) and
+`1004` (since January 2026); check `Version.Build` in the output to see which
+build produced a result.
 
 We treat scores from these two builds as comparable. The
 [PerformanceTest version history](https://www.passmark.com/products/performancetest/history.php)
