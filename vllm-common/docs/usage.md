@@ -306,6 +306,9 @@ the memory that Linux reports as available, the `available` column of
 `free -g` in GiB. Write the limit with a unit: for example, with 40 GiB
 available, pass `--memory=34g --memory-swap=34g`.
 
+With `--network host`, the vLLM server listens on port 8000 of the host, so
+that port must be free. The port cannot be changed.
+
 Production stores the results of all three images in one folder per model,
 `data/<vendor>/<server>/<variant>/vllm__<model>/`, such as `vllm__llama_8b`, of
 [`sc-inspector-data`](https://github.com/SpareCores/sc-inspector-data), where

@@ -41,10 +41,12 @@ The results of this benchmark share the
 [limitations](../../vllm-common/README.md#limitations) of the vLLM benchmarks
 on CPUs. In addition, `benchmark-vllm-cpu` has the following limitation:
 
-- **[No AVX2 Check](#requirements-and-versions):** On AMD64, vLLM 0.27.1 has
-  no build of its CPU extension for CPUs without AVX2. This benchmark does not
-  check for AVX2, but its stderr log has the line `cpu_flag_avx2=yes` when the
-  CPU has the flag.
+- **[No AVX2 Check](#requirements-and-versions):** On AMD64 CPUs without AVX2,
+  vLLM 0.27.1 loads its AVX2 build anyway. Such CPUs are not supported,
+  although the server can still start on them. This benchmark does not check
+  for AVX2, but its stderr log has the line `cpu_flag_avx2=yes` when the CPU
+  has the flag. To check before a run, look for that line in the stderr of a
+  [`--plan-only` run](../../vllm-common/docs/usage.md#plan-and-probe-modes).
 
 ## Usage
 
@@ -56,17 +58,14 @@ with 4 GiB of shared memory:
 docker run --rm --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu:main > results.jsonl 2> results.log
 ```
 
-To match production, run it with the production container settings instead,
-with `<limit>` set as the manual's
+To run it with the container settings of production instead, with `<limit>`
+set as the manual's
 [Production Setup](../../vllm-common/docs/usage.md#production-setup)
 describes:
 
 ```bash
 docker run --rm --privileged --network host --shm-size=4g --memory=<limit> --memory-swap=<limit> --memory-swappiness=0 -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu:main > results.jsonl 2> results.log
 ```
-
-With `--network host`, the vLLM server listens on port 8000 of the host, so
-that port must be free. The port cannot be changed.
 
 The manual describes
 [the Hugging Face access token and the model cache](../../vllm-common/docs/usage.md#hugging-face-access-and-model-cache),
@@ -79,7 +78,8 @@ that this benchmark takes.
 
 The image is built on `vllm/vllm-openai-cpu:v0.27.1-x86_64` for AMD64 and
 `vllm/vllm-openai-cpu:v0.27.1-arm64` for Arm64. Its `:main` tag has a variant
-for each architecture.
+for each architecture. Production runs its `:vllm-0.27.1` tag, which stays on
+vLLM 0.27.1 and also has a variant for each architecture.
 
 On AMD64, vLLM 0.27.1 ships three builds of its CPU extension, the compiled
 module with its CPU kernels: one for AVX-512 with AMX (Advanced Matrix
@@ -92,8 +92,8 @@ follows
 - the AVX2 build on all other CPUs
 
 So the image runs on AMD64 CPUs with AVX2, with or without AVX-512. vLLM has
-no build for AMD64 CPUs without AVX2, and this benchmark does not check for
-AVX2. On Arm64, `benchmark-vllm-cpu` does not check the CPU generation either.
+no build for AMD64 CPUs without AVX2. On Arm64, `benchmark-vllm-cpu` does not
+check the CPU generation.
 
 The data type depends on the CPU flags: by default, this benchmark runs the
 models in bfloat16 on Arm64 CPUs with the `bf16` flag and on AMD64 CPUs with
