@@ -80,7 +80,14 @@ see the manual's [Exit Codes](../../vllm-common/docs/usage.md#exit-codes):
   insufficient memory.
 
 To check that the container sees the GPUs and which models fit before a run,
-run the image with `--plan-only`, which starts no vLLM server; see
+run the image with `--plan-only`, which starts no vLLM server:
+
+```sh
+docker run --rm --gpus all -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-gpu:main --plan-only
+```
+
+In its JSON output, `gpu_count` under `host.gpu` is 0 when the container sees
+no GPU, such as when `--gpus` is missing. See
 [Plan and Probe Modes](../../vllm-common/docs/usage.md#plan-and-probe-modes).
 
 ### Results

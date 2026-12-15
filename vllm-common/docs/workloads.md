@@ -130,7 +130,7 @@ For example, on an AWS (Amazon Web Services)
 each sweep had a size of 3, with 80 seconds per stage
 ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/95d4c602fdfb4592d14679eb59410e411849876c/data/aws/c8a.12xlarge/0/vllm/stdout)).
 
-On an AWS
+Before the latency probe, on an AWS
 [`g5.16xlarge`](https://sparecores.com/server/aws/g5.16xlarge)
 with one NVIDIA A10G GPU, the `chat` sweep had a size
 of 6: one synchronous, one throughput, and four constant-rate stages

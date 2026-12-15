@@ -196,7 +196,7 @@ stdout or stderr. The main fields of each line are the following:
 | `mode` | `cpu` or `gpu` |
 | `arch` | `amd64` or `arm64` |
 | `tensor_parallel`, `pipeline_parallel`, `data_parallel` | The model's split across the NUMA nodes or GPUs; on GPUs, `idle_gpus`, `kv_headroom_sequences`, and `layout_choice` explain the layout |
-| `tuning` | The load and vLLM server settings of the run, such as the data type in `dtype` |
+| `tuning` | The load and vLLM server settings of the run, such as the maximum concurrency in `max_concurrency` |
 | `vllm_version`, `guidellm_version` | The pinned versions |
 
 To compare servers, use the `synchronous` lines for the baseline latency and
@@ -267,7 +267,7 @@ GPU-only fields. For full examples, see the production output of the following
 server types:
 
 - AWS (Amazon Web Services) [`c8a.12xlarge`](https://sparecores.com/server/aws/c8a.12xlarge) on CPUs ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/95d4c602fdfb4592d14679eb59410e411849876c/data/aws/c8a.12xlarge/0/vllm/stdout))
-- AWS [`g5.16xlarge`](https://sparecores.com/server/aws/g5.16xlarge) with one NVIDIA A10G GPU ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/95d4c602fdfb4592d14679eb59410e411849876c/data/aws/g5.16xlarge/0/vllm/stdout))
+- AWS [`g5.16xlarge`](https://sparecores.com/server/aws/g5.16xlarge) with one NVIDIA A10G GPU, before the GPU layout search and the latency probe, so without the layout fields ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/95d4c602fdfb4592d14679eb59410e411849876c/data/aws/g5.16xlarge/0/vllm/stdout))
 
 The process exits with code 0 even when it skipped models or workloads, so
 check which lines are present in stdout and which reasons are logged to
