@@ -117,9 +117,14 @@ output fields.
 | `--models-dir` | Directory to download the models to. Every `.gguf` and `.part` file in it is deleted on exit. | `/models` |
 | `--benchmark-timeout-scale` | Integer that multiplies every measurement's timeout. | `1` |
 | `--download-timeout` | Maximum wait for each model download in seconds. This benchmark also gives up a model when its remaining download, at the average speed of the earlier downloads, would take longer. | `900` |
-| `--no-download` | Do not download: the model files must already exist in `--models-dir` (an external fetcher provides them), otherwise exit with code 4. A failed first measurement exits with code 3 instead of 0, so the caller can skip the remaining models. | Off |
-| `--keep-models` | Do not delete the model files when done. | Off |
+| `--no-download` | Production/fetcher flag, used together with `--keep-models`. Do not download: the model files must already exist in `--models-dir`, otherwise exit with code 4. A failed first measurement exits with code 3 instead of 0, so the caller can skip the remaining models. | Off |
+| `--keep-models` | Production/fetcher flag. Do not delete the model files, neither after measuring each model nor at exit. | Off |
 | `--version` | Print the llama.cpp commit hash and exit; `unknown` if it cannot be read. | Off |
+
+Production passes `--no-download` and `--keep-models` on every run. Without
+`--keep-models`, as in every command on these pages, this benchmark deletes
+each model after measuring it and, at exit, every `.gguf` and `.part` file in
+`--models-dir`; `--keep-models` turns off both deletions.
 
 To measure other models, pass their URLs after one `--model-urls` flag. For
 example, the following command measures only the two smallest default models:
