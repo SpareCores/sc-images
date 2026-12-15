@@ -19,7 +19,7 @@ uses it when the CUDA (Compute Unified Device Architecture) build finds no CUDA
 device, for example without GPUs.
 
 The `--version` option prints the commit hash of the llama.cpp build,
-`d26407674`, and exits:
+`0da2b846c`, and exits:
 
 ```bash
 docker run --rm ghcr.io/sparecores/benchmark-llm:main --version

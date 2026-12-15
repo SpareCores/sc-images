@@ -27,13 +27,13 @@ quality or accuracy of the model output.
 Every run of an image tag uses the same llama.cpp build and 4-bit quantized
 models. `:llama-b4753` uses build `b4753` (commit `51f311e0`) and is frozen; it ran
 the six default models, widely used LLMs from 135 million to 70 billion parameters,
-whose quantized versions need much less memory and load faster. `:llama-b13119`
-(also `:main`) uses build `b13119` (commit `d26407674`), which runs newer
+whose quantized versions need much less memory and load faster. `:llama-b13326`
+(also `:main`) uses build `b13326` (commit `0da2b846c`), which runs newer
 architectures such as the mixture-of-experts models Gemma 4 26B-A4B and Qwen4
 35B-A3B. See [Models](./workloads.md#models) for the default list.
 
 Other quantization levels and llama.cpp builds are not covered. Results of the two
-builds are not comparable: `b13119` is faster on the same model, especially at
+builds are not comparable: `b13326` is faster on the same model, especially at
 prompt processing. The published results show the differences between server types
 within one build.
 

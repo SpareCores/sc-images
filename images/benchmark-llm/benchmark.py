@@ -93,7 +93,7 @@ COMMAND = [
     "layer",
     # flash attention is always faster
     "-fa",
-    "1",
+    "on",
     # use default batch sizes
     "-ub",
     "512",
@@ -334,10 +334,10 @@ def get_llama_cpp_version():
         env=get_llama_env(llama_cpp_path),
     )
     if result.returncode == 0:
-        # looking for the pattern like "version: 1.1.1-dev (build 13119, commit d26407674)"
+        # looking for the pattern like "version: 1.1.1-dev (build 13326, commit 0da2b846c)"
         match = re.search(r"version: .* \(build \d+, commit ([a-f0-9]+)\)", result.stderr)
         if match:
-            return match.group(1)  # extract commit hash (d26407674)
+            return match.group(1)  # extract commit hash (0da2b846c)
     return "unknown"
 
 

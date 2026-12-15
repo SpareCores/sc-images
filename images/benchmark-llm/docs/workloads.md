@@ -64,7 +64,7 @@ Every `llama-bench` measurement uses the following settings, set in
 | --- | --- | --- |
 | Threads | `-t` | The number of physical CPU cores, as `psutil` counts them; recorded as `n_threads` |
 | Split mode | `-sm` | `layer` |
-| Flash attention | `-fa` | `1` (on) |
+| Flash attention | `-fa` | `on` |
 | Logical batch size | `-b` | 2,048 |
 | Physical batch size | `-ub` | 512 |
 | Repetitions | `-r` | Not set, so `llama-bench`'s default applies; production output has five repetitions per line |
