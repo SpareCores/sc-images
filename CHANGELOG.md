@@ -25,10 +25,10 @@ Improvements:
 
 Fixes:
 
-- `fetcher`: xet downloads (`hf download`) keep a flat memory use of about 0.5 GiB regardless of the
-  file size (8 parallel range downloads and 64 MiB reconstruction buffers via `HF_XET_*`
-  environment variables); xet's defaults scale with the memory it sees and used about
-  2 GiB, which got the Pod OOM-killed on large models (DEV-1269)
+- `fetcher`: `hf download` (xet) keeps a flat memory use of about 0.5 GB regardless of the
+  file size (`HF_XET_FIXED_DOWNLOAD_CONCURRENCY=8`; the 64/16/264 MB buffers, `TOKIO_WORKER_THREADS=4`
+  and `MALLOC_ARENA_MAX=2` are set too, `hf_xet` pinned to 1.8.2); xet's adaptive concurrency got the
+  Pod OOM-killed at 512 MiB on large models (DEV-1269)
 - `benchmark-passmark`: installs PassMark 11.0 build 1004 from archives kept in the
   image directory instead of downloading the latest release from `passmark.com` (the
   download URL returned 404); same build as the results since January 2026, so scores
