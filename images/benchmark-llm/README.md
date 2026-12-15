@@ -78,7 +78,9 @@ docker run --rm ghcr.io/sparecores/benchmark-llm:main > results.jsonl
 The image downloads the models from Hugging Face while it runs, so it needs
 network access. Before each download, it skips the model if the free space in
 `/models` is less than (file size × 1.1) + 20 GiB; without a mount on
-`/models`, that is the free space of Docker's data disk. The largest default
+`/models`, that is the free space of Docker's data disk. With less than about
+20 GiB free, it skips every model and exits with code 0 and no results. The
+largest default
 model is \~42 GB. It deletes each model after measuring it. At exit, it also deletes
 every `.gguf` and `.part` file in `/models`, so the next run downloads the
 models again. See
@@ -100,7 +102,8 @@ Toolkit. See
 [GPU Run](./docs/usage.md#gpu-run) for how the build is chosen and how GPU
 layers work.
 
-See [Docker Options](./docs/usage.md#docker-options) for the recommended
+On hosts with NVIDIA GPUs, see
+[Docker Options](./docs/usage.md#docker-options) for the recommended
 `docker run` option.
 
 To reproduce the Navigator's results, use the production tag `:llama-b4753`

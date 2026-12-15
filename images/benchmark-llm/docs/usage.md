@@ -75,7 +75,9 @@ The six default models range from \~100 MB to \~42 GB. Before each download,
 this benchmark reads the file size from Hugging Face and skips the model if the
 free space in `--models-dir` is less than (file size × 1.1) + 20 GiB. It checks
 once per model when that model's background download starts, while earlier
-models can still be on disk awaiting measurement.
+models can still be on disk awaiting measurement. With less than about 20 GiB
+free, it skips every model, logging each skip, and exits with code 0 and an
+empty `results.jsonl`.
 
 The `--download-timeout` option (default: 900s) limits the wait for each
 model. Once at least one download has finished, this benchmark also estimates
@@ -99,7 +101,7 @@ run skips. To give slow downloads more time, raise `--download-timeout`
 
 ## Docker Options
 
-The image recommends the following `docker run` option:
+On hosts with NVIDIA GPUs, we recommend the following `docker run` option:
 
 - `--gpus all`: passes the NVIDIA GPUs to the container. The option also needs
   the NVIDIA driver and the NVIDIA Container Toolkit on the host. Without the
@@ -120,7 +122,7 @@ output fields.
 | `--model-urls` | URLs of GGUF (GGML Universal File) model files to download and measure, in order, separated by spaces after one flag. Order them from smallest to largest: a model that fails its first measurement stops the run. | The six [default models](./workloads.md#models) |
 | `--models-dir` | Directory to download the models to. Every `.gguf` and `.part` file in it is deleted on exit. | `/models` |
 | `--benchmark-timeout-scale` | Integer that multiplies every measurement's timeout. | `1` |
-| `--download-timeout` | Maximum wait for each model download in seconds. This benchmark also gives up a model when its remaining download, at the average speed of the earlier downloads, would take longer. | `900` |
+| `--download-timeout` | Maximum wait for each model download in seconds. This benchmark also stops the run, skipping that model and all later ones, when its remaining download, at the average speed of the earlier downloads, would take longer. | `900` |
 | `--no-download` | Production/fetcher flag, used together with `--keep-models`. Do not download: the model files must already exist in `--models-dir`, otherwise exit with code 4. A failed first measurement exits with code 3 instead of 0, so the caller can skip the remaining models. | Off |
 | `--keep-models` | Production/fetcher flag. Do not delete the model files, neither after measuring each model nor at exit. | Off |
 | `--version` | Print the llama.cpp commit hash and exit; `unknown` if it cannot be read. | Off |

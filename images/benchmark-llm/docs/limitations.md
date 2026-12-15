@@ -96,7 +96,9 @@ The Navigator shows "no data" for a missing score, because the cause is not
 recorded: the server can be too slow, the run can have failed, or the model
 can have been skipped.
 
-The Navigator's LLM workload profile includes a penalty when the smaller models
+The Navigator's LLM
+[workload profile](https://docs.sparecores.com/benchmarks/workload-profile)
+includes a penalty when the smaller models
 have scores but the larger ones are missing, because then the larger models
 could not load or finish in time. For example, as of December 2026, the AWS
 (Amazon Web Services)
