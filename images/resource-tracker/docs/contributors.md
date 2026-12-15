@@ -11,7 +11,7 @@ page:
 | File | Value | Effect |
 | --- | --- | --- |
 | `Dockerfile` | Two stages | Downloads the release and copies the binary into an empty image; see [Build Steps](#build-steps) |
-| `RESOURCE_TRACKER_VERSION` | `0.1.17` | The release that CI builds; see [Version Changes](#version-changes) |
+| `RESOURCE_TRACKER_VERSION` | `0.1.19` | The release that CI builds; see [Version Changes](#version-changes) |
 | `BUILD_ARGS` | `RESOURCE_TRACKER_VERSION=${RESOURCE_TRACKER_VERSION}` | CI replaces `${RESOURCE_TRACKER_VERSION}` with the content of the `RESOURCE_TRACKER_VERSION` file |
 | `CATEGORY` | `base` | Image category label |
 | `DESCRIPTION` | One sentence | Image description on GHCR and in the root image list |

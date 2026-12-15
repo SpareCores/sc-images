@@ -73,7 +73,7 @@ section of the project's Usage Guide describes its command-line options.
 
 The [`Dockerfile`](./Dockerfile) downloads a prebuilt release of
 Resource Tracker from its GitHub releases, and does not build it from
-source. The version is 0.1.17, pinned in
+source. The version is 0.1.19, pinned in
 the [`RESOURCE_TRACKER_VERSION`](./RESOURCE_TRACKER_VERSION) file, which CI
 passes to the build as the build argument of the same name.
 
