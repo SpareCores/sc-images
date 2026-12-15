@@ -136,11 +136,13 @@ The following options run part of the harness only:
   - **Longer wait:** the wait is longer than in a benchmark run, because the
     server downloads the probe model within it.
 
-  With `--plan-only` as well, a started probe server is followed by one JSON line
-  on stdout for the controller's setup step: `env` holds
-  `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC`, the per-run budget computed for the full
-  model list, and `skip` maps the model ids that cannot run on the host
-  (unsupported host type or insufficient memory) to the reason.
+  With `--plan-only` as well, a started probe server is followed by one JSON
+  line on stdout for the Inspector's setup step (see
+  [Production Setup](#production-setup)); a manual run does not need this
+  line. In this line, `env` holds `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC`, the
+  per-run budget computed for the full model list, and `skip` maps the model
+  IDs that cannot run on the host (unsupported host type or insufficient
+  memory) to the reason.
 
 ## Output Fields
 
@@ -176,7 +178,9 @@ The `tuning` field holds the following:
 - On CPUs: the GuideLLM load, such as `max_concurrency` and `sweep_size`, and
   the vLLM server settings `max_num_seqs`, `max_num_batched_tokens`, `dtype`,
   and `kv_memory_util`, passed to `vllm serve`; see
-  [Load Settings](./workloads.md#load-settings).
+  [Load Settings](./workloads.md#load-settings). `gpu_memory_util` is not
+  used on CPUs; `kv_memory_util` is the value passed as
+  `--gpu-memory-utilization`.
 - On GPUs: the GuideLLM load, and the vLLM server settings, of which only
   `gpu_memory_util` is passed to `vllm serve`, as `--gpu-memory-utilization`;
   the others are computed but not passed; see

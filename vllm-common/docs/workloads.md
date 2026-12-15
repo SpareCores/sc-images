@@ -333,8 +333,9 @@ as follows:
 
 - **Candidates:**
   - **Tensor-parallel sizes:** all sizes from 1 up to the GPU count that
-    divide the model's attention head count, its key-value head count and its
-    intermediate size (when the config gives it), not only powers of two.
+    divide the model's attention head count, its key-value head count, and its
+    intermediate size (`intermediate_size` in `config.json`, when the config
+    gives it), not only powers of two.
     Unknown head counts allow a tensor-parallel size of 1 only.
   - **Pipeline-parallel sizes:** any size up to the GPU count and the layer
     count.
@@ -386,7 +387,7 @@ as follows:
     server, as GuideLLM measures them from the client side.
 - **Overrides:** `BENCHMARK_VLLM_GPU_TP` and `BENCHMARK_VLLM_GPU_DP` override
   the sizes; `llama-70b` ignores the tensor-parallel override.
-- **Output:** `tensor_parallel`, `pipeline_parallel` and `data_parallel` give
+- **Output:** `tensor_parallel`, `pipeline_parallel`, and `data_parallel` give
   the layout, `kv_headroom_sequences` the full-context sequences that fit in
   the key-value cache of one replica, and `layout_choice` whether it fits well
   (`fits_well`), is the smallest that fits at all (`fallback`), or comes from
@@ -474,9 +475,9 @@ needs on each GPU, without downloading the weights:
     RTX PRO 4500 (31.9 GiB), and 0.92 on 48 GB and larger GPUs.
 
 With pipeline parallelism, each stage holds ceil(layers / stages) of the
-model's layers, without the embedding and the LM head (the output layer); vLLM
-gives the remainder layers to the front stages. The heaviest stage also counts
-the embedding and the LM head, as the first and the last stage each hold one;
+model's layers, without the embedding and the output layer (LM head, the
+language model head); vLLM gives the remainder layers to the front stages.
+The heaviest stage also counts the embedding and the LM head, as the first and the last stage each hold one;
 a model that ties the two, sharing one weight matrix, counts it once. Without
 pipeline parallelism, the stage is the whole model.
 
