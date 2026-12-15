@@ -126,7 +126,8 @@ defaults:
   Universal File) model files, separated by spaces and ordered from smallest to
   largest.
 - `--models-dir` sets the download directory (default: `/models`). On exit,
-  this benchmark deletes every `.gguf` and `.part` file in it.
+  this benchmark deletes every `.gguf` and `.part` file in it, unless
+  `--keep-models` is passed.
 - `--benchmark-timeout-scale` multiplies every measurement's timeout by an
   integer (default: 1).
 - `--download-timeout` sets the maximum wait for each model download

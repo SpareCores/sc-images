@@ -129,7 +129,7 @@ output fields.
 | Option | Meaning | Default |
 | --- | --- | --- |
 | `--model-urls` | URLs of GGUF (GGML Universal File) model files to download and measure, in order, separated by spaces after one flag. Order them from smallest to largest: a model that fails its first measurement stops the run. | The six [default models](./workloads.md#models) |
-| `--models-dir` | Directory to download the models to. Every `.gguf` and `.part` file in it is deleted on exit. | `/models` |
+| `--models-dir` | Directory to download the models to. Every `.gguf` and `.part` file in it is deleted on exit, unless `--keep-models` is passed. | `/models` |
 | `--benchmark-timeout-scale` | Integer that multiplies every measurement's timeout. | `1` |
 | `--download-timeout` | Maximum wait for each model download in seconds. This benchmark also stops the run, skipping that model and all later ones, when its remaining download, at the average speed of the earlier downloads, would take longer. | `900` |
 | `--no-download` | Production/fetcher flag, used together with `--keep-models`. Skips the download: the model files must already exist in `--models-dir`, otherwise this benchmark exits with code 4. A failed first measurement exits with code 3 instead of 0, so the caller can skip the remaining models. | Off |

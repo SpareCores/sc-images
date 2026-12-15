@@ -201,8 +201,9 @@ The following fields read the same in both modes:
 | `kv_bytes_per_token_per_tp_rank` | The size in bytes of one token's key-value cache on each vLLM worker of a tensor-parallel group, in the serving data type on CPUs |
 | `runtime_memory` | The key-value cache sizes read from the server's log; see below this table |
 
-The `runtime_memory` field holds the following values, read from the server's
-log, and is empty when the log has none of them:
+The `runtime_memory` field holds the following lists, each with one value per
+matching line of the server's log, such as `[4.25]`; a list is left out when
+the log has no match, and the field is empty when the log has none:
 
 - `kv_cache_gib_per_worker`: the key-value cache size per vLLM worker in GiB
 - `kv_cache_tokens_per_worker`: the same size in tokens
@@ -227,7 +228,7 @@ exits with one of the following codes:
   - The `guidellm` command is missing.
   - No model could run, for example because none fits in memory.
   - No JSON line was written.
-  - On GPUs, the GPUs have a compute capability below 8.0; see
+  - On GPUs, any visible GPU has a compute capability below 8.0; see
     [GPU Requirements](../../images/benchmark-vllm-gpu/README.md#gpu-requirements)
     in `benchmark-vllm-gpu`.
   - With `BENCHMARK_VLLM_KEEP_MODELS=1`, the server of a model did not become
