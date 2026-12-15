@@ -81,10 +81,9 @@ The image is built on `vllm/vllm-openai-cpu:v0.27.1-x86_64` for AMD64 and
 for each architecture. Production runs its `:vllm-0.27.1` tag, which stays on
 vLLM 0.27.1 and also has a variant for each architecture.
 
-On AMD64, vLLM 0.27.1 ships three builds of its CPU extension, the compiled
-module with its CPU kernels: one for AVX-512 with AMX (Advanced Matrix
-Extensions), one for AVX-512, and one for AVX2. At startup, vLLM loads one of them, chosen by the CPU flags as
-follows
+On AMD64, vLLM 0.27.1 ships three builds of the vLLM CPU extension: one for
+AVX-512 with AMX (Advanced Matrix Extensions), one for AVX-512, and one for
+AVX2. At startup, vLLM loads one of them, chosen by the CPU flags as follows
 ([`cpu.py`](https://github.com/vllm-project/vllm/blob/v0.27.1/vllm/platforms/cpu.py#L435-L454)):
 
 - the AVX-512 with AMX build on CPUs with the `avx512_bf16` flag

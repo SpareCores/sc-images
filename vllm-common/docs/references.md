@@ -95,6 +95,11 @@ pages use. Common terms
   concurrent requests), so a TPS figure is comparable only with one counted the
   same way.
   [NVIDIA NIM docs](https://docs.nvidia.com/nim/benchmarking/llm/latest/metrics.html)
+- **vLLM CPU extension**: The compiled module of vLLM's CPU backend, with the
+  CPU kernels that run the model inference. It is compiled for one set of CPU
+  instructions, such as AVX-512 or AVX2, so a vLLM release can ship several
+  builds of it and load the one that matches the CPU.
+  [vLLM CPU installation](https://docs.vllm.ai/en/latest/getting_started/installation/cpu.html)
 - **vLLM worker**, **vLLM workers**: A process of a vLLM server that runs the
   model inference, one for each accelerator device, such as a GPU. Each
   tensor-parallel rank and pipeline stage of each data-parallel replica has its
