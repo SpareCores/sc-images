@@ -89,7 +89,7 @@ Mark in `Results.SUMM_CPU` and the Memory Mark in `Results.SUMM_ME`.
 See [Results](./docs/usage.md#results) for the file's top-level keys and the
 individual test results the Navigator publishes, with their units.
 
-The container returns the benchmark's exit code (`0` on success). An
+The container returns this benchmark's exit code (`0` on success). An
 interrupted run (`docker stop`, Ctrl+C) returns `0` with partial or no output.
 The [Exit Code](#limitations) limitation explains what the code reflects.
 

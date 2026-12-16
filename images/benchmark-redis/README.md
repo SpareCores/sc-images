@@ -74,7 +74,7 @@ The image recommends the following `docker run` option:
   `nice -n -20 python /usr/local/bin/benchmark.py`
   ([`Dockerfile`](./Dockerfile)), runs the harness at the highest scheduling
   priority, and the Redis servers and clients inherit it. Without it,
-  `nice` prints a permission warning and the benchmark runs at normal
+  `nice` prints a permission warning and this benchmark runs at normal
   priority. A run that replaces the default command also loses this priority.
 
 Keep Docker's default network mode, so the container has its own network
@@ -100,8 +100,8 @@ This benchmark prints a comma-separated table to stdout: a header row with
 quoted column names, then one row per pipeline depth. Apart from this table, it
 writes only Redis data under `/data` in the container.
 
-The container exits with the benchmark's exit code, `0` on success. The harness
-does not check `memtier_benchmark` exit codes (see
+The container exits with this benchmark's exit code, `0` on success. The
+harness does not check `memtier_benchmark` exit codes (see
 [Limitations](#limitations)), so a failed client does not change the exit
 code. An interrupted run (`docker stop`, Ctrl+C) exits `0` with partial or no
 output.

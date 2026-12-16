@@ -170,7 +170,7 @@ cases that ran before the error, and exits with code 1. The test case that was
 running keeps `"status": "Running"`. A failed data check also prints
 `Invalid value when checking the pattern at ...` before the JSON.
 
-The container returns the benchmark's exit code (`0` on success). An
+The container returns this benchmark's exit code (`0` on success). An
 interrupted run (`docker stop`, Ctrl+C) returns `0` with partial or no output.
 
 The Navigator stores the following metrics from each run, computed only from

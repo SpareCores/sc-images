@@ -88,7 +88,7 @@ The JSON document's main fields are the following:
 - `meta.physical_cpus` is the worker count of the multi-worker run, and
   `meta.stressor_count` the number of stressors run.
 
-The container exits with the benchmark's exit code, `0` on success.
+The container exits with this benchmark's exit code, `0` on success.
 
 See [Output](./docs/usage.md#output) for every field.
 

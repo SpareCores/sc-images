@@ -203,7 +203,7 @@ server types. We pinned build `b4753`, the latest build at the time, which
 worked in our initial tests.
 
 We do not plan to update the pinned build: comparable results would require
-rerunning the benchmark on every server type already measured, potentially
+rerunning this benchmark on every server type already measured, potentially
 costing tens of thousands of US dollars. We would reconsider if a newer build
 materially changed the performance differences between server types, not just
 their overall speed.

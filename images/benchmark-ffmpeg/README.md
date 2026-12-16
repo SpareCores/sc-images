@@ -66,7 +66,7 @@ docker run --rm --gpus all ghcr.io/sparecores/benchmark-ffmpeg:main > results.js
 
 See [GPU Run](./docs/usage.md#gpu-run) for the GPU requirements.
 
-The benchmark needs no other `docker run` options; see
+This benchmark needs no other `docker run` options; see
 [Docker Options](./docs/usage.md#docker-options).
 
 Each measured worker count and each GPU scenario adds to the run time. See
@@ -110,7 +110,7 @@ stderr. The main fields of the JSON line are the following:
 - `host`, `ffmpeg`, `sources`, and `methodology` record the server, the FFmpeg
   build, the test media, and the measurement settings.
 
-The container exits with the benchmark's exit code, `0` on success. If
+The container exits with this benchmark's exit code, `0` on success. If
 `benchmark.py` itself fails, the process exits with code 1 and prints a JSON
 object with an `error` field. If `ffmpeg` is not on the container's `PATH`, the
 process also exits with code 1, but prints no JSON. An interrupted run

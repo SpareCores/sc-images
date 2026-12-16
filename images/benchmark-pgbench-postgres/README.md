@@ -142,7 +142,7 @@ for all options and defaults:
 
 The process prints nothing until the run ends, then prints one JSON object to
 stdout; a default run can stay silent for about 25 minutes. Errors go to
-stderr. The container returns the benchmark's exit code (`0` on success). An
+stderr. The container returns this benchmark's exit code (`0` on success). An
 interrupted run (`docker stop`, Ctrl+C) also returns `0` with no JSON output.
 In standalone mode, the PostgreSQL server log is written to
 `/tmp/pg-server.log` inside the container. To keep it after the run, drop

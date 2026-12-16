@@ -103,7 +103,7 @@ The image needs or recommends the following `docker run` options:
   [`Dockerfile`](./Dockerfile) runs the harness, and with it `binserve` and
   `wrk`, at the highest scheduling priority (`nice -n -20`), which needs the
   `CAP_SYS_NICE` capability. Without it, `nice` prints
-  `nice: cannot set niceness: Permission denied` to stderr and the benchmark
+  `nice: cannot set niceness: Permission denied` to stderr and this benchmark
   runs at normal priority.
 - `--ulimit nofile=1048576`: The harness raises its open-file limit to
   1,048,576 at startup and does not catch a failure. Without this option, the
@@ -163,9 +163,9 @@ The columns mean the following:
 - `client_usr` and `client_sys` are the user and system CPU seconds that
   `wrk` used during the configuration.
 
-The container exits with the benchmark's exit code: `0` after the sweep, even
+The container exits with this benchmark's exit code: `0` after the sweep, even
 when `wrk`'s output fails to parse (see [Error Checks](#limitations)), and
-`1` if the benchmark stops at startup (`Couldn't start server`, or the
+`1` if this benchmark stops at startup (`Couldn't start server`, or the
 open-file limit cannot be raised; see [Docker Options](#docker-options)). An
 interrupted run (`docker stop`, Ctrl+C) exits `0` with partial or no output.
 
