@@ -21,19 +21,16 @@ the image set by the `RESOURCE_TRACKER_IMAGE` build argument: the
 
 ## PassMark Download
 
-The build downloads PassMark PerformanceTest for Linux from `passmark.com`,
-with browser-like request headers, and installs the binary as
-`/usr/local/bin/pt_linux`. The following build arguments set the download URLs:
+The image installs PassMark PerformanceTest for Linux 11.0 build 1004 from the
+archives in [`pkgs/`](../pkgs), and installs the binary as
+`/usr/local/bin/pt_linux`:
 
-- `INTEL_URL` (amd64):
-  `https://www.passmark.com/downloads/PerformanceTest_Linux_x86-64.zip`
-- `ARM64_URL` (arm64):
-  `https://www.passmark.com/downloads/PerformanceTest_Linux_ARM64.zip`
+- amd64: `PerformanceTest_Linux_x86-64_11.0.1004.zip`
+- arm64: `PerformanceTest_Linux_ARM64_11.0.1004.zip`
 
-These URLs always serve the latest release, so the PassMark build is not
-pinned, and a rebuild can change it. PassMark publishes no versioned download
-URLs, so pinning a build would mean keeping a copy of its archive in the
-[`sc-images`](https://github.com/SpareCores/sc-images) repository. See
+`passmark.com` publishes no versioned download URLs and serves only the latest
+release, so the build does not download PassMark. To change the PassMark
+build, replace the archives and check `Version.Build` in the results. See
 [PassMark Version](../README.md#passmark-version) for how this affects
 results.
 

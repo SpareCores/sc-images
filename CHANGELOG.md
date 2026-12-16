@@ -1,7 +1,20 @@
 ## December 2026
 
+Breaking changes:
+
+- `benchmark-llm`: llama.cpp build b13326 (was b4753), published as `:llama-b13326` and
+  `:main`; results are not comparable with b4753 (prompt processing is 50-150% and
+  generation 3-30% faster on the same models), so `:llama-b4753` stays frozen for the
+  six existing models; supports the mixture-of-experts models Gemma 4 26B-A4B and
+  Qwen4 35B-A3B; AMD64 servers without a CUDA device run the CPU backends of the CUDA
+  image's build, and CUDA is detected with `llama-cli --list-devices`; the GPU layer
+  probe waits longer for large models; `--version` prints the commit of the new build
+  (`0da2b846c`)
+
 Improvements:
 
+- `resource-tracker`: Resource Tracker 0.1.19 (was 0.1.17) in all images that run their
+  workload under it
 - `benchmark-vllm-gpu`, `benchmark-vllm-cpu`, `benchmark-vllm-cpu-avx2`: also published
   as `:vllm-0.27.1` (with `-amd64` and `-arm64` tags), next to `:main`; the tag follows
   `main` until the vLLM version changes, then stays on vLLM 0.27.1, so results from
@@ -12,6 +25,15 @@ Improvements:
 
 Fixes:
 
+- `fetcher`: `hf download` (xet) no longer gets the Pod OOM-killed on large models: xet's
+  concurrency is fixed at 32 with 256/128/512 MB buffers, `TOKIO_WORKER_THREADS=8` and
+  `MALLOC_ARENA_MAX=2` (`hf_xet` pinned to 1.8.2); 0.5-0.7 GiB anonymous memory for any file size
+  at 550-780 MB/s on AWS (DEV-1269). The buffers trade a little memory for speed: smaller ones
+  were 17x slower on 42 GB files.
+- `benchmark-passmark`: installs PassMark 11.0 build 1004 from archives kept in the
+  image directory instead of downloading the latest release from `passmark.com` (the
+  download URL returned 404); same build as the results since January 2026, so scores
+  are unchanged
 - `benchmark-vllm-gpu`: the GPU memory fraction (`--gpu-memory-utilization`, also used
   by the fit check) leaves a fixed 3 GiB per GPU instead of 8%: `1 - 3 GiB / memory of
   the smallest GPU`, rounded down, at most 0.92, at least 0.5; `llama-70b-awq` ran out

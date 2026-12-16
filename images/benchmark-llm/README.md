@@ -47,8 +47,9 @@ Note the following limitations:
   measures speed in tokens per second, not the quality or accuracy of the
   model output.
 - **[Fixed Models and Build](./docs/limitations.md#fixed-models-and-build):**
-  Every run uses the same six models, 4-bit quantization, and llama.cpp build
-  `b4753`. Other models, quantization levels, and builds are not covered.
+  Every run of an image tag uses the same models, 4-bit quantization, and
+  llama.cpp build (`b4753` for `:llama-b4753`, `b13326` for `:llama-b13326`).
+  Other models, quantization levels, and builds are not covered.
 - **[CPU or GPU Results](./docs/limitations.md#cpu-or-gpu-results):**
   On a GPU server, a score can come from the GPU or from the CPU fallback, and
   the Navigator does not mark which. Only NVIDIA GPUs are used, and only on
@@ -130,7 +131,7 @@ defaults:
   integer (default: 1).
 - `--download-timeout` sets the maximum wait for each model download
   (default: 900s).
-- `--version` prints the llama.cpp commit hash (`51f311e0` for build `b4753`)
+- `--version` prints the commit hash of llama.cpp build `b13326`, `0da2b846c`,
   and exits.
 
 ### Results
@@ -157,7 +158,7 @@ For example, on an AWS (Amazon Web Services)
 [`m7i.2xlarge`](https://sparecores.com/server/aws/m7i.2xlarge#llm_prompt_chart),
 the 7B model processed a 512-token prompt at 53.75 tokens/s and generated 128
 tokens at 7.71 tokens/s
-([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/006e4d0e7b07d5788f9287e0979eb58d35509bb9/data/aws/m7i.2xlarge/0/llm__llama_7b/stdout)).
+([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/0fb49e72ead66078c2ea01d11b2c2229b73f3632/data/aws/m7i.2xlarge/0/llm/stdout)).
 
 <!-- embed -->
 [LLM Prompt Processing of m7i.2xlarge](https://sparecores.com/embed/server/aws/m7i.2xlarge/llm_prompt)
@@ -197,14 +198,13 @@ We selected LLMs ranging from 135 million to 70 billion parameters. Their
 4-bit quantized versions use less memory and load faster than the unquantized
 models.
 We chose llama.cpp because it runs on CPUs and GPUs across the full range of
-server types. We pinned build `b4753`, the latest build at the time, which
-worked in our initial tests.
-
-We do not plan to update the pinned build: comparable results would require
-rerunning this benchmark on every server type already measured, potentially
-costing tens of thousands of US dollars. We would reconsider if a newer build
-materially changed the performance differences between server types, not just
-their overall speed.
+server types. Results from different builds are not comparable, so each build
+has its own image tag: `:llama-b4753` is frozen at build `b4753` for the six
+models above, and `:llama-b13326` (also `:main`) uses build `b13326`, which
+supports newer model architectures such as the mixture-of-experts models
+Gemma 4 26B-A4B and Qwen4 35B-A3B. Running a new build on the existing models
+would need a rerun on every server type already measured, potentially costing
+tens of thousands of US dollars.
 
 Long prompts can take hours to process on slow servers. The timeouts
 therefore assume a minimum speed that rises with the token count: 1 token/s may
