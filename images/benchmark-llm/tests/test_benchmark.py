@@ -77,6 +77,42 @@ class SplitGgufTest(unittest.TestCase):
         self.assertTrue(fits(100, 120))
         self.assertFalse(fits(100, 119.9))
 
+    def test_vram_of_two_gpus_in_list_devices_format(self):
+        output = (
+            "ggml_cuda_init: found 2 CUDA devices:\n"
+            "Available devices:\n"
+            "  CUDA0: NVIDIA L40S (46068 MiB, 45000 MiB free)\n"
+            "  CUDA1: NVIDIA L40S (46068 MiB, 45900 MiB free)\n"
+            "  CPU: Intel(R) Xeon(R) (515000 MiB, 500000 MiB free)\n"
+        )
+        self.assertEqual(self.script["parse_vram_mb"](output), 2 * 46068)
+        self.assertEqual(self.script["parse_vram_mb"]("Available devices:\n"), 0)
+
+    def test_memory_is_ram_plus_vram_with_cuda(self):
+        output = "  CUDA0: NVIDIA L4 (22478 MiB, 22000 MiB free)\n"
+        with mock.patch.dict(
+            self.script,
+            cuda_available=lambda: True,
+            virtual_memory=lambda: SimpleNamespace(total=1000 * MB),
+            run=lambda *args, **kwargs: subprocess.CompletedProcess([], 0, stdout=output, stderr=""),
+        ):
+            self.assertEqual(self.script["get_memory_mb"].__wrapped__(), 1000 + 22478)
+
+    def test_download_speed_is_weighted_by_size(self):
+        stats = {"big": (1000, 10), "small": (1, 1)}  # 100 MB/s and 1 MB/s
+        self.assertAlmostEqual(self.script["get_avg_download_speed"](stats), 1001 / 11)
+
+    def test_size_request_failures_give_no_size(self):
+        get_size = self.script["get_model_url_size"]
+        with mock.patch.dict(self.script, urlopen=mock.Mock(side_effect=OSError("timed out"))):
+            self.assertIsNone(get_size("https://example.test/m.gguf"))
+        no_length = mock.MagicMock()
+        no_length.__enter__.return_value.headers = {}
+        with mock.patch.dict(self.script, urlopen=mock.Mock(return_value=no_length)):
+            self.assertIsNone(get_size("https://example.test/m.gguf"))
+        self.assertIsNone(self.script["get_model_size"]({"a": 10, "b": None}))
+        self.assertEqual(self.script["get_model_size"]({"a": 10, "b": 5}), 15)
+
 
 class MainLoopTest(unittest.TestCase):
     def run_models(self, models_dir, *extra, memory_mb=1000):
@@ -107,6 +143,25 @@ class MainLoopTest(unittest.TestCase):
             _, code, commands = self.run_models(models_dir, "--keep-models")
             self.assertEqual(code, 4)
             self.assertEqual(commands, [])
+
+    def test_query_string_in_url_is_rejected(self):
+        with tempfile.TemporaryDirectory() as models_dir:
+            _, code, commands = run_script(
+                ["--model-urls", PARTS[0] + "?download=true", "--models-dir", models_dir, "--no-download"]
+            )
+        self.assertEqual(code, 2)
+        self.assertEqual(commands, [])
+
+    def test_skipped_models_lose_their_parts_unless_keep_models(self):
+        with tempfile.TemporaryDirectory() as models_dir:
+            make_parts(models_dir, [1, 20, 5])
+            _, code, _ = self.run_models(models_dir, memory_mb=31)  # too large
+            self.assertEqual(code, 5)
+            self.assertEqual(list(Path(models_dir).iterdir()), [])
+            make_parts(models_dir, [1, 20, 5], present=(1, 3))  # part 2 missing
+            _, code, _ = self.run_models(models_dir)
+            self.assertEqual(code, 4)
+            self.assertEqual(list(Path(models_dir).iterdir()), [])
 
     def test_too_large_for_memory_exits_5_without_benchmarking(self):
         with tempfile.TemporaryDirectory() as models_dir:
@@ -156,6 +211,14 @@ class DownloadModelsTest(unittest.TestCase):
     def test_downloads_only_missing_parts(self):
         with tempfile.TemporaryDirectory() as models_dir:
             self.assertEqual(self.download(models_dir, 1000, present=(1, 3)), [PARTS[1]])
+
+    def test_unknown_size_is_not_downloaded(self):
+        with tempfile.TemporaryDirectory() as models_dir:
+            with mock.patch.dict(self.script, get_model_url_size=lambda url: None):
+                events = {Path(PARTS[0]).name: threading.Event()}
+                self.script["download_models"]([PARTS[0]], models_dir, 1000, events, {})
+            self.assertTrue(events[Path(PARTS[0]).name].is_set())
+            self.assertEqual(list(Path(models_dir).iterdir()), [])
 
     def test_too_large_for_memory_is_not_downloaded(self):
         with tempfile.TemporaryDirectory() as models_dir:

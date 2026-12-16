@@ -87,8 +87,10 @@ measurement has a timeout, and the following rules skip the rest of a run:
   memory of the CUDA devices, the model is not downloaded or measured, and the run
   continues with the next one (see [Memory Check](./usage.md#memory-check)).
 
-All of these paths exit with code 0, so a run with missing results looks like a
-successful run. See
+These paths exit with code 0, so a run with missing results looks like a
+successful run. With `--no-download` (a caller that runs one model per process), a
+failed first measurement exits with code 3 and a model that does not fit in memory
+with code 5; see [Options](./usage.md#options). See
 [Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops) for the
 timeouts.
 

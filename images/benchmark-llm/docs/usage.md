@@ -95,8 +95,13 @@ parts, because the first part alone is only a few MB.
 
 Before it downloads or measures a model, this benchmark checks that the model
 fits: the total size of its files times 1.2 (room for the KV (key-value) cache
-and compute buffers) must not exceed the RAM plus the total memory of the CUDA
-devices, because llama.cpp keeps the layers that do not fit on the GPUs in RAM. A
+and compute buffers) must not exceed `MemTotal` (the RAM, as the kernel reports
+it) plus the total memory of the CUDA devices, because llama.cpp keeps the layers
+that do not fit on the GPUs in RAM. A GPU that shares its memory with the CPU
+(unified memory) is counted twice, so the check is lenient there. The factor is
+fixed: changing it changes which models run on which servers, so the Inspector
+must bump the `revision` of its `llm_v2` tasks (the Inspector's way to rerun a task)
+when it changes. A
 model that does not fit is not downloaded, since `llama-bench` would only page it in
 from the disk until the timeout. The log line says why:
 
@@ -104,10 +109,15 @@ from the disk until the timeout. The log line says why:
 Model Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf (31372.83 MB in total) does not fit in memory: 37647.40 MB needed (1.2x its size), 15989.00 MB RAM + VRAM available, skipping
 ```
 
-Without `--no-download`, the run continues with the next model. With
-`--no-download`, a caller runs one model per process, so the process exits with
-code 5 and prints no results, which tells the caller that the model was skipped for
-memory, not that it failed.
+Without `--no-download`, the run continues with the next model, and the files
+of the skipped model, if any, are deleted right away (unless `--keep-models`). With
+`--no-download`, a caller runs one model per process and has already downloaded the
+model, so the process exits with code 5 and prints no results, which tells the caller
+that the model was skipped for memory, not that it failed.
+
+If the size of a file cannot be read (the HEAD request fails after 30 seconds or has no
+`Content-Length`), this benchmark cannot check the memory or the disk: it does not
+download that model, and skips it as not downloaded.
 
 On `SIGINT` or `SIGTERM`, this benchmark deletes the incomplete `.part` files
 and exits with code 128 plus the signal number.
@@ -176,7 +186,7 @@ output fields.
 
 | Option | Meaning | Default |
 | --- | --- | --- |
-| `--model-urls` | URLs of GGUF (GGML Universal File) model files to download and measure, in order, separated by spaces after one flag. For a [split model](#split-models) (`-00001-of-00003.gguf`), the URL of its first part. Order them from smallest to largest: a model that fails its first measurement stops the run. | The six [default models](./workloads.md#models) |
+| `--model-urls` | URLs of GGUF (GGML Universal File) model files to download and measure, in order, separated by spaces after one flag. For a [split model](#split-models) (`-00001-of-00003.gguf`), the URL of its first part. A URL must not have a query string or fragment. Order them from smallest to largest: a model that fails its first measurement stops the run. | The six [default models](./workloads.md#models) |
 | `--models-dir` | Directory to download and cache the models in. | `/models` |
 | `--benchmark-timeout-scale` | Integer that multiplies every measurement's timeout. | `1` |
 | `--download-timeout` | Maximum wait for each model download in seconds. This benchmark also gives up a model when its remaining download, at the average speed of the earlier downloads, would take longer. | `900` |
