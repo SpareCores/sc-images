@@ -174,6 +174,71 @@ class MainLoopTest(unittest.TestCase):
             self.assertTrue(commands)
 
 
+class WarmPageCacheTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.script, _, _ = run_script(["--version"])
+
+    def warm(self, sizes_mb, **patches):
+        """Run warm_page_cache on files of `sizes_mb` MB; returns (logged messages, files opened)."""
+        opened = []
+        real_open = open
+
+        def spy_open(file, *args, **kwargs):
+            opened.append(Path(file).name)
+            return real_open(file, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as models_dir:
+            make_parts(models_dir, sizes_mb)
+            part_paths = [str(Path(models_dir) / Path(url).name) for url in PARTS[: len(sizes_mb)]]
+            with (
+                mock.patch.dict(self.script, open=spy_open, WARMUP_CHUNK_BYTES=MB, **patches),
+                self.assertLogs("benchmark", "DEBUG") as logs,
+            ):
+                self.script["warm_page_cache"](part_paths)
+        return [record.getMessage() for record in logs.records], opened
+
+    def test_reads_every_part_and_logs_speed(self):
+        messages, opened = self.warm([1, 3, 2])
+        self.assertEqual(opened, [Path(url).name for url in PARTS])
+        self.assertEqual(len(messages), 1)
+        self.assertIn("Read 6.00 MB of the model into the page cache", messages[0])
+        self.assertIn("MB/s", messages[0])
+
+    def test_timeout_warns_and_continues(self):
+        ticks = iter(range(0, 1000, 100))  # every call of time() is 100 sec later
+        messages, opened = self.warm(
+            [5, 5], time=lambda: next(ticks), WARMUP_MIN_TIMEOUT=120, WARMUP_MIN_MB_PER_SEC=1000
+        )
+        self.assertEqual(opened, [Path(PARTS[0]).name])  # stopped before the second part
+        self.assertEqual(len(messages), 1)
+        self.assertIn("continuing with the usual benchmark timeouts", messages[0])
+
+    def test_slow_read_warns(self):
+        ticks = iter([0, 10, 10, 10, 10, 10])  # 2 MB in 10 sec: 0.2 MB/s, within the timeout
+        messages, _ = self.warm([1, 1], time=lambda: next(ticks), WARMUP_MIN_TIMEOUT=1000)
+        self.assertIn("The disk is slow", messages[-1])
+
+    def test_unreadable_file_warns_and_continues(self):
+        with tempfile.TemporaryDirectory() as models_dir:
+            with self.assertLogs("benchmark", "WARNING") as logs:
+                self.script["warm_page_cache"]([str(Path(models_dir) / "missing.gguf")])
+        self.assertIn("continuing with the usual benchmark timeouts", logs.output[0])
+
+    def test_main_loop_warms_up_and_logs_memory(self):
+        with tempfile.TemporaryDirectory() as models_dir:
+            make_parts(models_dir, [1, 20, 5])
+            with self.assertLogs("benchmark", "INFO") as logs:
+                _, code, commands = run_script(
+                    ["--model-urls", PARTS[0], "--models-dir", models_dir, "--no-download", "--keep-models"]
+                )
+        text = "\n".join(logs.output)
+        self.assertIsNone(code)
+        self.assertTrue(commands)
+        self.assertIn("into the page cache", text)
+        self.assertIn("1000.00 MB RAM + VRAM available for the fit check", text)
+
+
 class DownloadModelsTest(unittest.TestCase):
     """download_models with fake HTTP: 3 parts of 10 MB."""
 

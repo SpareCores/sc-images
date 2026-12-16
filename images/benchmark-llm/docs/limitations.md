@@ -106,6 +106,16 @@ has scores for the smaller models only.
 <!-- embed -->
 [Workload Profiles of c7g.large](https://sparecores.com/embed/server/aws/c7g.large/workload_profile)
 
+### Cold Disk Reads
+
+The measurement timeouts assume that a model loads at 250 MB/s. A model file that
+is not in the page cache, for example one that a fetcher wrote under a memory limit
+on a node with a slow disk, can load slower and time out the first measurement. To
+avoid this, this benchmark first reads every file of a model once (see
+[Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops)). On a disk
+slower than 25 MB/s, that read can still time out, and the first measurements can
+too.
+
 ### Downloads and Disk Space
 
 The models are downloaded from Hugging Face during the run, not built into the

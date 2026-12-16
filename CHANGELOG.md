@@ -13,6 +13,11 @@ Breaking changes:
 
 Improvements:
 
+- `benchmark-llm`: a one-time read of each model into the page cache before the GPU
+  layer probe and the measurements, so that a model file that is not cached (e.g. one
+  that a fetcher wrote under a memory limit, on a node with a slow disk) no longer
+  times out the first measurement; the memory check logs its RAM + VRAM total for every
+  model PRNUM
 - `benchmark-llm`: models split into several GGUF files (`-00001-of-00003.gguf`, e.g.
   Qwen4 35B-A3B) are downloaded, measured and deleted as a whole, given by the URL of
   their first file, with disk and timeout estimates from the sum of all parts; a model
