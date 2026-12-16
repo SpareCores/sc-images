@@ -16,7 +16,7 @@ from time import time
 from typing import Optional
 from urllib.request import Request, urlopen, urlretrieve
 
-from psutil import cpu_count
+from psutil import cpu_count, virtual_memory
 
 basicConfig(
     level=DEBUG,
@@ -43,7 +43,7 @@ cli_parser.add_argument(
         "https://huggingface.co/microsoft/phi-4-gguf/resolve/b1e764cfdbdd0a3ed824d6a8424129eb0a2232ff/phi-4-q4.gguf",  # 14 B / 9 GB
         "https://huggingface.co/unsloth/Llama-3.3-70B-Instruct-GGUF/resolve/7bcd751e48e909680bd2168359dcf7fb53b12da8/Llama-3.3-70B-Instruct-Q4_K_M.gguf",  # 70 B / 42 GB
     ],
-    help="List of URLs of quantized LLM models (gguf) to download and benchmark.",
+    help="List of URLs of quantized LLM models (gguf) to download and benchmark. A model split into multiple files (-00001-of-00003.gguf) is given by the URL of its first file: the other parts are derived from it.",
 )
 cli_parser.add_argument(
     "--models-dir",
@@ -76,7 +76,8 @@ cli_parser.add_argument(
 cli_args = cli_parser.parse_args()
 
 EXIT_STOP = 3  # the first (simplest) benchmark failed: skip the remaining models/subtasks
-EXIT_MODEL_MISSING = 4  # --no-download and the model file does not exist
+EXIT_MODEL_MISSING = 4  # --no-download and the model file (or one of its parts) does not exist
+EXIT_MODEL_TOO_LARGE = 5  # --no-download and the model does not fit in RAM + VRAM: nothing was benchmarked
 
 # #############################################################################
 
@@ -122,6 +123,10 @@ BENCHMARKS = [
 ]
 
 DISK_HEADROOM_MB = 20 * 1024  # free disk left untouched next to a model download
+# a model needs its file size times this much RAM + VRAM (weights, KV cache and compute buffers)
+MODEL_MEMORY_FACTOR = 1.2
+# a split GGUF: name-00001-of-00003.gguf
+SPLIT_GGUF = re.compile(r"^(.+)-\d{5}-of-(\d{5})\.gguf$")
 
 # #############################################################################
 
@@ -197,27 +202,91 @@ def get_model_url_size(model_url: str):
         return int(response.headers.get("Content-Length"), 0) / 1024**2
 
 
+def get_part_urls(model_url: str):
+    """The URLs of all files of a model: a split GGUF (name-00001-of-00003.gguf) has one URL per part,
+    derived from any part's URL, in order; any other model has only its own URL."""
+    match = SPLIT_GGUF.match(model_url)
+    if not match:
+        return [model_url]
+    return [f"{match[1]}-{part:05d}-of-{match[2]}.gguf" for part in range(1, int(match[2]) + 1)]
+
+
+def get_part_path(part_url: str, models_dir: str):
+    return path.join(models_dir, part_url.split("/")[-1])
+
+
+def get_part_sizes(part_urls: list[str], models_dir: str):
+    """Size of each part in MB: from the file when it exists in `models_dir`, else from the URL."""
+    sizes = {}
+    for part_url in part_urls:
+        part_path = get_part_path(part_url, models_dir)
+        sizes[part_url] = (
+            path.getsize(part_path) / 1024**2
+            if path.exists(part_path)
+            else get_model_url_size(part_url)
+        )
+    return sizes
+
+
+@cache
+def get_memory_mb():
+    """RAM + total VRAM of the CUDA devices in MB: llama.cpp keeps the layers that do not fit in VRAM in RAM."""
+    memory_mb = virtual_memory().total / 1024**2
+    if cuda_available():
+        llama_cpp_path = get_llama_cpp_path()
+        result = run(
+            ["./llama-cli", "--list-devices"],
+            cwd=llama_cpp_path,
+            capture_output=True,
+            text=True,
+            env=get_llama_env(llama_cpp_path),
+        )
+        # lines like "  CUDA0: NVIDIA L4 (22478 MiB, 22000 MiB free)"
+        memory_mb += sum(
+            int(vram) for vram in re.findall(r"CUDA\d+: .*\((\d+) MiB, \d+ MiB free\)", result.stdout)
+        )
+    return memory_mb
+
+
+def fits_in_memory(model_size_mb: float, memory_mb: float):
+    return model_size_mb * MODEL_MEMORY_FACTOR <= memory_mb
+
+
+def too_large_message(model_name: str, model_size_mb: float, memory_mb: float):
+    return (
+        f"Model {model_name} ({model_size_mb:.2f} MB in total) does not fit in memory: "
+        f"{model_size_mb * MODEL_MEMORY_FACTOR:.2f} MB needed ({MODEL_MEMORY_FACTOR}x its size), "
+        f"{memory_mb:.2f} MB RAM + VRAM available, skipping"
+    )
+
+
 def download_models(
     model_urls: list[str],
     models_dir: str,
+    memory_mb: float,
     model_events: dict = {},
     download_speeds: dict = {},
     renice: Optional[int] = None,
 ):
-    """Download gguf models from provided URLs."""
+    """Download gguf models (all parts of a split model) from provided URLs."""
     if renice:
         nice(renice)
     for model_url in model_urls:
         model_name = model_url.split("/")[-1]
-        model_path = path.join(models_dir, model_name)
+        part_urls = get_part_urls(model_url)
+        sizes = get_part_sizes(part_urls, models_dir)
+        missing = [u for u in part_urls if not path.exists(get_part_path(u, models_dir))]
         skip_download = False
-        if path.exists(model_path):
+        if not fits_in_memory(sum(sizes.values()), memory_mb):
+            logger.info(too_large_message(model_name, sum(sizes.values()), memory_mb))
+            skip_download = True
+        elif not missing:
             logger.debug(f"Model {model_name} already exists, skipping download")
             skip_download = True
         else:
-            # make sure we have enough disk space for the model + 10% extra + headroom for the node (the
+            # make sure we have enough disk space for the missing parts + 10% extra + headroom for the node (the
             # kubelet evicts pods when the disk is nearly full)
-            model_size = float(get_model_url_size(model_url)) * 1.1 + DISK_HEADROOM_MB
+            model_size = sum(sizes[u] for u in missing) * 1.1 + DISK_HEADROOM_MB
             free = disk_usage(models_dir).free / 1024**2
             if free < model_size:
                 logger.info(
@@ -226,22 +295,25 @@ def download_models(
                 )
                 skip_download = True
         if not skip_download:
-            logger.debug(f"Downloading model {model_name} from {model_url}")
-            timer_start = time()
-            temp_path = model_path + ".part"
-            urlretrieve(model_url, temp_path)
-            rename(temp_path, model_path)
-            model_size = path.getsize(model_path) / 1024**2
-            download_time = time() - timer_start
-            download_speeds[model_name] = model_size / download_time
-            logger.debug(
-                f"Downloaded model {model_name} ({model_size:.2f} MB) in "
-                f"{download_time:.2f} sec ({download_speeds[model_name]:.2f} MB/s)"
-            )
+            for part_url in missing:
+                part_name = part_url.split("/")[-1]
+                part_path = get_part_path(part_url, models_dir)
+                logger.debug(f"Downloading model {part_name} from {part_url}")
+                timer_start = time()
+                temp_path = part_path + ".part"
+                urlretrieve(part_url, temp_path)
+                rename(temp_path, part_path)
+                part_size = path.getsize(part_path) / 1024**2
+                download_time = time() - timer_start
+                download_speeds[part_name] = part_size / download_time
+                logger.debug(
+                    f"Downloaded model {part_name} ({part_size:.2f} MB) in "
+                    f"{download_time:.2f} sec ({download_speeds[part_name]:.2f} MB/s)"
+                )
         model_events[model_name].set()
 
 
-def download_models_background(model_urls: list[str], models_dir: str):
+def download_models_background(model_urls: list[str], models_dir: str, memory_mb: float):
     """Download gguf models from provided URLs in a background process.
 
     Returns:
@@ -258,7 +330,7 @@ def download_models_background(model_urls: list[str], models_dir: str):
     renice = 19
     process = Process(
         target=download_models,
-        args=(model_urls, models_dir, model_events, download_speeds, renice),
+        args=(model_urls, models_dir, memory_mb, model_events, download_speeds, renice),
     )
     process.start()
     return process, model_events, download_speeds
@@ -302,7 +374,7 @@ def list_models(models_dir: str):
     ]
 
 
-def max_ngl(model: str):
+def max_ngl(model: str, model_size_gb: float):
     """Find max ngl that doesn't fail so that we can offload as many layers as possible."""
     if not cuda_available():
         return 0
@@ -313,7 +385,7 @@ def max_ngl(model: str):
                 capture_output=True,
                 # 2 mins for CUDA startup and the tiny benchmark, plus loading the model with
                 # 250 MB/s: a cold read of a 17+ GB model from a slow disk takes minutes
-                timeout=120 + path.getsize(model) / 1024**3 / 0.25,
+                timeout=120 + model_size_gb / 0.25,
             )
             if result.returncode == 0:
                 return ngl
@@ -361,7 +433,9 @@ if cli_args.no_download:
 else:
     models_download_process, models_downloaded, download_speeds = (
         download_models_background(
-            model_urls=cli_args.model_urls, models_dir=cli_args.models_dir
+            model_urls=cli_args.model_urls,
+            models_dir=cli_args.models_dir,
+            memory_mb=get_memory_mb(),
         )
     )
 
@@ -373,23 +447,33 @@ def stop_download():
 
 for model_url in cli_args.model_urls:
     model_name = model_url.split("/")[-1]
-    logger.info(f"Benchmarking model {model_name} ...")
+    part_urls = get_part_urls(model_url)
+    part_paths = [get_part_path(part_url, cli_args.models_dir) for part_url in part_urls]
+    logger.info(f"Benchmarking model {model_name} ({len(part_urls)} file(s)) ...")
 
     if cli_args.no_download:
-        if not path.isfile(path.join(cli_args.models_dir, model_name)):
-            logger.error(f"Model {model_name} does not exist and --no-download is set.")
-            sys_exit(EXIT_MODEL_MISSING)
+        for part_path in part_paths:
+            if not path.isfile(part_path):
+                logger.error(f"Model file {part_path} does not exist and --no-download is set.")
+                sys_exit(EXIT_MODEL_MISSING)
+
+    # the sum of all parts: the first part of a split model is tiny
+    model_size_mb = sum(get_part_sizes(part_urls, cli_args.models_dir).values())
+    if not fits_in_memory(model_size_mb, get_memory_mb()):
+        logger.info(too_large_message(model_name, model_size_mb, get_memory_mb()))
+        if cli_args.no_download:
+            sys_exit(EXIT_MODEL_TOO_LARGE)
+        continue
+
     # models are downloaded in the background, so hopefully the model is already downloaded,
     # but if not, we estimate if we can finish downloading it without timing out
-    elif len(download_speeds) and not models_downloaded[model_name].is_set():
-        try:
-            downloaded_file_size = (
-                path.getsize(path.join(cli_args.models_dir, model_name + ".part"))
-                / 1024**2
-            )
-        except FileNotFoundError:
-            downloaded_file_size = 0
-        target_file_size = get_model_url_size(model_url)
+    if not cli_args.no_download and len(download_speeds) and not models_downloaded[model_name].is_set():
+        downloaded_file_size = 0
+        for part_path in part_paths:
+            for file_path in (part_path, part_path + ".part"):
+                if path.exists(file_path):
+                    downloaded_file_size += path.getsize(file_path) / 1024**2
+        target_file_size = model_size_mb
         avg_download_speed = sum(download_speeds.values()) / len(download_speeds)
         remaining_file_size = target_file_size - downloaded_file_size
         # estimate if we can finish downloading the model in time
@@ -411,16 +495,17 @@ for model_url in cli_args.model_urls:
         stop_download()
         sys_exit(0)
 
-    model_path = path.join(cli_args.models_dir, model_name)
+    # llama.cpp loads a split model from its first part and finds the others next to it
+    model_path = part_paths[0]
 
     try:
-        model_size_gb = path.getsize(model_path) / 1024**3
+        model_size_gb = sum(path.getsize(part_path) for part_path in part_paths) / 1024**3
     except FileNotFoundError:
         logger.error(f"Model {model_name} was not downloaded, skipping benchmark.")
         continue
 
     logger.debug(f"Model {model_name} found at {model_path} ({model_size_gb:.2f} GB)")
-    ngl = max_ngl(model_path)
+    ngl = max_ngl(model_path, model_size_gb)
     logger.debug(f"Using ngl {ngl} for model {model_name}")
 
     cmd = COMMAND + ["-m", model_path, "-ngl", str(ngl)]
@@ -534,4 +619,6 @@ for model_url in cli_args.model_urls:
 
     # free the disk for the next models: they are downloaded in the background ahead of the benchmarks
     if not cli_args.keep_models:
-        unlink(model_path)
+        for part_path in part_paths:
+            if path.exists(part_path):
+                unlink(part_path)

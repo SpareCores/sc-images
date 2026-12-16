@@ -83,6 +83,9 @@ measurement has a timeout, and the following rules skip the rest of a run:
 - If the disk has too little free space for a model, only that model is
   skipped, and the run continues with the next one. The next default models
   are larger, so they are skipped too.
+- If the total size of a model's files times 1.2 is more than the RAM plus the
+  memory of the CUDA devices, the model is not downloaded or measured, and the run
+  continues with the next one (see [Memory Check](./usage.md#memory-check)).
 
 All of these paths exit with code 0, so a run with missing results looks like a
 successful run. See

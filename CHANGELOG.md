@@ -13,6 +13,11 @@ Breaking changes:
 
 Improvements:
 
+- `benchmark-llm`: models split into several GGUF files (`-00001-of-00003.gguf`, e.g.
+  Qwen4 35B-A3B) are downloaded, measured and deleted as a whole, given by the URL of
+  their first file, with disk and timeout estimates from the sum of all parts; a model
+  whose total size times 1.2 exceeds the RAM plus the VRAM is skipped before the download
+  (exit code 5 with `--no-download`) (#PR)
 - `resource-tracker`: Resource Tracker 0.1.19 (was 0.1.17) in all images that run their
   workload under it
 - `benchmark-vllm-gpu`, `benchmark-vllm-cpu`, `benchmark-vllm-cpu-avx2`: also published
