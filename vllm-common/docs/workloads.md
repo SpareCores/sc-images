@@ -280,10 +280,6 @@ The `--benchmark-timeout-scale` option takes a whole number, and values below
 - The time limit of each GuideLLM process.
 - With `BENCHMARK_VLLM_AUTOCONFIG=0`, the time limit of each stage.
 
-The 2-hour stop does not scale. A larger value can give each sweep more
-time, but the harness still starts nothing new after 2 hours, and the models
-it has not reached by then do not run.
-
 ## CPU Parallelism
 
 On CPUs, the harness does not run one vLLM worker across the whole host. It
