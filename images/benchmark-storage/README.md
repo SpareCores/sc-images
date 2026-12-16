@@ -55,7 +55,7 @@ limitations:
   demand.
 - **[Partial Preconditioning](./docs/limitations.md#partial-fill):** The
   sequential fill is capped at 300s total. Drives that take longer to fill are
-  only partly filled, which inflates random-write results.
+  only partly filled, which can inflate random-write results.
 - **[Disks in Use Are Read-Only](./docs/limitations.md#read-only-disks):** The
   boot disk and other disks in use get read tests only, on whatever data they
   already hold.

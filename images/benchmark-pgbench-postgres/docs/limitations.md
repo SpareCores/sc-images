@@ -126,7 +126,9 @@ The benchmark uses a dataset of about 303 MiB. On servers with less than
 2 GiB of RAM, `shared_buffers`, which is set to about a quarter of the RAM, is
 smaller than the dataset, and disk reads can add overhead. Production therefore
 runs this benchmark only on servers with at least 2 GiB of RAM, as reported by
-the vendor.
+the vendor. A server sold with 2 GiB reports a little less, so its
+`shared_buffers` is still smaller than the dataset, which then relies on the OS
+page cache as well.
 
 There, the dataset is meant to stay in memory (`shared_buffers` plus the OS
 page cache), so that the disk is not read again after warmup. Because the
@@ -141,7 +143,7 @@ this benchmark, the transaction generates no WAL (Write-Ahead Logging) records.
 ### CPU-Heavy Transactions
 
 In production runs at one client, a transaction takes roughly 200 to 600 ms on
-most server types, with a median of about 400 ms, and over 1 s on small
+most server types, with a median of about 400 ms, and over 1 second on small
 shared-core types. With RTTs of 1 to 5 ms, network time is a small fraction of
 each transaction and does not dominate. Experiments showed that
 lightweight read-only transactions are sensitive to network delay, so the

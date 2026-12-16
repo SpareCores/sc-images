@@ -34,14 +34,10 @@ no resources.
 
 ### Docker Options
 
-The image needs one of the following `docker run` options:
+The image needs the `docker run` option `--privileged`, which gives the
+container access to all host devices, including `/dev/kvm`.
 
-- `--privileged`: gives the container access to all host devices, including
-  `/dev/kvm`.
-- `--device=/dev/kvm`: gives the container access to the host's `/dev/kvm`
-  only.
-
-Without either, `/dev/kvm` does not exist in the container, so `kvm-ok`
+Without it, `/dev/kvm` does not exist in the container, so `kvm-ok`
 reports that and `kvm` is `false`, even on a server that supports KVM.
 
 See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
@@ -135,8 +131,8 @@ April 2024 release. Production records no tool version for this check.
 
 ## References
 
-This image's [Glossary](./docs/references.md) defines its tool, `kvm-ok`.
-The [Spare Cores Glossary](https://docs.sparecores.com/glossary) defines
-common terms, such as KVM, `/dev/kvm`, and `modprobe`.
+The [Spare Cores Glossary](https://docs.sparecores.com/glossary) defines this
+image's terms, such as KVM, `/dev/kvm`, `kvm-ok`, and `modprobe`, so this
+image's [Glossary](./docs/references.md) has no entries of its own.
 
 See this image's [changelog](./CHANGELOG.md) for its history.

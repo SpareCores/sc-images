@@ -17,8 +17,9 @@ Each run of the [harness](../benchmark.py) goes through the following steps:
    number of [GPU layers](#gpu-layers) (CUDA build only), and then runs
    [prompt processing](#prompt-processing) and
    [text generation](#text-generation), each over increasing token counts.
-   Then it deletes the model file.
-4. On exit, it deletes every `.gguf` and `.part` file in `--models-dir`; see
+   Then it deletes the model file, unless `--keep-models` is passed.
+4. On exit, it deletes every `.gguf` and `.part` file in `--models-dir`,
+   unless `--keep-models` is passed; see
    [Model Downloads and Disk Space](./usage.md#model-downloads-and-disk-space).
 
 Each measurement of one model, task, and token count runs as a separate

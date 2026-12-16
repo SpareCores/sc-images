@@ -143,9 +143,11 @@ Standalone mode starts the local server and needs or recommends these
 - `--ulimit nofile=1048576`: required, also for `io_uring`. Without it, the
   server fails to start with too many open files.
 - `--ulimit memlock=-1`: recommended. It lifts the locked-memory limit
-  (`memlock`) for huge pages and `io_uring`. The server also started without it in a local test.
-- `--privileged`: recommended. It lets the harness start `postgres` at a higher
-  priority (`nice -n -20`); without it, the server runs at normal priority.
+  (`memlock`) for huge pages and `io_uring`. The server also started without
+  it in a local test.
+- `--privileged` (or `--cap-add=SYS_NICE`): recommended. It lets the harness
+  start `postgres` at a higher priority (`nice -n -20`); without it, the server
+  runs at normal priority.
 
 When the required options are missing, the server does not start. After 120
 seconds, the run fails with

@@ -107,8 +107,8 @@ PostgreSQL's default `max_connections` is 100, unless `initdb` lowers it for
 the host's kernel limits. A value of 100 leaves room for 50 clients. The
 default points are 1, half the vCPU count, the vCPU count, and twice the vCPU
 count. The benchmark therefore drops every point above 50: twice the vCPU
-count on servers with more than 25 vCPUs, and the vCPU count on servers with
-more than 50 vCPUs.
+count on servers with more than 25 vCPUs, the vCPU count on servers with more
+than 50 vCPUs, and half the vCPU count on servers with 102 or more vCPUs.
 
 For a server with 96 vCPUs, the following command raises `max_connections` to
 242 (2 × 96 + 50):
