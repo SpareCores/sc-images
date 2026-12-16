@@ -199,6 +199,12 @@ this benchmark gave up the 70B model's download at
 See the [LLM inference speed](https://sparecores.com/article/llm-inference-speed)
 article for the methodology and results in more detail.
 
+## Model Files
+
+Every model uses the plain `Q4_K_M` quantization. See
+[Quantization](./docs/quantization.md) for why, and for how we quantize the
+models that have no upstream plain `Q4_K_M` file, such as Gemma 4 26B-A4B.
+
 ## References
 
 This image's [Glossary](./docs/references.md) defines its own terms.
