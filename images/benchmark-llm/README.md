@@ -26,7 +26,7 @@ We needed one method that could run on every server type, from hosts with less
 than 1 GB of RAM to hosts with terabytes of memory, hundreds of CPU cores, and
 several GPUs. We chose llama.cpp because it runs inference on both CPUs and
 GPUs with minimal tuning. The project also publishes container images for
-AMD64 and Arm64 and a CUDA build, and it includes the configurable
+AMD64 and Arm64, as well as a CUDA build. It includes the configurable
 `llama-bench` tool.
 
 For a single user, llama.cpp is often the fastest self-hosted option, so

@@ -39,9 +39,9 @@ The head counts above are fallbacks: the harness reads each model's head count
 from its `config.json` on Hugging Face first.
 
 The `llama-70b-awq` model is 4-bit quantized with AWQ. It can use tensor
-parallelism, and it runs on GPUs only, so five default models run on CPUs. On CPUs,
-`--models llama-70b-awq` skips the model without a log line; with no other
-model, the run exits with code 1.
+parallelism, and it runs on GPUs only, so five default models run on CPUs. On
+CPUs, `--models llama-70b-awq` skips the model without a log line; with no
+other model, the run exits with code 1.
 
 The `--models` option replaces this list with Hugging Face model IDs or the
 short names above, or the short name of a model outside the default list:
@@ -477,9 +477,10 @@ needs on each GPU, without downloading the weights:
 With pipeline parallelism, each stage holds ceil(layers / stages) of the
 model's layers, without the embedding and the output layer (LM head, the
 language model head); vLLM gives the remainder layers to the front stages.
-The heaviest stage also counts the embedding and the LM head, as the first and the last stage each hold one;
-a model that ties the two, sharing one weight matrix, counts it once. Without
-pipeline parallelism, the stage is the whole model.
+The heaviest stage also counts the embedding and the LM head, as the first
+and the last stage each hold one; a model that ties the two, sharing one
+weight matrix, counts it once. Without pipeline parallelism, the stage is the
+whole model.
 
 A model that does not fit is skipped, and the run continues with the next one.
 Before each workload, the same check runs with the workload's context length,

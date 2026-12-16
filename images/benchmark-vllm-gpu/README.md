@@ -84,7 +84,7 @@ see the manual's [Exit Codes](../../vllm-common/docs/usage.md#exit-codes):
 Before a run, to check that the container sees the GPUs and to see which models
 fit, start the image with `--plan-only`, which launches no vLLM server:
 
-```sh
+```bash
 docker run --rm --gpus all -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-gpu:main --plan-only
 ```
 

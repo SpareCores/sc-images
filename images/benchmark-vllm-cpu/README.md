@@ -1,11 +1,11 @@
 # vLLM CPU
 
 This benchmark measures how fast AMD64 and Arm64 CPUs serve LLMs under many
-concurrent requests. It is one of the two CPU images of the vLLM benchmarks, with
-[`benchmark-vllm-cpu-avx2`](../benchmark-vllm-cpu-avx2/README.md). It starts
-each [default model](../../vllm-common/docs/workloads.md#models) that runs on
-CPUs in a vLLM server (`vllm serve`) and sends synthetic requests to it with
-GuideLLM, from one request at a time up to peak load.
+concurrent requests. It is one of the two CPU images of the vLLM benchmarks,
+with [`benchmark-vllm-cpu-avx2`](../benchmark-vllm-cpu-avx2/README.md). It
+starts each [default model](../../vllm-common/docs/workloads.md#models) that
+runs on CPUs in a vLLM server (`vllm serve`) and sends synthetic requests to
+it with GuideLLM, from one request at a time up to peak load.
 
 The [vLLM family manual](../../vllm-common/README.md) describes the
 methodology, settings, and output that all vLLM benchmarks share, and this
@@ -87,7 +87,7 @@ vLLM 0.27.1 and also has a variant for each architecture.
 
 On AMD64, vLLM 0.27.1 ships three builds of the vLLM CPU extension: one for
 AVX-512 with AMX (Advanced Matrix Extensions), one for AVX-512, and one for
-AVX2. At startup, vLLM loads one of them, chosen by the following CPU flags
+AVX2. At startup, vLLM loads one of them, chosen by the CPU flags as follows
 ([`cpu.py`](https://github.com/vllm-project/vllm/blob/v0.27.1/vllm/platforms/cpu.py#L435-L454)):
 
 - the AVX-512 with AMX build on CPUs with the `avx512_bf16` flag
