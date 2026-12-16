@@ -38,9 +38,9 @@ The `gemma-2b` and `llama-8b` models are gated models; see
 The head counts above are fallbacks: the harness reads each model's head count
 from its `config.json` on Hugging Face first.
 
-The `llama-70b-awq` model is 4-bit quantized with AWQ. It can use tensor
-parallelism, and it runs on GPUs only, so five default models run on CPUs. On
-CPUs, `--models llama-70b-awq` skips the model without a log line; with no
+The `llama-70b-awq` model is 4-bit quantized with AWQ (Activation-aware
+Weight Quantization). It can use tensor parallelism, and it runs on GPUs only,
+so five default models run on CPUs. On CPUs, `--models llama-70b-awq` skips the model without a log line; with no
 other model, the run exits with code 1.
 
 The `--models` option replaces this list with Hugging Face model IDs or the
@@ -471,7 +471,7 @@ needs on each GPU, without downloading the weights:
   GPU. `VLLM_GPU_MEMORY_UTILIZATION` overrides it.
   - **Formula:** `1 - 3 GiB / memory of the smallest GPU`, rounded down to 2
     decimals, at most 0.92 and at least 0.5.
-  - **Examples:** 0.86 on an L4 (22.04 GiB) or an A10G (22.5 GiB), 0.90 on an
+  - **Examples:** 0.86 on an L4 (22.04 GiB) or an A10G (22.06 GiB), 0.90 on an
     RTX PRO 4500 (31.9 GiB), and 0.92 on 48 GB and larger GPUs.
 
 With pipeline parallelism, each stage holds ceil(layers / stages) of the
@@ -488,7 +488,7 @@ and a workload that does not fit is skipped. If the Hugging Face metadata
 cannot be read and `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is unset, the
 model is skipped.
 
-For example, on the `g5.16xlarge`, whose A10G GPU has 22.5 GiB of memory,
+For example, on the `g5.16xlarge`, whose A10G GPU has 22.06 GiB of memory,
 `phi-4` and `llama-70b` were skipped for insufficient memory, before
 `llama-70b-awq` replaced `llama-70b` among the default models
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/95d4c602fdfb4592d14679eb59410e411849876c/data/aws/g5.16xlarge/0/vllm/stderr)).
@@ -512,13 +512,11 @@ Two server types can therefore serve the same model in different data types.
 An AMD64 CPU without AVX-512 has no `avx512_bf16` flag, so it runs the models
 in float32, which takes 4 bytes per weight, twice as many as bfloat16. Such a
 host can fit fewer models than a host with the same memory that supports
-bfloat16. float32 also takes twice the memory per token in the key-value cache,
-so the memory cap on `max_num_seqs` is lower, and a model can serve fewer
-requests at once than on a host that supports bfloat16.
+bfloat16.
 
 The harness does not fall back to float16: on AWS Graviton2 CPUs, which lack
 `bf16`, the vLLM server hangs with float16, as recorded in the
-[harness](../benchmark.py#L1344).
+[harness](../benchmark.py#L1461-L1470).
 
 On GPUs, the harness does not pass `--dtype`, so vLLM picks the data type.
 
