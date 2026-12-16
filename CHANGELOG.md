@@ -25,6 +25,11 @@ Improvements:
 
 Fixes:
 
+- `fetcher`: `hf download` (xet) no longer gets the Pod OOM-killed on large models: xet's
+  concurrency is fixed at 32 with 256/128/512 MB buffers, `TOKIO_WORKER_THREADS=8` and
+  `MALLOC_ARENA_MAX=2` (`hf_xet` pinned to 1.8.2); 0.5-0.7 GiB anonymous memory for any file size
+  at 550-780 MB/s on AWS (DEV-1269). The buffers trade a little memory for speed: smaller ones
+  were 17x slower on 42 GB files.
 - `benchmark-passmark`: installs PassMark 11.0 build 1004 from archives kept in the
   image directory instead of downloading the latest release from `passmark.com` (the
   download URL returned 404); same build as the results since January 2026, so scores
