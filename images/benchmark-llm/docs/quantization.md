@@ -85,9 +85,15 @@ The script does the following:
 5. **Checksum** the file (SHA-256 and size), and write the `SHA256SUMS` and
    `README.txt` files.
 6. **Upload** all three files with `Content-Type: application/octet-stream`
-   (`text/plain` for the two small files) when AWS credentials are in the
-   environment. Use short-lived credentials that can only write under
-   `models/` of the CDN bucket (`sc-cdn-cae3awai`).
+   (`text/plain` for the two small files) when the script runs with `UPLOAD=1`.
+   It uses the AWS credentials of the environment or the profile in `~/.aws`
+   (`AWS_PROFILE`, including SSO), checks them before the quantization starts, and
+   stops if the object already exists. Use short-lived credentials that can only
+   write under `models/` of the CDN bucket (`sc-cdn-cae3awai`). Without
+   `UPLOAD=1`, the script ends with a message that nothing was uploaded.
+
+   The `README.txt` records the digests of the llama.cpp and AWS CLI images.
+   Only `transformers` is pinned: `pip` resolves its dependencies when the script runs.
 
 The published URL is immutable: the directory name holds the build and the
 first 12 hexadecimal digits of the SHA-256, so a new file never replaces an old
@@ -98,12 +104,11 @@ models/gguf/<model>/llama-<build>/<first 12 hex of sha256>/<file>.gguf
 ```
 
 After the upload, check that the CDN serves the file with the right
-`Content-Length` and the range requests that `benchmark.py` can use, and that
-the downloaded bytes match the checksum:
+`Content-Length` (`benchmark.py` reads it with a HEAD request) and that the
+downloaded bytes match the checksum:
 
 ```bash
 curl -I <url>
-curl -r 0-15 <url> | head -c 4    # prints GGUF
 curl <url> | sha256sum
 ```
 

@@ -201,9 +201,12 @@ article for the methodology and results in more detail.
 
 ## Model Files
 
-Every model uses the plain `Q4_K_M` quantization. See
-[Quantization](./docs/quantization.md) for why, and for how we quantize the
-models that have no upstream plain `Q4_K_M` file, such as Gemma 4 26B-A4B.
+The newer models (Qwen3.5, Gemma 4, Qwen4 and Llama 3.3 70B) use the plain
+`Q4_K_M` quantization; the older default models keep the files listed in
+[Models](./docs/workloads.md#models), for example Phi-4 uses Microsoft's own 4-bit
+`q4` file. See [Quantization](./docs/quantization.md) for why, and for how we
+quantize the models that have no upstream plain `Q4_K_M` file, such as Gemma 4
+26B-A4B.
 
 ## References
 

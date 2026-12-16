@@ -38,9 +38,12 @@ smallest to largest. The file sizes are approximate:
 | Llama-3.3-Instruct | 70B | `Q4_K_M` | \~42 GB | [GGUF](https://huggingface.co/unsloth/Llama-3.3-70B-Instruct-GGUF/resolve/7bcd751e48e909680bd2168359dcf7fb53b12da8/Llama-3.3-70B-Instruct-Q4_K_M.gguf) |
 
 Each URL is pinned to a commit of its Hugging Face repository, so every run
-downloads the same files. Models without an upstream plain `Q4_K_M` file are
-quantized by us; see [Quantization](./quantization.md). The order matters: a model that fails its first
+downloads the same files. The order matters: a model that fails its first
 measurement stops the run and skips all larger models.
+
+Newer models that have no upstream plain `Q4_K_M` file, such as Gemma 4 26B-A4B, are
+not in this list: we quantize them ourselves and host them on the Spare Cores CDN; see
+[Quantization](./quantization.md).
 
 ## Prompt Processing
 
