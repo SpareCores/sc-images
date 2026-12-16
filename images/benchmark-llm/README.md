@@ -108,7 +108,8 @@ defaults:
 
 - `--model-urls` replaces the default model list with URLs of GGUF (GGML
   Universal File) model files, separated by spaces and ordered from smallest to
-  largest.
+  largest. A model split into several files is given by the URL of its first
+  file (`-00001-of-00003.gguf`).
 - `--models-dir` sets the download and cache directory (default: `/models`).
 - `--benchmark-timeout-scale` multiplies every per-scenario timeout by an
   integer (default: 1).
@@ -145,7 +146,8 @@ tokens at 7.71 tokens/s
 <!-- embed -->
 [LLM Prompt Processing of m7i.2xlarge](https://sparecores.com/embed/server/aws/m7i.2xlarge/llm_prompt)
 
-The process exits with code 0 even when it skipped models or token counts, so
+The process exits with code 0 even when it skipped models or token counts (with
+`--no-download`, see the [options](./docs/usage.md#options) for exit codes 3 to 5), so
 check which lines are present, and the reasons logged to stderr. On `SIGINT` or
 `SIGTERM`, it exits with code 128 plus the signal number. Resource usage is
 recorded with `resource-tracker`, which

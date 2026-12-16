@@ -12,7 +12,9 @@ Each run of the [harness](../benchmark.py) goes through the following steps:
    [GPU Run](./usage.md#gpu-run).
 2. It starts downloading all models in one background process, at low
    priority (`nice 19`), one after another in list order. Model files already
-   in `--models-dir` are reused.
+   in `--models-dir` are reused. A model that does not fit in RAM + VRAM is
+   not downloaded (see [Memory Check](./usage.md#memory-check)), and a split
+   model is downloaded as all of its files (see [Split Models](./usage.md#split-models)).
 3. For each model, in list order, it waits for the model's download, finds the
    number of [GPU layers](#gpu-layers) (CUDA build only), and then runs
    [prompt processing](#prompt-processing) and
@@ -88,7 +90,7 @@ count, and the expected speed for that task and token count:
 timeout = round((model_GiB / 0.25 + 1 + 5 × tokens / expected_speed) × scale)
 ```
 
-The `model_GiB` variable is the model file's size in GiB. The formula allows 4
+The `model_GiB` variable is the model's size in GiB: the sum of all files of a split model. The formula allows 4
 seconds per GiB to load the model, 1 second of overhead, and five repetitions
 at the expected speed. The `scale` variable is the value of
 `--benchmark-timeout-scale` (default: 1). The expected speeds rise with the
