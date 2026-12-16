@@ -40,8 +40,8 @@ from its `config.json` on Hugging Face first.
 
 The `llama-70b-awq` model is 4-bit quantized with AWQ (Activation-aware
 Weight Quantization). It can use tensor parallelism, and it runs on GPUs only,
-so five default models run on CPUs. On CPUs, `--models llama-70b-awq` skips the model without a log line; with no
-other model, the run exits with code 1.
+so five default models run on CPUs. On CPUs, `--models llama-70b-awq` skips
+the model without a log line; with no other model, the run exits with code 1.
 
 The `--models` option replaces this list with Hugging Face model IDs or the
 short names above, or the short name of a model outside the default list:

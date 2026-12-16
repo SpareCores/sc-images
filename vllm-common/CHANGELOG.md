@@ -40,8 +40,8 @@ the harness runs no disk check, weight download, or cache deletion, and exits
 with code 3 when a model stops the ladder. `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC`
 fixes the time budget of each model and workload run. With
 `--probe-only --plan-only`, a started probe server is followed by one JSON line
-with that budget and the models that cannot run on the host. Production uses them to
-run each model in its own container.
+with that budget and the models that cannot run on the host. Production uses
+them to run each model in its own container.
 
 ## December 3, 2026: `--models-dir` removed
 
