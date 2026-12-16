@@ -31,7 +31,7 @@ on GPUs. In addition, `benchmark-vllm-gpu` has the following limitations:
   newer (the Ampere generation or later). If no GPU is visible or the GPUs are
   older, it exits with code 1.
 - **Arm64 Untested:** The Arm64 variant of the image is built but has not run
-  in production.
+  in production as of December 2026.
 
 ## Usage
 
@@ -74,12 +74,10 @@ see the manual's [Exit Codes](../../vllm-common/docs/usage.md#exit-codes):
 - **Compute capability below 8.0:** This benchmark logs an error at startup.
   On a T4G, the error starts with
   `GPU compute capability (7, 5) is below 8.0 required by benchmark-vllm-gpu`.
-- **No visible GPU or unreadable compute capability:** The capability check
-  passes, but the later
-  [GPU memory check](../../vllm-common/docs/workloads.md#gpu-memory-fit)
-  rejects every model, so this benchmark logs each one as skipped for
-  insufficient memory. No GPU is visible, for example, when `docker run` has
-  no `--gpus` option.
+- **No visible GPU or unreadable compute capability:** Every model is skipped
+  for insufficient memory: the capability check passes, but the later
+  [GPU memory check](../../vllm-common/docs/workloads.md#gpu-memory-fit) fails,
+  as when `docker run` has no `--gpus` option.
 
 Before a run, to check that the container sees the GPUs and to see which models
 fit, start the image with `--plan-only`, which launches no vLLM server:

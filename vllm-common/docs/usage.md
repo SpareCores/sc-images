@@ -97,7 +97,7 @@ changed the GPU runs:
 | AWS [`g5.16xlarge`](https://sparecores.com/server/aws/g5.16xlarge), one NVIDIA A10G GPU | `benchmark-vllm-gpu` | 1 hour 14 minutes ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/95d4c602fdfb4592d14679eb59410e411849876c/data/aws/g5.16xlarge/0/vllm/meta.json)) |
 | UpCloud [`GPU-32xCPU-384GB-3xL40S`](https://sparecores.com/server/upcloud/GPU-32xCPU-384GB-3xL40S), three NVIDIA L40S GPUs | `benchmark-vllm-gpu` | 1 hour 40 minutes ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/95d4c602fdfb4592d14679eb59410e411849876c/data/upcloud/GPU-32xCPU-384GB-3xL40S/0/vllm/meta.json)) |
 
-The `--benchmark-timeout-scale` option takes a whole number of one or more, and
+The `--benchmark-timeout-scale` option takes a whole number of 1 or more, and
 extends the time limit of each GuideLLM process and of each sweep, up to 240
 seconds per sweep before the latency probe on GPUs; see
 [Time Budget](./workloads.md#time-budget). With `BENCHMARK_VLLM_AUTOCONFIG=0`,

@@ -122,7 +122,7 @@ for all options and defaults:
 - `SC_DB_HOST`, `SC_DB_PORT`, `SC_DB_USER`, and `SC_DB_PASSWORD` configure a
   remote connection; leave `SC_DB_PORT` and `SC_DB_USER` unset in standalone
   mode, where `SC_DB_PASSWORD` becomes the local server's `POSTGRES_PASSWORD`,
-  so any value works.
+  so any non-empty value works.
 - `SC_DB_SSLMODE` sets the SSL (Secure Sockets Layer) mode for the dataset
   restore and dump connections and for the connection that drops and recreates
   the benchmark database. The `pgbench` tool, the `psql` setup, and the `SHOW`

@@ -280,6 +280,10 @@ The `--benchmark-timeout-scale` option takes a whole number, and values below
 - The time limit of each GuideLLM process.
 - With `BENCHMARK_VLLM_AUTOCONFIG=0`, the time limit of each stage.
 
+The 2-hour stop does not scale. A larger value can give each sweep more
+time, but the harness still starts nothing new after 2 hours, and the models
+it has not reached by then do not run.
+
 ## CPU Parallelism
 
 On CPUs, the harness does not run one vLLM worker across the whole host. It
@@ -349,7 +353,7 @@ as follows:
   weights plus the key-value cache of 16 full-context sequences (see
   [GPU Memory Fit](#gpu-memory-fit)). The 16 sequences match the lower bound
   of the `max_num_seqs` value that the harness computes for GPUs at a context
-  length of 2048 tokens and records in `tuning`.
+  length of 2,048 tokens and records in `tuning`.
 - **Choice:** the harness takes the first layout that meets one of the
   following conditions, checked in order:
 
@@ -403,8 +407,8 @@ For example, the harness picks the following layouts:
 - **Four 32 GB GPUs:** `phi-4` (40 attention heads, 10 key-value heads) leaves
   less than one sequence of room on one GPU, and 4 does not divide 10, so it
   runs as two replicas with a tensor-parallel size of 2.
-- **Eight 24 GB GPUs with an 8192-token context:** a tensor-parallel size of 5
-  fits `phi-4` well but would leave three GPUs idle, so it runs as two
+- **Eight 24 GB GPUs with a context of 8,192 tokens:** a tensor-parallel size
+  of 5 fits `phi-4` well but would leave three GPUs idle, so it runs as two
   replicas of tensor-parallel size 2 times two pipeline stages.
 - **Three 16 GB GPUs:** no tensor-parallel size fits `phi-4`, so it runs with
   `--pipeline-parallel-size 3`.

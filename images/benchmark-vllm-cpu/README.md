@@ -44,10 +44,8 @@ The results of this benchmark share the
 on CPUs. In addition, `benchmark-vllm-cpu` has the following limitation:
 
 - **[No AVX2 Check](#requirements-and-versions):** On AMD64 CPUs without AVX2,
-  vLLM 0.27.1 loads its AVX2 build anyway. Such CPUs are not supported,
-  although the server can still start on them. This benchmark does not check
-  for AVX2, but its stderr log has the line `cpu_flag_avx2=yes` when the CPU
-  has the flag. To check before a run, look for that line in the stderr of a
+  vLLM 0.27.1 loads its AVX2 build anyway, and such CPUs are not supported.
+  To check before a run, look for `cpu_flag_avx2=yes` in the stderr of a
   [`--plan-only` run](../../vllm-common/docs/usage.md#plan-and-probe-modes).
 
 ## Usage

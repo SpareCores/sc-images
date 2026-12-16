@@ -26,8 +26,8 @@ We needed one method that could run on every server type, from hosts with less
 than 1 GB of RAM to hosts with terabytes of memory, hundreds of CPU cores, and
 several GPUs. We chose llama.cpp because it runs inference on both CPUs and
 GPUs with minimal tuning. The project also publishes container images for
-AMD64 and Arm64, as well as a CUDA build. It includes the configurable
-`llama-bench` tool.
+AMD64 and Arm64, as well as a CUDA build. The llama.cpp project includes the
+configurable `llama-bench` tool.
 
 For a single user, llama.cpp is often the fastest self-hosted option, so
 this benchmark measures one request stream at a time. For shared serving
@@ -58,11 +58,9 @@ Note the following limitations:
   `--no-download` still exits with code 0. The Navigator shows "no data" for
   the skipped results.
 - **[Downloads and Disk Space](./docs/limitations.md#downloads-and-disk-space):**
-  Without `--no-download`, the models are downloaded during the run, so a slow
-  download can skip the largest models, even on a fast server. A model is also
-  skipped if the disk has too little free space for it. In production, a model
-  can still be missing when its download times out, fails, or finds too little
-  disk space.
+  Without `--no-download`, the models are downloaded during the run. A slow,
+  failed, or timed-out download, or too little free disk space, can skip a
+  model, even on a fast server and in production.
 
 ## Usage
 
