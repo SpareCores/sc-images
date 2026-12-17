@@ -140,7 +140,8 @@ The following options run part of the harness only:
   line on stdout for the Inspector's setup step (see
   [Production Setup](#production-setup)); a manual run does not need this
   line. In this line, `env` holds `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC`, the
-  per-run budget computed for the full model list, and `skip` maps the model
+  per-run budget computed for the full model list (with
+  `BENCHMARK_VLLM_AUTOCONFIG=0`, `env` is empty), and `skip` maps the model
   IDs that cannot run on the host (unsupported host type or insufficient
   memory) to the reason.
 
@@ -157,7 +158,7 @@ GPU runs, or read differently on each:
 | `avx2_only_image` | `true` only when `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` is set, as in [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md) | Describes CPU runs; ignore it |
 | `tensor_parallel`, `data_parallel` | The model's split across the NUMA nodes; see [CPU Parallelism](./workloads.md#cpu-parallelism) | The model's split across the GPUs; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
 | `pipeline_parallel` | Always 1 | The number of pipeline stages of one replica: 1 unless tensor parallelism alone does not fit or would leave GPUs idle. For the non-default `llama-70b`, the smallest stage count that fits |
-| `idle_gpus` | `null` | The number of GPUs left unused because they are too few for another replica |
+| `idle_gpus` | `null` | The number of GPUs the layout leaves unused. Without a `BENCHMARK_VLLM_GPU_DP` override, they are too few for another replica |
 | `kv_headroom_sequences` | `null` | The number of full-context sequences that fit in the key-value cache of one replica, next to the weights |
 | `layout_choice` | `null` | How the harness chose the layout; see the values below this table |
 | `omp_threads_bind` | The CPUs of each vLLM worker, separated by vertical bars, such as `0-15\|16-31\|32-46` for three workers | `null` |

@@ -57,9 +57,12 @@ CI reads `VLLM_VERSION` and `GUIDELLM_VERSION` from the files in
 files. The `benchmark-vllm-cpu-avx2` image takes its vLLM version from its
 base image, which `vllm-cpu-base-avx2` builds from the same
 `VLLM_VERSION` file. On a maintenance branch
-(`tag/benchmark-vllm-cpu-avx2/<TAG>`), CI does not rebuild the base: set
-`VLLM_CPU_BASE_AMD64` to `ghcr.io/sparecores/vllm-cpu-base-avx2:<TAG>-amd64`
-in the branch's `Dockerfile`, or the build uses the base's current `main`; see
+(`tag/benchmark-vllm-cpu-avx2/<TAG>`), CI does not rebuild the base: in the
+branch's `Dockerfile`, set `VLLM_CPU_BASE_AMD64` to the base image that the
+frozen tag was built from, pinned by digest
+(`ghcr.io/sparecores/vllm-cpu-base-avx2@sha256:<digest>`), or the build uses
+the base's current `main`. A base tag such as `:<TAG>-amd64` is not enough: the
+two images' `TAG` files can differ, and a tag can still follow `main`; see
 [Fixing a Frozen Tag](../../docs/ci.md#fixing-a-frozen-tag).
 
 To build an image locally, run the following command from the root of the

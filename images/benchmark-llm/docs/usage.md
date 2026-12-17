@@ -55,8 +55,9 @@ fit on the GPUs; see [GPU Layers](./workloads.md#gpu-layers).
 ## Model Downloads and Disk Space
 
 This benchmark downloads models from Hugging Face while it runs. It needs
-network access to `huggingface.co`, unless the files are already in
-`--models-dir` (default: `/models`). Downloads run one at a time in the
+network access to `huggingface.co` and to the download hosts it redirects to,
+which can change, unless the files are already in `--models-dir` (default:
+`/models`). Downloads run one at a time in the
 background while this benchmark measures models that have already finished
 downloading. Each file is first saved as `<file>.part` and renamed when the
 download completes.
@@ -87,8 +88,8 @@ this benchmark reads the file size from Hugging Face and skips the model if the
 free space in `--models-dir` is less than (file size × 1.1) + 20 GiB. It checks
 once per model when that model's background download starts, while earlier
 models can still be on disk awaiting measurement. With less than about 20 GiB
-free, it skips every model, logging each skip, and exits with code 0 and an
-empty `results.jsonl`.
+free, it skips every model that is not already in `--models-dir`, logging each
+skip. If none is, it exits with code 0 and an empty `results.jsonl`.
 
 The `--download-timeout` option (default: 900s) limits the wait for each
 model. Once at least one download has finished, this benchmark also estimates

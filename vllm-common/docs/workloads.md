@@ -82,8 +82,17 @@ Then it runs the following steps for each workload:
 6. Stops the server: it sends `SIGTERM` to the server's process group, and
    `SIGKILL` after 30 seconds.
 
+With [`BENCHMARK_VLLM_PER_WORKLOAD_SERVER`](./usage.md#environment-variables)
+off (the default of [legacy runs](#legacy-settings)), the harness instead
+starts one server per model, at the context length of its longest workload,
+runs all workloads on it, and stops it after the last one.
+
 After the model's runs, the harness deletes the model's cache from `/models`,
 even when the model failed.
+
+With `BENCHMARK_VLLM_KEEP_MODELS=1`, an external fetcher owns the model files,
+so the harness skips the disk check, the download in step 3, and the cache
+deletion; see [Environment Variables](./usage.md#environment-variables).
 
 The following rules skip models or stop the run early:
 
@@ -465,22 +474,23 @@ needs on each GPU, without downloading the weights:
 - A model fits when every GPU it uses has that much memory, both within the
   memory fraction of its total memory and within 95% of its free memory. The
   check applies to each GPU on its own, not to the total memory of all GPUs.
-- The memory fraction, also the vLLM `--gpu-memory-utilization`, is the share
-  that leaves 3 GiB of the smallest GPU free, as vLLM needs that memory for
-  the CUDA context, NCCL, and graph buffers. One fraction applies to every
-  GPU. `VLLM_GPU_MEMORY_UTILIZATION` overrides it.
+- The memory fraction, also the vLLM `--gpu-memory-utilization`, aims to
+  leave 3 GiB of the smallest GPU free, as vLLM needs that memory for the CUDA
+  context, NCCL, and graph buffers. The bounds in the formula change that at
+  both ends: a 4 GiB GPU keeps 2 GiB free, and an 80 GiB GPU 6.4 GiB. One
+  fraction applies to every GPU. `VLLM_GPU_MEMORY_UTILIZATION` overrides it.
   - **Formula:** `1 - 3 GiB / memory of the smallest GPU`, rounded down to 2
     decimals, at most 0.92 and at least 0.5.
   - **Examples:** 0.86 on an L4 (22.04 GiB) or an A10G (22.06 GiB), 0.90 on an
     RTX PRO 4500 (31.9 GiB), and 0.92 on 48 GB and larger GPUs.
 
-With pipeline parallelism, each stage holds ceil(layers / stages) of the
-model's layers, without the embedding and the output layer (LM head, the
-language model head); vLLM gives the remainder layers to the front stages.
-The heaviest stage also counts the embedding and the LM head, as the first
-and the last stage each hold one; a model that ties the two, sharing one
-weight matrix, counts it once. Without pipeline parallelism, the stage is the
-whole model.
+With pipeline parallelism, the harness estimates the heaviest stage as
+ceil(layers / stages) of the model's layers, without the embedding and the
+output layer (LM head, the language model head), plus both the embedding and
+the LM head; a model that ties the two, sharing one weight matrix, counts it
+once. The estimate is conservative: no stage holds more layers than that, and
+the first and the last stage each hold only one of the two matrices. Without
+pipeline parallelism, the stage is the whole model.
 
 A model that does not fit is skipped, and the run continues with the next one.
 Before each workload, the same check runs with the workload's context length,

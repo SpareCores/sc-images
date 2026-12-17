@@ -96,7 +96,8 @@ image:
   - **Never on CPUs:** the 4-bit `llama-70b-awq` model and the
     [`long`](./docs/workloads.md#prompt-and-output-lengths) workload.
   - **Exit code:** the run still exits with code 0 as long as another model or
-    workload wrote results.
+    workload wrote results, except with `BENCHMARK_VLLM_KEEP_MODELS=1`; see
+    [Exit Codes](./docs/usage.md#exit-codes).
 - **[No Failed-Request Count](./docs/usage.md#output-fields):** The lines do
   not record how many requests failed. Their scores cover the successful
   requests where GuideLLM gives separate statistics for them, and all requests
