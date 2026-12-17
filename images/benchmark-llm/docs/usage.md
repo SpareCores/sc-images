@@ -124,6 +124,10 @@ and exits with code 128 plus the signal number.
 
 ## Run Duration
 
+Before the GPU layer probe and the measurements, this benchmark reads each model
+once to fill the page cache, and logs the duration and speed of that read. It also logs
+the RAM + VRAM total of the memory check for every model, including those that fit.
+
 Run time depends on the download speed, on the server's speed, and on how many
 models and token counts fit in their timeouts; see
 [Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops). Sample

@@ -25,6 +25,10 @@ basicConfig(
 )
 logger = getLogger("benchmark")
 
+WARMUP_CHUNK_BYTES = 16 * 1024**2
+WARMUP_MIN_MB_PER_SEC = 25  # the warm-up timeout assumes at least this disk speed
+WARMUP_MIN_TIMEOUT = 120  # seconds
+
 cli_parser = ArgumentParser(description="Benchmark LLM model inference speed")
 cli_parser.add_argument(
     "--version",
@@ -416,6 +420,36 @@ def list_models(models_dir: str):
     ]
 
 
+def warm_page_cache(part_paths: list[str]):
+    """Read all files of a model once, so that llama-bench loads it from the page cache and its
+    timeouts measure compute, not a cold disk (e.g. a file the fetcher wrote under a memory limit).
+    Never fails the run: on a timeout or an error it warns and the benchmarks continue."""
+    size_mb = read_mb = 0.0
+    start = time()
+    try:
+        size_mb = sum(path.getsize(part_path) for part_path in part_paths) / 1024**2
+        timeout = max(WARMUP_MIN_TIMEOUT, size_mb / WARMUP_MIN_MB_PER_SEC)
+        for part_path in part_paths:
+            with open(part_path, "rb") as f:
+                while chunk := f.read(WARMUP_CHUNK_BYTES):
+                    read_mb += len(chunk) / 1024**2
+                    if time() - start > timeout:
+                        raise TimeoutError(f"more than {timeout:.0f} sec")
+    except (OSError, TimeoutError) as e:
+        logger.warning(
+            f"Reading the model into the page cache stopped after {read_mb:.2f} of {size_mb:.2f} MB ({e}), "
+            "continuing with the usual benchmark timeouts."
+        )
+        return
+    duration = time() - start
+    speed = read_mb / duration if duration > 0 else float("inf")
+    logger.info(
+        f"Read {read_mb:.2f} MB of the model into the page cache in {duration:.2f} sec ({speed:.2f} MB/s)"
+    )
+    if speed < WARMUP_MIN_MB_PER_SEC:
+        logger.warning(f"The disk is slow ({speed:.2f} MB/s), the first measurements may time out.")
+
+
 def max_ngl(model: str, model_size_gb: float):
     """Find max ngl that doesn't fail so that we can offload as many layers as possible."""
     if not cuda_available():
@@ -504,7 +538,12 @@ for model_url in cli_args.model_urls:
     model_size_mb = get_model_size(get_part_sizes(part_urls, cli_args.models_dir))
     if model_size_mb is None:
         logger.warning(f"The size of model {model_name} is unknown, skipping the memory and the download time checks.")
-    elif not fits_in_memory(model_size_mb, get_memory_mb()):
+    else:
+        logger.info(
+            f"Model {model_name}: {model_size_mb:.2f} MB in total, {get_memory_mb():.2f} MB RAM + VRAM "
+            f"available for the fit check ({MODEL_MEMORY_FACTOR}x its size needed)"
+        )
+    if model_size_mb is not None and not fits_in_memory(model_size_mb, get_memory_mb()):
         logger.info(too_large_message(model_name, model_size_mb, get_memory_mb()))
         remove_model_parts(part_paths)
         if cli_args.no_download:
@@ -557,6 +596,7 @@ for model_url in cli_args.model_urls:
         continue
 
     logger.debug(f"Model {model_name} found at {model_path} ({model_size_gb:.2f} GB)")
+    warm_page_cache(part_paths)
     ngl = max_ngl(model_path, model_size_gb)
     logger.debug(f"Using ngl {ngl} for model {model_name}")
 
