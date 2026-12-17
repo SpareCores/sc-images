@@ -10,6 +10,16 @@ Breaking changes:
   image's build, and CUDA is detected with `llama-cli --list-devices`; the GPU layer
   probe waits longer for large models; `--version` prints the commit of the new build
   (`0da2b846c`)
+- `benchmark-vllm-gpu`, `benchmark-vllm-cpu`, `benchmark-vllm-cpu-avx2`,
+  `vllm-cpu-base-avx2`: vLLM 0.35.0 (was 0.27.1), published as `:vllm-0.35.0` and
+  `:main`; the default models are Gemma 4 E2B (CPUs), Qwen3.5-9B (GPUs), Gemma 4
+  26B-A4B (FP8 on GPUs, BF16 on CPUs), Gemma 4 31B (FP8, GPUs) and Llama 3.3 70B
+  AWQ (GPUs), each pinned to a Hugging Face commit, instead of SmolLM2-135M,
+  Qwen2.5-0.5B, gemma-2-2b, Llama-3.1-8B and phi-4, so no default model is gated; the models run text-only (`--language-model-only`, the
+  memory fit counts the text weights), the optional bitsandbytes `llama-70b` is
+  removed, and the server start timeout grows with the size of the weights; results
+  are not comparable with vLLM 0.27.1, so `:vllm-0.27.1` stays frozen for the
+  earlier models (#PR)
 
 Improvements:
 

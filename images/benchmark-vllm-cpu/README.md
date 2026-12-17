@@ -63,14 +63,14 @@ Face token, the model cache, the 2-hour time budget, and the
 ### Requirements and Versions
 
 The image is built on the official vLLM CPU server images from Docker Hub,
-`vllm/vllm-openai-cpu:v0.27.1-x86_64` for AMD64 and
-`vllm/vllm-openai-cpu:v0.27.1-arm64` for Arm64, and its `:main` tag has
+`vllm/vllm-openai-cpu:v0.35.0-x86_64` for AMD64 and
+`vllm/vllm-openai-cpu:v0.35.0-arm64` for Arm64, and its `:main` tag has
 variants for both.
 
-On AMD64, vLLM 0.27.1 ships three variants of its CPU extension: for
-AVX-512 with AMX (Advanced Matrix Extensions), for AVX-512, and for AVX2. It
-loads the best one that the CPU supports at startup
-([`cpu.py`](https://github.com/vllm-project/vllm/blob/v0.27.1/vllm/platforms/cpu.py#L426-L459)),
+On AMD64, vLLM 0.35.0 ships three variants of its CPU extension: for
+AVX-512 with BF16 (and AMX, Advanced Matrix Extensions), for AVX-512, and for
+AVX2. It loads the best one that the CPU supports at startup
+([`cpu.py`](https://github.com/vllm-project/vllm/blob/v0.35.0/vllm/platforms/cpu.py#L689-L722)),
 so the image runs on AMD64 CPUs with AVX2, with or without AVX-512. A CPU
 without AVX2 is not supported, and this benchmark does not check for AVX2.
 
@@ -94,7 +94,7 @@ The process exits with the codes of the manual's
 ## Workloads
 
 This benchmark runs the `chat` and `rag` workloads of the vLLM benchmarks on
-the five default models that run on CPUs; see the manual's
+the two default models that run on CPUs; see the manual's
 [Workloads](../../vllm-common/README.md#workloads).
 
 ## References

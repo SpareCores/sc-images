@@ -78,17 +78,14 @@ image:
   counts and leaves room in each GPU for 16 full-context sequences, preferring
   layouts that use every GPU, or else the smallest that fits at all. When
   tensor parallelism alone does not fit or wastes GPUs, it adds pipeline
-  parallelism. The 4-bit
-  `bitsandbytes` 70B model, [`llama-70b`](./docs/workloads.md#models), which
-  only `--models` selects, uses pipeline parallelism only.
-  One copy of the model runs on each remaining group of GPUs, as data
+  parallelism. One copy of the model runs on each remaining group of GPUs, as data
   parallelism.
 - **[Skipped Models and Workloads](./docs/workloads.md#cpu-memory-fit):** A
   model or workload that does not fit in the memory it would use, of each NUMA
-  node on CPUs or of each GPU on GPUs, is skipped. The 4-bit `llama-70b-awq`
-  model and the
+  node on CPUs or of each GPU on GPUs, is skipped. The `qwen3.5-9b`,
+  `gemma-4-31b` and `llama-70b-awq` models and the
   [`long`](./docs/workloads.md#prompt-and-output-lengths) workload never run
-  on CPUs. The run still exits with code 0 as long as another model or
+  on CPUs, and `gemma-4-e2b` never runs on GPUs. The run still exits with code 0 as long as another model or
   workload wrote results. See also
   [GPU Memory Fit](./docs/workloads.md#gpu-memory-fit).
 - **[One Host, Synthetic Prompts](./docs/workloads.md#guidellm-sweep):** The
@@ -104,7 +101,8 @@ following:
 
 - **Shared memory:** `--shm-size=4g`, because the vLLM benchmarks fail with
   Docker's default 64 MiB `/dev/shm`.
-- **Hugging Face token:** export your Hugging Face
+- **Hugging Face token, optional:** the default models need none. For a
+  gated model, export your Hugging Face
   [access token](https://huggingface.co/docs/hub/security-tokens) as
   `HF_TOKEN` in the shell, and pass it with `-e HF_TOKEN`.
 - **GPUs, for `benchmark-vllm-gpu` only:** `--gpus all`, with the NVIDIA
@@ -115,11 +113,9 @@ and a memory limit. See [Production Setup](./docs/usage.md#production-setup)
 before comparing results with production.
 
 The vLLM benchmarks download the models from Hugging Face while they run, and
-use `HF_TOKEN` for the downloads and the model metadata. Two
-[default models](./docs/workloads.md#models), `gemma-2b` and `llama-8b`, are
-gated models: they need an access token from an account that has accepted
-their licenses. Without one, the vLLM benchmarks skip them and run the other
-models.
+use `HF_TOKEN` for the downloads and the model metadata. None of the
+[default models](./docs/workloads.md#models) is gated, so a default run needs
+no token; a gated model that `--models` names does.
 
 The models are cached in `/models`, a Docker volume; see
 [Hugging Face Access and Model Cache](./docs/usage.md#hugging-face-access-and-model-cache)
@@ -138,7 +134,7 @@ and their defaults:
 
 - `--models` replaces the default models with Hugging Face model IDs or the
   short names of the default models, separated by spaces, such as
-  `--models qwen-0.5b <owner>/<model>`.
+  `--models gemma-4-31b <owner>/<model>`.
 - `BENCHMARK_VLLM_WORKLOADS` selects workloads by name, such as `chat`.
 - `BENCHMARK_VLLM_CPU_TP` and `BENCHMARK_VLLM_GPU_TP` override the
   tensor-parallel size, and `BENCHMARK_VLLM_CPU_DP` and
@@ -149,7 +145,7 @@ and their defaults:
   vLLM may use (default: 3 GiB less than the smallest GPU's memory, at most 0.92).
 - `--plan-only` prints the host's resources and whether each model fits in
   memory, as JSON, without starting vLLM.
-- `--version` prints the pinned versions, `vllm=0.27.1 guidellm=0.7.3`, and
+- `--version` prints the pinned versions, `vllm=0.35.0 guidellm=0.7.3`, and
   exits.
 
 ### Results
@@ -166,7 +162,7 @@ stdout or stderr. The main fields of each line are the following:
 - `percentile` is `p50`, `p95`, `p99`, or `mean` for latency, and `null` for
   throughput. The `score` field holds the value, and `unit` is `ms`,
   `tokens/sec`, or `requests/sec`.
-- `model` (the short name, such as `llama-8b`), `workload`, and `strategy`
+- `model` (the short name, such as `qwen3.5-9b`), `workload`, and `strategy`
   identify the run, and `model_id` holds the Hugging Face model ID. The
   `strategy` field is the GuideLLM load stage, `synchronous`, `throughput`, or
   `constant`, and `concurrency` is its mean number of concurrent requests. The
@@ -221,8 +217,8 @@ time, a throughput stage at the highest concurrency allowed, and, when the
 time budget allows, constant-rate stages between the two. On CPUs, hosts with
 fewer than 8 vCPUs run no constant-rate stages.
 
-See [Models](./docs/workloads.md#models) for the six default models, from 135
-million to 70 billion parameters, five of which run on CPUs, and
+See [Models](./docs/workloads.md#models) for the five default models, from 2
+billion to 70 billion parameters, two of which run on CPUs, and
 [Run Sequence](./docs/workloads.md#run-sequence) for when a model is skipped
 or stops the run.
 

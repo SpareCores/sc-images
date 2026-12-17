@@ -15,18 +15,12 @@ import benchmark as b
 E2B, QWEN35, GEMMA26, GEMMA31, AWQ70 = b.DEFAULT_MODELS
 SMOL = b.PROBE_MODEL
 # Scenario fixtures: dense models of earlier default lineups, kept for the shapes the current lineup lacks
-# (odd head counts, 40 heads, 8 KV heads, a bitsandbytes build that needs pipeline parallelism).
+# (odd head counts, 40 heads, 8 KV heads, a 70B model of 39 GiB).
 QWEN = b.ModelSpec("qwen-0.5b", "Qwen/Qwen2.5-0.5B-Instruct", 0.5, num_attention_heads=14)
 GEMMA = b.ModelSpec("gemma-2b", "google/gemma-2-2b-it", 2.0, num_attention_heads=8)
 LLAMA8 = b.ModelSpec("llama-8b", "meta-llama/Llama-3.1-8B-Instruct", 8.0, num_attention_heads=32)
 PHI4 = b.ModelSpec("phi-4", "microsoft/phi-4", 14.0, num_attention_heads=40)
-LLAMA70 = b.ModelSpec(
-    "llama-70b",
-    "unsloth/Llama-3.3-70B-Instruct-bnb-4bit",
-    70.0,
-    memory_gb=48.0,
-    serve_extra_args=("--quantization", "bitsandbytes", "--load-format", "bitsandbytes"),
-)
+LLAMA70 = b.ModelSpec("llama-70b", "test/llama-70b-4bit", 70.0, memory_gb=48.0)
 
 ENV_KEYS = (
     "BENCHMARK_VLLM_VCPUS",
@@ -480,10 +474,15 @@ class CpuScalingTest(unittest.TestCase):
         ):
             plan = b.model_host_plan(LLAMA70, "gpu")
             self.assertTrue(plan["runnable"])
-            # 48 GiB of weights need 3 of the 24 GB GPUs; 3 and 4 stages both fit.
+            # 48 GiB of weights need 3 of the 24 GB GPUs: 3 stages, or 4 GPUs of tensor and pipeline parallelism.
             self.assertEqual(
                 plan["feasible_layouts"],
-                [{"tp": 1, "dp": 1, "pp": 3}, {"tp": 1, "dp": 1, "pp": 4}],
+                [
+                    {"tp": 1, "dp": 1, "pp": 3},
+                    {"tp": 4, "dp": 1, "pp": 1},
+                    {"tp": 2, "dp": 1, "pp": 2},
+                    {"tp": 1, "dp": 1, "pp": 4},
+                ],
             )
 
 
@@ -689,6 +688,34 @@ class TextOnlyWeightsTest(unittest.TestCase):
         with mock.patch.object(b, "model_metadata", lambda _spec: full):
             self.assertEqual(b.kv_bytes_per_token(QWEN35), 2 * 32 * 4 * 256 * 2)
 
+    def test_metadata_reads_the_text_config_of_a_multimodal_checkpoint(self) -> None:
+        import tempfile
+
+        config = {
+            "text_config": {
+                "num_hidden_layers": 4,
+                "num_attention_heads": 16,
+                "num_key_value_heads": 4,
+                "hidden_size": 4096,
+                "dtype": "bfloat16",
+                "layer_types": ["linear_attention"] * 3 + ["full_attention"],
+            },
+            "vision_config": {},
+        }
+        files = [("a.safetensors", 3 * 1024**3)]
+        b.model_metadata.cache_clear()
+        self.addCleanup(b.model_metadata.cache_clear)
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict(os.environ, {"BENCHMARK_VLLM_TEST_HF_METADATA": "1"}),
+            mock.patch.object(b, "MODELS_DIR", tmp),
+            mock.patch.object(b, "_weight_files_from_repo", return_value=(files, config)),
+            mock.patch.object(b, "_text_only_weight_bytes", return_value=2 * 1024**3),
+        ):
+            meta = b.model_metadata(QWEN35)
+        self.assertEqual((meta.weight_bytes, meta.download_bytes), (2 * 1024**3, 3 * 1024**3))
+        self.assertEqual((meta.torch_dtype, meta.num_kv_layers), ("bfloat16", 1))
+
     def test_the_server_start_timeout_grows_with_the_weights(self) -> None:
         small, large = (
             dataclasses.replace(fake_metadata(spec), weight_bytes=gib * 1024**3)
@@ -790,7 +817,7 @@ MODEL_CONFIGS = {
     "google/gemma-2-2b-it": (4.9, 26, 8, 4, 2304),
     "meta-llama/Llama-3.1-8B-Instruct": (15.0, 32, 32, 8, 4096),
     "microsoft/phi-4": (27.3, 40, 40, 10, 5120),
-    "unsloth/Llama-3.3-70B-Instruct-bnb-4bit": (39.0, 80, 64, 8, 8192),
+    "test/llama-70b-4bit": (39.0, 80, 64, 8, 8192),
     "casperhansen/llama-3.3-70b-instruct-awq": (37.0, 80, 64, 8, 8192),
     # text-only weights, without the vision and audio encoders
     "google/gemma-4-E2B-it": (8.66, 35, 8, 1, 1536),
@@ -809,7 +836,7 @@ MODEL_EXTRAS = {
     "google/gemma-2-2b-it": (9216, 256000, True, None, None),
     "meta-llama/Llama-3.1-8B-Instruct": (14336, 128256, False, None, None),
     "microsoft/phi-4": (17920, 100352, False, None, None),
-    "unsloth/Llama-3.3-70B-Instruct-bnb-4bit": (28672, 128256, False, None, None),
+    "test/llama-70b-4bit": (28672, 128256, False, None, None),
     "casperhansen/llama-3.3-70b-instruct-awq": (28672, 128256, False, None, None),
     "google/gemma-4-E2B-it": (6144, 262144, True, 256, None),
     "Qwen/Qwen3.5-9B": (12288, 248320, False, 256, 8),
@@ -938,8 +965,6 @@ class GpuLayoutTest(unittest.TestCase):
                     self.assertLessEqual(used, gpus)
                     self.assertEqual(found.idle_gpus, gpus - used)
                     self.assertLess(found.idle_gpus, found.tp * found.pp)
-                    if b.model_requires_gpu(spec):
-                        self.assertEqual(found.tp, 1)
                     with mock.patch.object(b, "gpu_info", return_value=fake_gpus(gpus, vram_gb)):
                         self.assertTrue(
                             b.gpu_layout_memory_plan(
@@ -966,7 +991,6 @@ class GpuLayoutTest(unittest.TestCase):
                         expected = [
                             "vllm", "serve", spec.model_id, "--port", str(b.VLLM_PORT),
                             "--max-model-len", str(max_model_len), "--language-model-only",
-                            *spec.serve_extra_args,
                             "--revision", spec.revision, "--tokenizer-revision", spec.revision,
                             "--tensor-parallel-size", "1",
                             "--gpu-memory-utilization", "0.92",
@@ -1049,14 +1073,6 @@ class GpuLayoutTest(unittest.TestCase):
         found = self.full_layout(PHI4, 2, 24, 8192)
         self.assertEqual((found.tp, found.pp, found.choice), (2, 1, "fallback"))
 
-    def test_bitsandbytes_model_scales_out_with_pipeline_parallelism_only(self) -> None:
-        self.assertEqual(self.layout(LLAMA70, 8, 141), (1, 1, 8))  # fits one GPU: DP only
-        self.assertEqual(self.layout(LLAMA70, 8, 80), (1, 1, 8))
-        self.assertEqual(self.layout(LLAMA70, 8, 80, 8192), (1, 2, 4))
-        self.assertEqual(self.layout(LLAMA70, 4, 22), (1, 4, 1))  # 3 stages fit too, but idle 1 GPU
-        os.environ["BENCHMARK_VLLM_GPU_TP"] = "2"  # vLLM rejects pre-quantized bitsandbytes TP
-        self.assertEqual(self.layout(LLAMA70, 4, 32), (1, 2, 2))
-
     def test_layouts_that_use_every_gpu_come_first(self) -> None:
         # phi-4 at 8192 tokens on 8 x 24 GB: TP 5 fits well but leaves 3 GPUs idle, TP 2 x PP 2
         # uses all 8 GPUs as two replicas.
@@ -1094,17 +1110,13 @@ class GpuLayoutTest(unittest.TestCase):
     def test_layout_that_fits_no_gpu_keeps_the_one_gpu_per_replica_fallback(self) -> None:
         with mock.patch.object(b, "gpu_info", lambda: fake_gpus(4, 8)):
             phi = b.gpu_server_layout(PHI4)
-            llama = b.gpu_server_layout(LLAMA70)
         self.assertEqual((phi.tp, phi.pp, phi.dp, phi.choice), (1, 1, 1, "none_fits"))
-        self.assertEqual((llama.tp, llama.pp, llama.dp), (1, 4, 1))  # bitsandbytes spans all GPUs
-        cmd = self.server_command(LLAMA70, 4, 8, 8192)
-        self.assertEqual(cmd[cmd.index("--pipeline-parallel-size") + 1], "4")
 
     def test_default_context_is_the_largest_workload(self) -> None:
-        # 4 x 32 GB: llama-70b needs 2 stages at 2048 tokens, but the shared server's 8192 needs 4.
+        # 4 x 32 GB: llama-70b needs tensor parallelism 2 at 2048 tokens, but the shared server's 8192 needs 4.
         with mock.patch.object(b, "gpu_info", lambda: fake_gpus(4, 32)):
-            self.assertEqual(b.gpu_layout(LLAMA70, 2048).pp, 2)
-            self.assertEqual(b.gpu_layout(LLAMA70).pp, 4)
+            self.assertEqual(b.gpu_layout(LLAMA70, 2048).tp, 2)
+            self.assertEqual(b.gpu_layout(LLAMA70).tp, 4)
 
     def test_env_override_that_changes_the_layout_is_marked(self) -> None:
         with mock.patch.object(b, "gpu_info", lambda: fake_gpus(8, 80)):
@@ -1152,10 +1164,10 @@ class GpuLayoutTest(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--tensor-parallel-size") + 1], "1")
         self.assertEqual(cmd[cmd.index("--data-parallel-size") + 1], "8")
         self.assertNotIn("--pipeline-parallel-size", cmd)
-        cmd = self.server_command(LLAMA70, 8, 80, 8192)
-        self.assertEqual(cmd[cmd.index("--tensor-parallel-size") + 1], "1")
+        cmd = self.server_command(PHI4, 8, 24, 8192)
+        self.assertEqual(cmd[cmd.index("--tensor-parallel-size") + 1], "2")
         self.assertEqual(cmd[cmd.index("--pipeline-parallel-size") + 1], "2")
-        self.assertEqual(cmd[cmd.index("--data-parallel-size") + 1], "4")
+        self.assertEqual(cmd[cmd.index("--data-parallel-size") + 1], "2")
 
     def test_result_rows_say_how_the_layout_was_chosen(self) -> None:
         found = self.full_layout(PHI4, 4, 32)
@@ -1208,9 +1220,8 @@ class GpuLayoutTest(unittest.TestCase):
                 ["qwen3.5-9b", "gemma-4-26b-a4b", "gemma-4-31b", "llama-70b-awq"],
             )
 
-    def test_awq_model_uses_tensor_parallelism_where_bitsandbytes_cannot(self) -> None:
+    def test_awq_model_uses_tensor_parallelism(self) -> None:
         self.assertEqual(self.layout(AWQ70, 4, 32), (2, 1, 2))
-        self.assertEqual(self.layout(LLAMA70, 4, 32), (1, 2, 2))
         self.assertEqual(self.layout(AWQ70, 4, 24), (4, 1, 1))
 
     def test_memory_fraction_keeps_a_fixed_headroom_on_small_gpus(self) -> None:
@@ -1236,7 +1247,6 @@ class GpuLayoutTest(unittest.TestCase):
     def test_awq_model_runs_on_gpus_only(self) -> None:
         self.assertFalse(b.model_supported_on_mode(AWQ70, "cpu"))
         self.assertTrue(b.model_supported_on_mode(AWQ70, "gpu"))
-        self.assertNotIn("--quantization", AWQ70.serve_extra_args)  # vLLM detects awq_marlin
 
 
 def slow_tuning(**changes: object) -> b.BenchmarkTuning:

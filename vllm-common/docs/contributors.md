@@ -44,7 +44,7 @@ with `--user`; no `Dockerfile` has a `USER` instruction:
 
 | Argument | Meaning | Default |
 | --- | --- | --- |
-| `VLLM_VERSION` | `benchmark-vllm-gpu` and `benchmark-vllm-cpu`: tag of the base image, without the `v` prefix and the architecture suffix | `0.27.1` |
+| `VLLM_VERSION` | `benchmark-vllm-gpu` and `benchmark-vllm-cpu`: tag of the base image, without the `v` prefix and the architecture suffix | `0.35.0` |
 | `VLLM_CPU_BASE_AMD64` | `benchmark-vllm-cpu-avx2`: the AVX2 base image | `ghcr.io/sparecores/vllm-cpu-base-avx2:main-amd64` |
 | `GUIDELLM_VERSION` | GuideLLM version installed with pip | `0.7.3` |
 | `RESOURCE_TRACKER_IMAGE` | Image to copy the `resource-tracker` binary from. CI passes the image for the target architecture, `ghcr.io/sparecores/resource-tracker:main-<arch>`. | `ghcr.io/sparecores/resource-tracker:main` |

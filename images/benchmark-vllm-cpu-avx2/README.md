@@ -77,7 +77,7 @@ This image is built on
 [`vllm-cpu-base-avx2`](../vllm-cpu-base-avx2/README.md), which builds vLLM
 from source, including a variant of its CPU extension for AVX2. This image
 and its base are published for AMD64 only. This image and `benchmark-vllm-cpu`
-take the vLLM version from the same pin, 0.27.1.
+take the vLLM version from the same pin, 0.35.0.
 
 The [`Dockerfile`](./Dockerfile) sets `BENCHMARK_VLLM_ALLOW_AVX2_ONLY=true`,
 which marks the results of this image; see [Results](#results).
@@ -134,7 +134,7 @@ docker run --rm --shm-size=4g -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu-
 ## Workloads
 
 This benchmark runs the `chat` and `rag` workloads of the vLLM benchmarks on
-the five default models that run on CPUs, unchanged; see the manual's
+the two default models that run on CPUs, unchanged; see the manual's
 [Workloads](../../vllm-common/README.md#workloads).
 
 ### Data Type

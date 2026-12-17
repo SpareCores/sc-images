@@ -158,7 +158,6 @@ class ModelSpec:
     params_b: float
     memory_gb: float | None = None
     num_attention_heads: int | None = None
-    serve_extra_args: tuple[str, ...] = ()
     gpu_only: bool = False
     cpu_only: bool = False
     revision: str | None = None  # Hugging Face commit of `model_id`; None follows the main branch
@@ -1739,6 +1738,20 @@ def model_metadata(spec: ModelSpec) -> ModelMetadata:
         files, config = _weight_files_from_repo(spec)
         architecture = config.get("text_config") or config
         layer_types = architecture.get("layer_types")
+        # transformers 5 writes `dtype` where earlier versions wrote `torch_dtype`
+        dtype = next(
+            (
+                str(value)
+                for value in (
+                    architecture.get("torch_dtype"),
+                    architecture.get("dtype"),
+                    config.get("torch_dtype"),
+                    config.get("dtype"),
+                )
+                if value
+            ),
+            None,
+        )
         metadata = ModelMetadata(
             weight_bytes=_text_only_weight_bytes(spec, files),
             download_bytes=sum(size for _name, size in files),
@@ -1762,12 +1775,7 @@ def model_metadata(spec: ModelSpec) -> ModelMetadata:
             hidden_size=int(architecture["hidden_size"])
             if architecture.get("hidden_size") is not None
             else None,
-            torch_dtype=str(
-                architecture.get("torch_dtype") or config.get("torch_dtype")
-            )
-            if (architecture.get("torch_dtype") or config.get("torch_dtype"))
-            is not None
-            else None,
+            torch_dtype=dtype,
             source="huggingface:file-metadata+config",
             head_dim=int(architecture["head_dim"])
             if architecture.get("head_dim") is not None
@@ -2291,17 +2299,10 @@ def workload_kv_fits(
     return False
 
 
-def model_requires_gpu(spec: ModelSpec) -> bool:
-    """Serve flags that vLLM CPU backend cannot use (e.g. bitsandbytes quant)."""
-    return any("bitsandbytes" in a for a in spec.serve_extra_args)
-
-
 def model_supported_on_mode(spec: ModelSpec, mode: str) -> bool:
     if spec.cpu_only and mode != "cpu":
         return False
     if spec.gpu_only and mode != "gpu":
-        return False
-    if mode == "cpu" and model_requires_gpu(spec):
         return False
     return True
 
@@ -2624,17 +2625,11 @@ def gpu_tp_candidates(spec: ModelSpec) -> list[int]:
 
 
 def gpu_parallel_candidates(spec: ModelSpec, gpus: int) -> list[tuple[int, int]]:
-    """(tp, pp) pairs that fit in the GPU count, smallest world size first, TP before PP.
-
-    A bitsandbytes model gets pipeline parallelism only: vLLM 0.27.1 rejects a
-    pre-quantized checkpoint with TP > 1 ("Prequant BitsAndBytes models with tensor
-    parallelism is not supported. Please try with pipeline parallelism.").
-    """
+    """(tp, pp) pairs that fit in the GPU count, smallest world size first, TP before PP."""
     layers = model_metadata(spec).num_hidden_layers
     max_pp = min(gpus, layers) if layers else gpus
-    tps = [1] if model_requires_gpu(spec) else gpu_tp_candidates(spec)
     return sorted(
-        ((tp, pp) for tp in tps for pp in range(1, max_pp + 1) if tp * pp <= gpus),
+        ((tp, pp) for tp in gpu_tp_candidates(spec) for pp in range(1, max_pp + 1) if tp * pp <= gpus),
         key=lambda pair: (pair[0] * pair[1], pair[1]),
     )
 
@@ -2682,20 +2677,14 @@ def gpu_layout(spec: ModelSpec, max_model_len: int | None = None) -> GpuLayout |
 
     The search is in `_search_gpu_layout`: the smallest layout that leaves room for
     GPU_MIN_KV_SEQUENCES sequences and uses every GPU, else one that leaves GPUs idle,
-    else the smallest that fits at all. A bitsandbytes model scales out with PP only. DP then fills the
-    GPUs with whole copies (``gpus // (tp * pp)``), each serving its own requests; GPUs
-    that do not make another copy stay idle. DP replicas of a bitsandbytes model are
-    not blocked by vLLM 0.27.1 (each replica is an independent engine with its own
-    loader), but its tests cover only TP/PP.
-    ``BENCHMARK_VLLM_GPU_TP`` and ``BENCHMARK_VLLM_GPU_DP`` override either size; a
-    bitsandbytes model ignores the TP override.
+    else the smallest that fits at all. DP then fills the GPUs with whole copies
+    (``gpus // (tp * pp)``), each serving its own requests; GPUs that do not make another
+    copy stay idle. ``BENCHMARK_VLLM_GPU_TP`` and ``BENCHMARK_VLLM_GPU_DP`` override either size.
     """
     gpus = max(1, int(gpu_info()["gpu_count"] or 1))
     if max_model_len is None:  # one server for all workloads: the largest context must fit
         max_model_len = max(w.max_model_len for w in workloads_for_mode("gpu"))
-    tp_override = None if model_requires_gpu(spec) else _env_int(
-        "BENCHMARK_VLLM_GPU_TP", "VLLM_GPU_TENSOR_PARALLEL_SIZE"
-    )
+    tp_override = _env_int("BENCHMARK_VLLM_GPU_TP", "VLLM_GPU_TENSOR_PARALLEL_SIZE")
     if tp_override is not None:
         tp, pp, choice = max(1, tp_override), 1, "override"
         if tp > gpus:
@@ -2724,15 +2713,12 @@ def gpu_layout(spec: ModelSpec, max_model_len: int | None = None) -> GpuLayout |
 def gpu_server_layout(spec: ModelSpec, max_model_len: int | None = None) -> GpuLayout:
     """The layout to serve with: `gpu_layout`, or when the model fits none, one GPU per replica.
 
-    Without a fitting layout the server still starts and vLLM reports the failure; a
-    bitsandbytes model then spans all GPUs by pipeline parallelism, any other model runs
-    with TP 1, as the harness did before the layout search.
+    Without a fitting layout the server still starts and vLLM reports the failure, with TP 1.
     """
     layout = gpu_layout(spec, max_model_len)
     if layout:
         return layout
-    gpus = max(1, int(gpu_info()["gpu_count"] or 1))
-    return GpuLayout(1, gpus if model_requires_gpu(spec) else 1, 1, 0, None, "none_fits")
+    return GpuLayout(1, 1, 1, 0, None, "none_fits")
 
 
 def gpu_data_parallel_size(spec: ModelSpec, max_model_len: int | None = None) -> int:
@@ -2771,7 +2757,6 @@ def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) 
         str(max_model_len),
         # Text only: no vision or audio encoder weights, profiling or memory in the server.
         "--language-model-only",
-        *spec.serve_extra_args,
     ]
     if spec.revision:
         cmd.extend(["--revision", spec.revision, "--tokenizer-revision", spec.revision])
@@ -3440,11 +3425,6 @@ def main() -> None:
         if stop_ladder:
             break
         if not model_supported_on_mode(spec, mode):
-            if mode == "cpu" and model_requires_gpu(spec):
-                logger.info(
-                    "Skipping %s — GPU-only serve config on CPU (e.g. bitsandbytes)",
-                    spec.short_name,
-                )
             continue
         if not model_fits(spec, mode):
             logger.info("Skipping %s — insufficient memory", spec.short_name)
