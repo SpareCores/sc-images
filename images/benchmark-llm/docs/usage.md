@@ -149,9 +149,10 @@ disk: it does not download that model, and skips it as not downloaded.
 
 ## Run Duration
 
-Before the GPU layer probe and the measurements, this benchmark reads each model
-once to fill the page cache, and logs the duration and speed of that read. It also logs
-the RAM + VRAM total of the memory check for every model, including those that fit.
+Before the GPU layer probe and the measurements, this benchmark reads each
+model once to fill the page cache, and logs the duration and speed of that
+read. It also logs the RAM + VRAM total of the memory check for every model,
+including those that fit.
 
 Run time depends on the download speed, on the server's speed, and on how many
 models and token counts fit within the timeouts; see

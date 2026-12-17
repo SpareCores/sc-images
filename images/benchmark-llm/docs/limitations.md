@@ -118,13 +118,14 @@ the smaller models only.
 
 ### Cold Disk Reads
 
-The measurement timeouts assume that a model loads at 250 MB/s. A model file that
-is not in the page cache, for example one that a fetcher wrote under a memory limit
-on a node with a slow disk, can load slower and time out the first measurement. To
-avoid this, this benchmark first reads every file of a model once (see
-[Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops)). On a disk
-slower than 25 MB/s, that read can still time out, and the first measurements can
-too.
+The measurement timeouts assume that a model loads at 0.25 GiB/s (4 seconds
+per GiB). A model file that is not in the page cache, for example one that a
+fetcher wrote under a memory limit on a node with a slow disk, can load slower
+and time out the first measurement. To avoid this, this benchmark first reads
+every file of a model once (see
+[Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops)). On a
+disk slower than 25 MiB/s, that read can still time out, and the first
+measurements can too.
 
 ### Downloads and Disk Space
 

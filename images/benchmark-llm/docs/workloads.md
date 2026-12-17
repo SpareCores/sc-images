@@ -88,12 +88,13 @@ uses 0. The value is recorded as `n_gpu_layers`.
 
 ## Timeouts and Early Stops
 
-Before the GPU layer probe and the measurements of a model, this benchmark reads
-all of the model's files once, in 16 MiB chunks, so they are in the page cache and
-the timeouts below measure computing, not a cold disk (for example, a file that a
-fetcher wrote under a memory limit is not cached). This warm-up has its own
-timeout of the model size at 25 MB/s, at least 120 seconds. If it times out or a
-read fails, this benchmark logs a warning and continues with the timeouts below.
+Before the GPU layer probe and the measurements of a model, this benchmark
+reads all of the model's files once, in 16 MiB chunks, so they are in the page
+cache and the timeouts below measure computing, not a cold disk (for example,
+a file that a fetcher wrote under a memory limit is not cached). This warm-up
+has its own timeout of the model size at 25 MiB/s, at least 120 seconds. If it
+times out or a read fails, this benchmark logs a warning and continues with
+the timeouts below.
 
 Each measurement's timeout in seconds depends on the model size, the token
 count, and the expected speed (the minimum speed that the timeout allows for)
@@ -103,11 +104,11 @@ for that task and token count:
 timeout = round((model_GiB / 0.25 + 1 + 5 × tokens / expected_speed) × scale)
 ```
 
-The `model_GiB` variable is the model's size in GiB: the sum of all files of a split model. The formula allows 4
-seconds per GiB to load the model, 1 second of overhead, and five repetitions
-at the expected speed. The `scale` variable is the value of
-`--benchmark-timeout-scale` (default: 1). The expected speeds rise with the
-token count:
+The `model_GiB` variable is the model's size in GiB: the sum of all files of a
+split model. The formula allows 4 seconds per GiB to load the model, 1 second
+of overhead, and five repetitions at the expected speed. The `scale` variable
+is the value of `--benchmark-timeout-scale` (default: 1). The expected speeds
+rise with the token count:
 
 | Tokens | Prompt processing (tokens/s) | Text generation (tokens/s) |
 | --- | --- | --- |

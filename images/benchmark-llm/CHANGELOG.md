@@ -1,5 +1,21 @@
 # Changelog
 
+## Page Cache Warm-Up
+
+In December 2026, this benchmark started to read each model once into the page
+cache before the GPU layer probe and the measurements, so that a model file
+that is not cached no longer times out the first measurement. See
+[Timeouts and Early Stops](./docs/workloads.md#timeouts-and-early-stops).
+
+## Split Models and Memory Check
+
+In December 2026, this benchmark started to accept models split into several
+GGUF files, given by the URL of their first file; see
+[Split Models](./docs/usage.md#split-models). It also stopped downloading or
+measuring a model whose total size times 1.2 exceeds the RAM plus the memory
+of the CUDA devices, with exit code 5 under `--no-download`; see
+[Memory Check](./docs/usage.md#memory-check).
+
 ## Production Tag Added
 
 In December 2026, builds from `main` started to publish the image also as
@@ -12,14 +28,11 @@ In December 2026, this benchmark gained the `--no-download` and
 `--keep-models` options, which production uses, and exit codes 3 and 4. See
 [Options](./docs/usage.md#options).
 
-## Production Setup and Signal Handling Removed From the Docs
+## Production Setup Removed From the Docs
 
-In December 2026, two passages left the usage docs. The Production Setup
-section, on how production runs the image, gave way to
-[Under the hood](https://docs.sparecores.com/under-the-hood/). The passage on
-SIGINT and SIGTERM, which said that this benchmark deletes its `.part` files
-and exits with code 128 plus the signal number, gave way to the
-interrupted-run sentence in [Results](./README.md#results).
+In December 2026, the Production Setup section, on how production runs the
+image, left the usage docs and gave way to
+[Under the hood](https://docs.sparecores.com/under-the-hood/).
 
 ## Run Duration Moved From the Usage Docs
 
