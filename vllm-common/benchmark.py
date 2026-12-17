@@ -64,7 +64,7 @@ WEIGHT_DOWNLOAD_TIMEOUT_SEC = 30 * 60
 SERVER_START_TIMEOUT_PROBE_GPU_SEC = 8 * 60
 SERVER_START_TIMEOUT_PROBE_CPU_SEC = 15 * 60
 MIN_OUTPUT_TOKENS_PER_SEC = 1.0
-TUNING_VERSION = 12
+TUNING_VERSION = 13
 # vLLM's memory fraction leaves the rest of each GPU for the CUDA context, NCCL and graph buffers, which
 # take a fixed size, not a share: on 4x A10G (22.5 GiB), TP4 AWQ llama-70b ran out of memory at startup with
 # 0.92 (1.8 GiB left) and started with 0.85 (3.4 GiB left). So keep a fixed headroom; large GPUs keep 0.92.

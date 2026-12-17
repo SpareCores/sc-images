@@ -1305,7 +1305,7 @@ class LoadedLatencyTest(unittest.TestCase):
         self.assertEqual(fitted.max_seconds_per_strategy, b.BUDGET_HARD_MAX_PER_RUN_SEC // 2)
 
     def test_tuning_version_and_record(self) -> None:
-        self.assertEqual(b.TUNING_VERSION, 12)
+        self.assertEqual(b.TUNING_VERSION, 13)
         self.assertNotIn("probe_latency_sec", slow_tuning().as_dict())
 
     def test_probe_sends_one_request_per_slot_and_returns_wall_time(self) -> None:

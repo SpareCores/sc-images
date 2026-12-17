@@ -232,20 +232,6 @@ On GPUs, the harness uses the following formulas for the load:
   then reduced until the sweep fits the [time budget](#time-budget) of the run
 - **Seconds per stage:** the run budget divided by the sweep size, at least
   `max(25, 22 * max_model_len / 2048)`, and at most 240
-- **Latency probe:** after the server is healthy and before GuideLLM, the
-  harness sends `max_num_seqs` times the number of replicas requests of the
-  workload's lengths at once and measures the seconds until all finish; it
-  records them as `probe_latency_sec` in `tuning`. GuideLLM's throughput
-  stage queues more requests than that and sees about twice the latency, so a
-  stage must last 5 times the probe. When it does not, the stage gets that
-  length, at most 600 seconds divided by the sweep size, and the sweep shrinks
-  first to keep the run budget, down to two stages. With two stages, the run
-  may exceed its budget by up to the 600 seconds. A stage never gets shorter,
-  and a sweep size set with `GUIDELLM_GPU_SWEEP_SIZE` or `GUIDELLM_SWEEP_SIZE`
-  stays. A failed probe leaves the settings unchanged, a timeout (300
-  seconds) counts as 300 seconds, and the probe does not run on CPUs or
-  with `BENCHMARK_VLLM_AUTOCONFIG=0`. A model with a probe of a few seconds
-  keeps its stages. A 70B model on four GPUs took 28 to 190 seconds.
 - **Throughput-stage ramp-up in seconds:**
   `min(10, max(2, 0.15 * seconds per stage))`
 - **Warmup:** `0.05`, so GuideLLM leaves the first 5% of each stage out of
@@ -266,12 +252,35 @@ The `long` workload also ran two stages of 120 seconds on the UpCloud
 Its minimum of 88 seconds per stage leaves room for only two stages in a run
 budget of 240 seconds.
 
-On GPUs, the harness also computes the vLLM server settings `max_num_seqs`,
-`max_num_batched_tokens`, `dtype`, and `kv_memory_util`, and records them in
-the `tuning` object, but does not pass them to `vllm serve`, which uses its
-own defaults. Set `BENCHMARK_VLLM_MAX_NUM_SEQS` or
-`BENCHMARK_VLLM_MAX_NUM_BATCHED_TOKENS` to pass `--max-num-seqs` or
+On GPUs, the harness passes `--max-num-seqs` to `vllm serve`: the maximum
+concurrency, or fewer sequences when the key-value cache of a replica holds
+fewer at the workload's context length, as with `llama-70b-awq` at 8192 tokens.
+GuideLLM then sends no more requests than all replicas take at once
+(`max_concurrency` is the number of replicas times `--max-num-seqs`), so that
+no request waits in a queue or is preempted for lack of cache. The harness
+also computes `max_num_batched_tokens`, `dtype`, and `kv_memory_util`, and
+records them in the `tuning` object, but does not pass them to `vllm serve`,
+which uses its own defaults. Set `BENCHMARK_VLLM_MAX_NUM_SEQS` or
+`BENCHMARK_VLLM_MAX_NUM_BATCHED_TOKENS` to pass another `--max-num-seqs` or
 `--max-num-batched-tokens`.
+
+### Latency Probe
+
+On CPUs and GPUs, after the server is healthy and before GuideLLM, the
+harness sends `max_num_seqs` times the number of replicas requests of the
+workload's lengths at once and measures the seconds until all finish; it
+records them as `probe_latency_sec` in `tuning`. A stage must last 5 times the
+probe to complete a few requests under load, which a slow host needs: a 70B
+model on four GPUs took 28 to 190 seconds, and Gemma 4 E2B in float32 on 32
+AVX2 cores took minutes. When the stage is shorter, it gets that length, at
+most 600 seconds divided by the sweep size, and the sweep shrinks first to
+keep the run budget, down to two stages. With two stages, the run may exceed
+its budget by up to the 600 seconds. A stage never gets shorter, and a sweep
+size set with `GUIDELLM_GPU_SWEEP_SIZE`, `GUIDELLM_CPU_SWEEP_SIZE` or
+`GUIDELLM_SWEEP_SIZE` stays. A failed probe leaves the settings unchanged, a
+timeout (300 seconds) counts as 300 seconds, and the probe does not run with
+`BENCHMARK_VLLM_AUTOCONFIG=0`. A model with a probe of a few seconds keeps its
+stages.
 
 ## Time Budget
 
@@ -360,9 +369,7 @@ The harness picks it for each workload's context length as follows:
   pipeline-parallel size.
 - **Choice:** a layout *fits well* when each GPU holds its share of the weights
   plus the key-value cache of 16 full-context sequences (see
-  [GPU Memory Fit](#gpu-memory-fit)). 16 is the lower bound of the
-  `--max-num-seqs` that [Load Settings](#load-settings) computes for GPUs at a
-  context length of 2048 tokens. The harness takes the first layout that
+  [GPU Memory Fit](#gpu-memory-fit)). The harness takes the first layout that
   fits well and whose world size divides the GPU count, so that no GPU is
   idle; otherwise the first that fits well; otherwise the first of the same two
   that fits at all. Each step takes the smallest world size, tensor

@@ -134,11 +134,11 @@ The following fields read the same in both modes:
   `sweep_size`, and the vLLM server settings `max_num_seqs`,
   `max_num_batched_tokens`, `dtype`, and `kv_memory_util`. Its
   `gpu_memory_util` value applies to GPU runs only, and its
-  `probe_latency_sec` value, present on GPUs only, is the seconds that
-  `max_num_seqs` requests per replica took to finish together before GuideLLM
-  started; see [On GPUs](./workloads.md#on-gpus). The `sweep_size` and
+  `probe_latency_sec` value is the seconds that `max_num_seqs` requests per
+  replica took to finish together before GuideLLM started; see
+  [Latency Probe](./workloads.md#latency-probe). The `sweep_size` and
   `max_seconds_per_strategy` values are those of the run, after the probe.
-- `tuning_version` is the version of the rules that compute these settings, 12
+- `tuning_version` is the version of the rules that compute these settings, 13
   in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0`.
 - `model_weight_gib` is the size of the model weights in GiB,
   `model_torch_dtype` the data type in the model's configuration, and
@@ -257,7 +257,7 @@ the GPU count or the head counts of the model.
 | `BENCHMARK_VLLM_PER_WORKLOAD_SERVER` | Restart vLLM for each workload with its context length; `0`, `false`, or `no` turns this off, so one server with the context length of the longest workload runs all workloads | Same as `BENCHMARK_VLLM_AUTOCONFIG` |
 | `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` | Any non-empty value, even `0`, runs a model with the size estimated from the parameter count in the default model table when its Hugging Face metadata cannot be read | Unset, so the model is skipped |
 | `BENCHMARK_VLLM_VCPUS` | Host vCPU count used for the load settings | The CPUs the process may run on |
-| `BENCHMARK_VLLM_MAX_NUM_SEQS` | Passed to vLLM as `--max-num-seqs` | Computed on CPUs; unset on GPUs, so vLLM's default |
+| `BENCHMARK_VLLM_MAX_NUM_SEQS` | Passed to vLLM as `--max-num-seqs` | Computed; see [Load Settings](./workloads.md#load-settings) |
 | `BENCHMARK_VLLM_MAX_NUM_BATCHED_TOKENS` | Passed to vLLM as `--max-num-batched-tokens` | Computed on CPUs; unset on GPUs, so vLLM's default |
 | `BENCHMARK_VLLM_RAMPUP` | Ramp-up of the throughput stage in seconds | Computed |
 | `BENCHMARK_VLLM_CPU_TP`, `VLLM_CPU_TENSOR_PARALLEL_SIZE` | On CPUs: tensor-parallel size | The NUMA node count if it divides the model's attention heads, otherwise 1 |
