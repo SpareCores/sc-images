@@ -26,7 +26,7 @@ docker run --rm ghcr.io/sparecores/benchmark-vllm-cpu:main --version
 ```
 
 It prints `vllm=0.35.0 guidellm=0.7.3`, read from the version files built into
-the image. All three images take their versions from the same files in
+the image. Both images take their versions from the same files in
 `vllm-common/`.
 
 ## Hugging Face Access and Model Cache
@@ -118,7 +118,6 @@ GPU runs, or read differently on each:
 | --- | --- | --- |
 | `mode` | `cpu` | `gpu` |
 | `avx512` | Whether an AMD64 CPU has AVX-512 (Advanced Vector Extensions 512); `null` on Arm64 | Describes CPU runs; ignore it |
-| `avx2_only_image` | `true` only when `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` is set, as in [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md) | Describes CPU runs; ignore it |
 | `tensor_parallel`, `data_parallel` | The model's split across the NUMA nodes; see [CPU Parallelism](./workloads.md#cpu-parallelism) | The model's split across the GPUs; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
 | `pipeline_parallel` | Always 1 | The number of pipeline stages of one replica; 1 unless tensor parallelism alone does not fit or would leave GPUs idle |
 | `idle_gpus` | `null` | The GPUs left unused because they do not make another replica |
@@ -192,7 +191,7 @@ in stderr:
 ## Production Setup
 
 The [Inspector](https://docs.sparecores.com/overview#how-it-works) of
-Spare Cores Navigator runs one task, `vllm`, for the three vLLM images, on
+Spare Cores Navigator runs one task, `vllm`, for the two vLLM images, on
 every server type except those on the
 [`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
 blocklist. The blocklist also excludes server types with less than 2 GiB of
@@ -200,7 +199,7 @@ memory from this task. The task uses the following settings:
 
 | Setting | Production | Plain `docker run` |
 | --- | --- | --- |
-| Image | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md) first, then [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md), then [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md). The GPU image is skipped on servers without GPUs or with every GPU below compute capability 8.0, and `benchmark-vllm-cpu-avx2` on Arm64. Each image first runs `--probe-only`, for at most 18 minutes, and the first that exits with code 0 runs the full benchmark, with no fallback after that. | Only the image passed to `docker run`, with no `--probe-only` step first and no fallback to another image |
+| Image | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md) first, then [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md), which also covers AMD64 CPUs without AVX-512. The GPU image is skipped on servers without GPUs or with every GPU below compute capability 8.0. Each image first runs `--probe-only`, for at most 18 minutes, and the first that exits with code 0 runs the full benchmark, with no fallback after that. | Only the image passed to `docker run`, with no `--probe-only` step first and no fallback to another image |
 | GPUs | All GPUs | As passed with `--gpus` |
 | Shared memory | 4 GiB | 64 MiB, unless `--shm-size` is passed |
 | Privileges | Privileged | Not privileged, unless `--privileged` is passed |
@@ -217,7 +216,7 @@ the memory that Linux reports as available, the `available` column of
 `free -g` in GiB. Write the limit with a unit: for example, with 40 GiB
 available, pass `--memory=34g --memory-swap=34g`.
 
-Production stores the results of all three images under the task name `vllm`,
+Production stores the results of both images under the task name `vllm`,
 in the `data/<vendor>/<server>/<variant>/vllm/` folder of
 [`sc-inspector-data`](https://github.com/SpareCores/sc-inspector-data), where
 `<variant>` is a numbered folder, `0` for most server types. The task tries the
@@ -261,7 +260,6 @@ the GPU count or the head counts of the model.
 | `BENCHMARK_VLLM_MAX_NUM_SEQS` | Passed to vLLM as `--max-num-seqs` | Computed on CPUs; unset on GPUs, so vLLM's default |
 | `BENCHMARK_VLLM_MAX_NUM_BATCHED_TOKENS` | Passed to vLLM as `--max-num-batched-tokens` | Computed on CPUs; unset on GPUs, so vLLM's default |
 | `BENCHMARK_VLLM_RAMPUP` | Ramp-up of the throughput stage in seconds | Computed |
-| `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` | On CPUs: `1`, `true`, or `yes` sets `avx2_only_image` to `true` in the results | Unset; `true` in `benchmark-vllm-cpu-avx2` |
 | `BENCHMARK_VLLM_CPU_TP`, `VLLM_CPU_TENSOR_PARALLEL_SIZE` | On CPUs: tensor-parallel size | The NUMA node count if it divides the model's attention heads, otherwise 1 |
 | `BENCHMARK_VLLM_CPU_DP`, `VLLM_CPU_DATA_PARALLEL_SIZE` | On CPUs: data-parallel size | Computed; see [CPU Parallelism](./workloads.md#cpu-parallelism) |
 | `VLLM_CPU_OMP_THREADS_BIND` | On CPUs: CPUs of each vLLM worker; any value other than `auto` is passed to vLLM as is | `auto`, set by the CPU images, so the harness computes it |

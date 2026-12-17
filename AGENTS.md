@@ -28,11 +28,10 @@ servers, and the [docs site](https://docs.sparecores.com/images) publishes their
   `storage-benchmark`. Name them after the workload or tool, and add the target after it
   when the tool can benchmark several (`benchmark-pgbench-postgres`).
 - Variants append qualifiers to the base name, from general to specific:
-  `benchmark-vllm-cpu`, `benchmark-vllm-gpu`, `benchmark-vllm-cpu-avx2`,
-  `stress-ng-longrun`.
+  `benchmark-vllm-cpu`, `benchmark-vllm-gpu`, `stress-ng-longrun`.
 - A service that a benchmark needs is named after the benchmark it serves
-  (`benchmark-postgres-server`), and a base image after what it builds
-  (`vllm-cpu-base-avx2`).
+  (`benchmark-postgres-server`), and a base image after what it provides
+  (`resource-tracker`).
 - `benchmark`, `stress-ng`, `stress-ng-longrun` and `nvbandwidth` predate the prefix
   rule; keep their names.
 

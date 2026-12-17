@@ -6,13 +6,13 @@
 #   compute-build-parallelism.sh <profile> >> "$GITHUB_OUTPUT"
 #   compute-build-parallelism.sh <profile> --env-file /path/to/parallelism.env
 #
-# Profiles: vllm-gpu | vllm-cpu | buildkit
+# Profiles: vllm-gpu | buildkit
 #
 # Runtime parallelism is written to --env-file for BuildKit secrets (excluded from layer cache).
 # Reference/canonical values are emitted as docker_* outputs for stable Dockerfile build-args.
 set -euo pipefail
 
-PROFILE="${1:?profile required (vllm-gpu|vllm-cpu|buildkit)}"
+PROFILE="${1:?profile required (vllm-gpu|buildkit)}"
 shift
 
 ENV_FILE=""
@@ -101,13 +101,6 @@ case "$PROFILE" in
     DOCKER_MAX_JOBS=$REFERENCE_MAX_JOBS
     DOCKER_NVCC_THREADS=$REFERENCE_NVCC_THREADS
     DOCKER_CARGO_JOBS=$REFERENCE_CARGO_JOBS
-    ;;
-  vllm-cpu)
-    DOCKER_MAX_JOBS=$REFERENCE_MAX_JOBS
-    DOCKER_NVCC_THREADS=1
-    DOCKER_CARGO_JOBS=$REFERENCE_CARGO_JOBS
-    BUILDKIT_PAR=$MAX_JOBS
-    if [ "$BUILDKIT_PAR" -gt "$BUILDKIT_CAP" ]; then BUILDKIT_PAR=$BUILDKIT_CAP; fi
     ;;
   buildkit)
     MAX_JOBS=$BUILDKIT_PAR

@@ -10,8 +10,12 @@ Breaking changes:
   image's build, and CUDA is detected with `llama-cli --list-devices`; the GPU layer
   probe waits longer for large models; `--version` prints the commit of the new build
   (`0da2b846c`)
-- `benchmark-vllm-gpu`, `benchmark-vllm-cpu`, `benchmark-vllm-cpu-avx2`,
-  `vllm-cpu-base-avx2`: vLLM 0.35.0 (was 0.27.1), published as `:vllm-0.35.0` and
+- `benchmark-vllm-cpu-avx2` and `vllm-cpu-base-avx2` are retired, with no new builds
+  and no `:main` update: the official vLLM CPU image ships the AVX2 kernels, so
+  `benchmark-vllm-cpu` also runs on AMD64 CPUs without AVX-512 (in float32), and the
+  `avx2_only_image` result field is removed; the frozen `:vllm-0.27.1` images stay
+  published (#74)
+- `benchmark-vllm-gpu`, `benchmark-vllm-cpu`: vLLM 0.35.0 (was 0.27.1), published as `:vllm-0.35.0` and
   `:main`; the default models are Gemma 4 E2B (CPUs), Qwen3.5-9B (GPUs), Gemma 4
   26B-A4B (FP8 on GPUs, BF16 on CPUs), Gemma 4 31B (FP8, GPUs) and Llama 3.3 70B
   AWQ (GPUs), each pinned to a Hugging Face commit, instead of SmolLM2-135M,

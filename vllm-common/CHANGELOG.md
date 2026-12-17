@@ -25,6 +25,15 @@ Face commit. Decisions behind it:
   rules they needed are gone; the lineup has no model that needs them.
 - **Thinking mode.** The harness uses the completions API, which applies no
   chat template, so there is no thinking mode to turn off.
+- **AVX2 images retired.** `benchmark-vllm-cpu-avx2` and its source-built base
+  `vllm-cpu-base-avx2` existed because the official CPU image of vLLM 0.27.1 did
+  not run on AMD64 CPUs without AVX-512. The official 0.35.0 image ships the
+  AVX2 variant of the CPU extension (`_C_AVX2`), and its Dockerfile changed so
+  much that the patch script of the source build no longer applies. A run of
+  `benchmark-vllm-cpu` on an AVX2-only AMD EPYC Zen 3 server (c6a) started and
+  measured Gemma 4 E2B in float32 (the vLLM server maps only `_C_AVX2`), so the source build and the `avx2_only_image` result
+  field (which only marked that image) are gone. The frozen `:vllm-0.27.1`
+  images stay published for the old k8s-inspector task.
 - **Qwen4** needs vLLM 0.36 or later and is not part of the lineup yet.
 
 ## 2026-11-05: Family manual

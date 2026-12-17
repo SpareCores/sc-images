@@ -5,7 +5,7 @@ change their versions, and their tests.
 
 ## Image Layout
 
-The three vLLM images differ only in their `Dockerfile` and base image. Each
+The two vLLM images differ only in their `Dockerfile` and base image. Each
 `Dockerfile` installs `psutil`, and `guidellm[recommended]` at the pinned
 GuideLLM version, with pip, and copies the following files:
 
@@ -23,38 +23,33 @@ image's `CONTEXT` file sets. The container entrypoint of each image is
 | --- | --- | --- |
 | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/Dockerfile) | `vllm/vllm-openai:v<VLLM_VERSION>` from Docker Hub | `amd64`, `arm64` |
 | [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/Dockerfile) | `vllm/vllm-openai-cpu:v<VLLM_VERSION>-x86_64` for `amd64` and `vllm/vllm-openai-cpu:v<VLLM_VERSION>-arm64` for `arm64` from Docker Hub, selected by the `TARGETARCH` build argument | `amd64`, `arm64` |
-| [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/Dockerfile) | `ghcr.io/sparecores/vllm-cpu-base-avx2:main-amd64`, vLLM built from source for AVX2 by [`vllm-cpu-base-avx2`](../../images/vllm-cpu-base-avx2/README.md) | `amd64` |
 
 The images set the following environment variables. `/models` is a volume, and
 `USER`, `HOME`, and `TORCHINDUCTOR_CACHE_DIR` are for runs as a non-root user
 with `--user`; no `Dockerfile` has a `USER` instruction:
 
-| Variable | `benchmark-vllm-gpu` | `benchmark-vllm-cpu` | `benchmark-vllm-cpu-avx2` |
-| --- | --- | --- | --- |
-| `BENCHMARK_VLLM_MODE` | `gpu` | `cpu` | `cpu` |
-| `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` | Unset | Unset | `true` |
-| `VLLM_CPU_OMP_THREADS_BIND` | Unset | `auto` | `auto` |
-| `TRACKER_QUIET` | `true` | `true` | `true` |
-| `HF_HOME`, `HUGGINGFACE_HUB_CACHE` | `/models` | `/models` | `/models` |
-| `USER` | `benchmark` | `benchmark` | `benchmark` |
-| `HOME` | `/tmp` | `/tmp` | `/tmp` |
-| `TORCHINDUCTOR_CACHE_DIR` | `/tmp/torch_inductor` | `/tmp/torch_inductor` | `/tmp/torch_inductor` |
+| Variable | `benchmark-vllm-gpu` | `benchmark-vllm-cpu` |
+| --- | --- | --- |
+| `BENCHMARK_VLLM_MODE` | `gpu` | `cpu` |
+| `VLLM_CPU_OMP_THREADS_BIND` | Unset | `auto` |
+| `TRACKER_QUIET` | `true` | `true` |
+| `HF_HOME`, `HUGGINGFACE_HUB_CACHE` | `/models` | `/models` |
+| `USER` | `benchmark` | `benchmark` |
+| `HOME` | `/tmp` | `/tmp` |
+| `TORCHINDUCTOR_CACHE_DIR` | `/tmp/torch_inductor` | `/tmp/torch_inductor` |
 
 ## Build Arguments
 
 | Argument | Meaning | Default |
 | --- | --- | --- |
 | `VLLM_VERSION` | `benchmark-vllm-gpu` and `benchmark-vllm-cpu`: tag of the base image, without the `v` prefix and the architecture suffix | `0.35.0` |
-| `VLLM_CPU_BASE_AMD64` | `benchmark-vllm-cpu-avx2`: the AVX2 base image | `ghcr.io/sparecores/vllm-cpu-base-avx2:main-amd64` |
 | `GUIDELLM_VERSION` | GuideLLM version installed with pip | `0.7.3` |
 | `RESOURCE_TRACKER_IMAGE` | Image to copy the `resource-tracker` binary from. CI passes the image for the target architecture, `ghcr.io/sparecores/resource-tracker:main-<arch>`. | `ghcr.io/sparecores/resource-tracker:main` |
 
 CI reads `VLLM_VERSION` and `GUIDELLM_VERSION` from the files in
 `vllm-common/`, and builds each image for its architectures, after the
 `resource-tracker` image it depends on. The `Dockerfile` defaults match the
-files. The `benchmark-vllm-cpu-avx2` image takes its vLLM version from its
-base image, which `vllm-cpu-base-avx2` builds from the same
-`VLLM_VERSION` file.
+files.
 
 To build an image locally, run the following command from the root of the
 `sc-images` repository, with the image's folder name, such as

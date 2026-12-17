@@ -114,7 +114,6 @@ their `DEPENDS_ON` file, grouped by the manual that covers them:
   [`nvbandwidth`](../../nvbandwidth/README.md)
 - **[vLLM](../../../vllm-common/README.md):**
   [`benchmark-vllm-cpu`](../../benchmark-vllm-cpu/README.md),
-  [`benchmark-vllm-cpu-avx2`](../../benchmark-vllm-cpu-avx2/README.md),
   [`benchmark-vllm-gpu`](../../benchmark-vllm-gpu/README.md)
 - **PostgreSQL:**
   [`benchmark-pgbench-postgres`](../../benchmark-pgbench-postgres/README.md),

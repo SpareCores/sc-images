@@ -4,7 +4,7 @@ The vLLM benchmarks measure how fast CPUs and NVIDIA GPUs serve LLMs to many
 concurrent requests. Each run starts the default models with vLLM
 (`vllm serve`), from the smallest to the largest. GuideLLM sends synthetic
 requests to each over HTTP, from one request at a time up to peak load.
-Three images run the same [harness](./benchmark.py), each on its
+Two images run the same [harness](./benchmark.py), each on its
 own hardware.
 
 The vLLM benchmarks write one JSON line per model, workload, load stage,
@@ -44,8 +44,6 @@ them:
 - [`benchmark-vllm-cpu`](../images/benchmark-vllm-cpu/README.md): AMD64 CPUs
   with AVX2 (Advanced Vector Extensions 2) or AVX-512 (Advanced Vector
   Extensions 512), and Arm64 CPUs
-- [`benchmark-vllm-cpu-avx2`](../images/benchmark-vllm-cpu-avx2/README.md):
-  AMD64 CPUs with AVX2 but without AVX-512, on vLLM built from source
 
 Each image's own page covers what differs: its base image, hardware check, and
 run command. This manual covers the shared methodology, with CPU and GPU

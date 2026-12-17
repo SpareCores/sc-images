@@ -83,17 +83,11 @@ untouched.
 Images this folder depends on (`DEPENDS_ON`) are not rebuilt. Where `BUILD_ARGS` or
 a Dockerfile `ARG` refers to them as `ghcr.io/sparecores/<image>:main-<arch>`, the
 build pulls their current `main`, not the version the frozen image was built with.
-Pin the reference in the branch's commit to the tag of that image, for example in
-`images/benchmark-vllm-cpu-avx2/Dockerfile`:
-
-```
-ARG VLLM_CPU_BASE_AMD64=ghcr.io/sparecores/vllm-cpu-base-avx2:vllm-0.27.1-amd64
-```
-
-For that, the dependency needs a `TAG` of its own with the same value
-(`vllm-cpu-base-avx2` has one for this reason). If it must be fixed too, push its
-maintenance branch first. A dependency without a `TAG`, such as `resource-tracker`,
-comes from `main`; tag it first if its newer version could change the results.
+Pin the reference in the branch's commit to the tag of that image, in the
+Dockerfile `ARG` that names it. For that, the dependency needs a `TAG` of its own
+with the same value. If it must be fixed too, push its maintenance branch first. A
+dependency without a `TAG`, such as `resource-tracker`, comes from `main`; tag it
+first if its newer version could change the results.
 
 ## CI Build Tracking
 
@@ -132,10 +126,7 @@ Scripts:
 ## CI Runners
 
 Push builds use GitHub-hosted runners (`ubuntu-latest` for amd64,
-`ubuntu-24.04-arm` for arm64). The exception is
-[`vllm-cpu-base-avx2`](../images/vllm-cpu-base-avx2), which always builds on
-`[self-hosted, Linux, X64, workhorse]`
-([`build-level.yml`](../.github/workflows/build-level.yml)).
+`ubuntu-24.04-arm` for arm64; [`build-level.yml`](../.github/workflows/build-level.yml)).
 
 Manual **Run workflow** checkboxes (default: off):
 
@@ -147,8 +138,7 @@ Manual **Run workflow** checkboxes (default: off):
 Images with a `ZRAM` metadata file run
 [`.github/scripts/setup-zram.sh`](../.github/scripts/setup-zram.sh) before the
 build (`PERCENT=125` by default → compressed swap ≈ 1.25× RAM). Currently
-enabled for [`vllm-cpu-base-avx2`](../images/vllm-cpu-base-avx2)
-(source-compiled CPU image) and [`benchmark-ffmpeg`](../images/benchmark-ffmpeg).
+enabled for [`benchmark-ffmpeg`](../images/benchmark-ffmpeg).
 On **GitHub-hosted** Azure kernels, `zram` is in
 `linux-modules-extra-$(uname -r)`
 ([Launchpad #1762756](https://bugs.launchpad.net/ubuntu/bionic/+source/linux-azure/+bug/1762756));
@@ -157,83 +147,10 @@ missing from `apt` (kernel/image drift), it keeps the default `/swapfile`.
 Tune the default percent via workflow `env` `ZRAM_PERCENT`, or override per
 image with a numeric `ZRAM` value.
 
-[`vllm-cpu-base-avx2`](../images/vllm-cpu-base-avx2) compile parallelism is
-computed by
-[`.github/scripts/compute-build-parallelism.sh`](../.github/scripts/compute-build-parallelism.sh)
-(RAM-linear on self-hosted, conservative on GitHub-hosted). GPU images use the
-multi-arch Hub [`vllm/vllm-openai`](https://hub.docker.com/r/vllm/vllm-openai/tags)
-base, so there is no in-repo CUDA source build.
-
-## vLLM Source Builds
-
-The following subsections apply only to source-built vLLM images, currently
-[`vllm-cpu-base-avx2`](../images/vllm-cpu-base-avx2) on the self-hosted
-`workhorse` runner.
-
-### sccache
-
-Images with a `SCCACHE` metadata file compile C++/CUDA through
-[sccache](https://github.com/mozilla/sccache) with an S3 backend (bucket in
-`us-west-2`, 90-day lifecycle).
-
-Repo configuration (set by Pulumi after `pulumi up`):
-
-| Name | Kind | Purpose |
-|------|------|---------|
-| `SCCACHE_BUCKET` | Actions variable | S3 bucket name |
-| `SCCACHE_REGION` | Actions variable | Bucket region (`us-west-2`) |
-| `SC_IMAGES_GHA_ROLE_ARN` | Actions secret | OIDC role for read/write on the bucket |
-
-Each build uses prefix `{folder}/{arch}/` (e.g. `vllm-cpu-base-avx2/amd64/`)
-via `SCCACHE_S3_KEY_PREFIX`. Docker layer cache is exported to **GHCR**
-(`buildcache-<arch>`) and **GitHub Actions cache** (`type=gha`, scope
-`{folder}-{arch}` or `{folder}-{arch}-v{VLLM_VERSION}` for source-built vLLM
-CPU base). The `sccache` tool caches compiler objects inside the vLLM source
-compile steps.
-
-Coverage when enabled:
-
-| Stage | Mechanism |
-|-------|-----------|
-| `rust-build` | `RUSTC_WRAPPER=/usr/local/bin/sc-rust-wrap` for `cargo`, a script that runs `sccache`; `CC`/`CXX` absolute paths for build-script C compiles (`openssl-sys`, etc.) |
-| `csrc-build` / `vllm-build` wheel | CMake compiler launchers via `setup.py`, which the build rewrites from `CMAKE_*_COMPILER_LAUNCHER=sccache` to `/usr/local/bin/sccache-wrapper`; `RUSTC_WRAPPER` unset so C++ is not double-wrapped |
-
-Version 0.15.0 of `sccache` is installed to `/usr/bin/sccache`. By default,
-the build sets `SCCACHE_IGNORE_SERVER_IO_ERROR=1`, so errors of the S3 storage
-do not fail the build. With `SCCACHE_VERBOSE=1`, it sets the variable to `0`:
-the vLLM build still falls back to a plain compile on the errors that
-`sccache-wrapper` lists, but the Rust build has no fallback.
-
-Currently enabled for `vllm-cpu-base-avx2`.
-
-### Sharing the Layer Cache Between GitHub- and Self-Hosted Runners
-
-A slow image can be pre-warmed on a self-hosted runner and then finished
-quickly on a GitHub-hosted one, but only if both produce identical BuildKit
-cache keys. Two things break that by default, and both are handled for
-source-built images:
-
-- **Floating base tags and per-runner build args.** `ARG max_jobs` and
-  `ENV CARGO_BUILD_JOBS` are baked to the 64 GiB reference values and
-  `FROM ubuntu:22.04` is pinned by digest, so the Dockerfile is byte-identical
-  everywhere
-  ([`.github/scripts/tune-vllm-cpu-dockerfile.sh`](../.github/scripts/tune-vllm-cpu-dockerfile.sh)
-  prints its `sha256`). Actual parallelism is injected at build time through
-  the `vllm_parallelism` BuildKit secret, whose *content* is excluded from the
-  cache key.
-- **Build context ownership.** BuildKit hashes local contexts with a V1 tarsum
-  covering name, mode, uid, gid, size, and content. It excludes `mtime` but not
-  uid/gid. GitHub-hosted runners check out as `runner`, self-hosted ones as
-  `ubuntu`, so identical sources would hash differently and every `COPY` (plus
-  the entire graph below it) would miss.
-  [`.github/scripts/normalize-context-ownership.sh`](../.github/scripts/normalize-context-ownership.sh)
-  chowns the context to a canonical `0:0` before the build; `build-level.yml`
-  reclaims workspace ownership on persistent runners before `actions/checkout`
-  cleans it.
-
-Changing any of the above invalidates the published `buildcache-<arch>`, so
-re-warm once on a self-hosted runner before relying on it from GitHub-hosted
-runners.
+GPU and CPU vLLM images use the multi-arch Hub
+[`vllm/vllm-openai`](https://hub.docker.com/r/vllm/vllm-openai/tags) and
+[`vllm/vllm-openai-cpu`](https://hub.docker.com/r/vllm/vllm-openai-cpu/tags)
+bases, so no image compiles vLLM in this repo.
 
 ## Layer Compression
 

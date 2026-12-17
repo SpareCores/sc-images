@@ -3049,8 +3049,6 @@ def report_to_jsonl(
         ),
         "runtime_memory": _server_memory_observed(),
         "avx512": cpu_has_avx512() if host_arch() == "amd64" else None,
-        "avx2_only_image": environ.get("BENCHMARK_VLLM_ALLOW_AVX2_ONLY", "").lower()
-        in ("1", "true", "yes"),
         "vllm_version": read_vllm_version(),
         "guidellm_version": read_guidellm_version(),
         "tensor_parallel": tensor_parallel_size(mode, spec, tuning.max_model_len),

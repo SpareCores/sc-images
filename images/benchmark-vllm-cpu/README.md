@@ -22,9 +22,8 @@ from Docker Hub. Production tries it on every server type where
 [`benchmark-vllm-gpu`](../benchmark-vllm-gpu/README.md) does not run.
 
 It also runs on AMD64 CPUs with AVX2 (Advanced Vector Extensions 2) but
-without AVX-512 (Advanced Vector Extensions 512), the CPUs that
-[`benchmark-vllm-cpu-avx2`](../benchmark-vllm-cpu-avx2/README.md) was made
-for. See the manual's
+without AVX-512 (Advanced Vector Extensions 512), such as AMD EPYC Zen 3. See
+the manual's
 [Purpose](../../vllm-common/README.md#purpose) for how the vLLM benchmarks
 relate to the LLM inference speed that Spare Cores Navigator publishes.
 
@@ -32,7 +31,13 @@ relate to the LLM inference speed that Spare Cores Navigator publishes.
 
 The results of this image share the
 [limitations](../../vllm-common/README.md#limitations) of the vLLM benchmarks
-on CPUs. Note the following limitation of this image in addition:
+on CPUs. Note the following limitations of this image in addition:
+
+- **[Float32 Without AVX-512](../../vllm-common/docs/workloads.md#data-type):**
+  An AMD64 CPU without AVX-512 has no `avx512_bf16` flag, so it runs the models
+  in float32, with twice the memory per weight of bfloat16. Such a server type
+  fits fewer models, and its results are not comparable with those of a
+  server type that runs bfloat16.
 
 - **[No CPU Feature Check](#requirements-and-versions):** On AMD64, vLLM needs
   at least AVX2, but this benchmark does not check for it. On a CPU without
@@ -84,9 +89,8 @@ the models in float32; see
 The JSON lines in stdout have the fields that the manual's
 [Results](../../vllm-common/README.md#results) and
 [Output Fields](../../vllm-common/docs/usage.md#output-fields) describe for
-CPU runs. In this image, `arch` is `amd64` or `arm64`, `avx512` tells
-whether an AMD64 CPU has AVX-512 and is `null` on Arm64, and
-`avx2_only_image` is `false`.
+CPU runs. In this image, `arch` is `amd64` or `arm64`, and `avx512` tells
+whether an AMD64 CPU has AVX-512 and is `null` on Arm64.
 
 The process exits with the codes of the manual's
 [Exit Codes](../../vllm-common/docs/usage.md#exit-codes).
