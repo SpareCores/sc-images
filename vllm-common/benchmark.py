@@ -56,6 +56,8 @@ MODEL_OK, MODEL_STOP, MODEL_UNHEALTHY = "ok", "stop", "unhealthy"
 MODELS_DIR = "/models"
 SERVER_START_TIMEOUT_GPU_SEC = 5 * 60
 SERVER_START_TIMEOUT_CPU_SEC = 10 * 60
+# Added to the server start timeout for each GiB of weights: a big model needs longer to load, compile and warm up.
+SERVER_START_SEC_PER_GIB = 10
 WEIGHT_DOWNLOAD_TIMEOUT_SEC = 30 * 60
 SERVER_START_TIMEOUT_PROBE_GPU_SEC = 8 * 60
 SERVER_START_TIMEOUT_PROBE_CPU_SEC = 15 * 60
@@ -70,11 +72,9 @@ BUDGET_RESERVE_STARTUP_SEC = 600
 BUDGET_MIN_PER_RUN_SEC = 45
 BUDGET_MAX_PER_RUN_SEC = 240
 # A slow model may exceed the per-run budget to get stages long enough for a loaded request to
-# finish, but never this much. Worst case of one workload: a server start (5 min), the latency probe
-# (5 min), two stages of 300 s and the GuideLLM drain and margin (about 8 min) = 28 min, 85 min for
-# three workloads. That fits the llama_70b subtask timeout (90 min in the k8s-inspector catalogue)
-# only barely, and the faster models (smol and qwen 30 min, gemma 40 min, llama_8b and phi_4 60 min)
-# never come near it: their probe is seconds, so their stages stay at or below the per-run budget.
+# finish, but never this much. Worst case of one workload: a server start (5 min plus 10 s per GiB of
+# weights), the latency probe (5 min), two stages of 300 s and the GuideLLM drain and margin (about 8 min).
+# Fast models never come near it: their probe is seconds, so their stages stay at or below the per-run budget.
 # Measured whole runs of llama-70b took 24 to 36 min.
 BUDGET_HARD_MAX_PER_RUN_SEC = 600
 # Each stage must last this many times the probe latency. GuideLLM's throughput stage runs more
@@ -161,6 +161,16 @@ class ModelSpec:
     serve_extra_args: tuple[str, ...] = ()
     gpu_only: bool = False
     cpu_only: bool = False
+    revision: str | None = None  # Hugging Face commit of `model_id`; None follows the main branch
+    cpu_model_id: str | None = None  # checkpoint to serve on CPUs instead of `model_id`
+    cpu_revision: str | None = None
+
+
+def spec_for_mode(spec: ModelSpec, mode: str) -> ModelSpec:
+    """The spec with the checkpoint that `mode` serves."""
+    if mode == "cpu" and spec.cpu_model_id:
+        return replace(spec, model_id=spec.cpu_model_id, revision=spec.cpu_revision, cpu_model_id=None, cpu_revision=None)
+    return spec
 
 
 @dataclass(frozen=True)
@@ -178,6 +188,10 @@ class ModelMetadata:
     intermediate_size: int | None = None
     vocab_size: int | None = None
     tie_word_embeddings: bool | None = None
+    # Layers that keep a KV cache that grows with the context; the linear-attention layers of Qwen3.5 do not.
+    num_kv_layers: int | None = None
+    # Bytes to download: `weight_bytes` is the text-only part the server loads, without the vision and audio encoders.
+    download_bytes: int | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -192,67 +206,74 @@ class ModelMetadata:
             "intermediate_size": self.intermediate_size,
             "vocab_size": self.vocab_size,
             "tie_word_embeddings": self.tie_word_embeddings,
+            "num_kv_layers": self.num_kv_layers,
+            "download_bytes": self.download_bytes,
             "source": self.source,
         }
 
 
+# The default models, ordered by size. Every model is pinned to a Hugging Face commit. `cpu_only` and `gpu_only`
+# limit the host type; a model with neither runs on both, and a `cpu_model_id` replaces the checkpoint on CPUs.
+# Qwen4-35B-A3B joins the list with a vLLM release that supports it (0.36 or later).
 DEFAULT_MODELS: list[ModelSpec] = [
     ModelSpec(
-        "smol-135m",
-        "HuggingFaceTB/SmolLM2-135M-Instruct",
-        0.135,
-        num_attention_heads=9,
-    ),
-    ModelSpec(
-        "qwen-0.5b",
-        "Qwen/Qwen2.5-0.5B-Instruct",
-        0.5,
-        num_attention_heads=14,
-    ),
-    ModelSpec(
-        "gemma-2b",
-        "google/gemma-2-2b-it",
-        2.0,
+        "gemma-4-e2b",
+        "google/gemma-4-E2B-it",
+        2.0,  # effective parameters; the checkpoint also holds large per-layer embedding tables
+        memory_gb=8.7,
         num_attention_heads=8,
+        revision="4adf15748de9e1a0097b6274cee9c15836c41c37",
+        cpu_only=True,
     ),
     ModelSpec(
-        "llama-8b",
-        "meta-llama/Llama-3.1-8B-Instruct",
-        8.0,
+        "qwen3.5-9b",
+        "Qwen/Qwen3.5-9B",
+        9.0,
+        memory_gb=16.7,
+        num_attention_heads=16,
+        revision="c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+        gpu_only=True,
+    ),
+    # FP8 on GPUs (RedHatAI, W8A8 `float-quantized`), the original BF16 checkpoint on CPUs.
+    ModelSpec(
+        "gemma-4-26b-a4b",
+        "RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic",
+        26.0,
+        memory_gb=25.6,
+        num_attention_heads=16,
+        revision="24225d6fc3613bb4367d1b48953d2c35722c9135",
+        cpu_model_id="google/gemma-4-26B-A4B-it",
+        cpu_revision="4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
+    ),
+    ModelSpec(
+        "gemma-4-31b",
+        "RedHatAI/gemma-4-31B-it-FP8-dynamic",
+        31.0,
+        memory_gb=29.9,
         num_attention_heads=32,
-    ),
-    ModelSpec(
-        "phi-4",
-        "microsoft/phi-4",
-        14.0,
-        num_attention_heads=40,
+        revision="260f2143947c491ee6c2885706df5564d80473b7",
+        gpu_only=True,
     ),
     # AWQ INT4 (group size 128): vLLM picks the Marlin kernels itself and allows tensor parallelism.
     ModelSpec(
         "llama-70b-awq",
         "casperhansen/llama-3.3-70b-instruct-awq",
         70.0,
-        memory_gb=40.0,
+        memory_gb=37.1,
+        num_attention_heads=64,
+        revision="64d255621f40b42adaf6d1f32a47e1d4534c0f14",
         gpu_only=True,
     ),
 ]
 
-# Models that run only when `--models` names them, not in the default ladder.
-EXTRA_MODELS: list[ModelSpec] = [
-    # bitsandbytes 4-bit: pipeline parallelism only, no tensor parallelism.
-    ModelSpec(
-        "llama-70b",
-        "unsloth/Llama-3.3-70B-Instruct-bnb-4bit",
-        70.0,
-        memory_gb=48.0,
-        serve_extra_args=(
-            "--quantization",
-            "bitsandbytes",
-            "--load-format",
-            "bitsandbytes",
-        ),
-    ),
-]
+# `--probe-only` starts this small model, not a benchmark model: it checks that vLLM runs on the host.
+PROBE_MODEL = ModelSpec(
+    "smol-135m",
+    "HuggingFaceTB/SmolLM2-135M-Instruct",
+    0.135,
+    num_attention_heads=9,
+    revision="12fd25f77366fa6b3b4b768ec3050bf629380bac",
+)
 
 # (short_name, guidellm metric key, emitted unit, scale to emitted unit)
 LATENCY_METRICS = (
@@ -1580,23 +1601,23 @@ def check_gpu_compat(mode: str) -> None:
 
 
 def _metadata_cache_path(spec: ModelSpec) -> Path:
-    safe = re.sub(r"[^A-Za-z0-9_.-]+", "--", spec.model_id)
+    safe = re.sub(r"[^A-Za-z0-9_.-]+", "--", f"{spec.model_id}@{spec.revision or 'main'}")
     return Path(MODELS_DIR) / ".vllm-footprints" / f"{safe}.json"
 
 
-def _weight_files_from_repo(model_id: str) -> tuple[list[tuple[str, int]], dict[str, Any]]:
+def _weight_files_from_repo(spec: ModelSpec) -> tuple[list[tuple[str, int]], dict[str, Any]]:
     """Return the exact deployed weight-format files and config from HF metadata.
 
     With an external model owner (`keep_models`) the config files go to a temporary cache: a model that
     never runs must not leave a config-only folder in `MODELS_DIR`.
     """
     if not keep_models():
-        return _weight_files_in(model_id, MODELS_DIR)
+        return _weight_files_in(spec, MODELS_DIR)
     with tempfile.TemporaryDirectory() as scratch:
-        return _weight_files_in(model_id, scratch)
+        return _weight_files_in(spec, scratch)
 
 
-def _weight_files_in(model_id: str, cache_dir: str) -> tuple[list[tuple[str, int]], dict[str, Any]]:
+def _weight_files_in(spec: ModelSpec, cache_dir: str) -> tuple[list[tuple[str, int]], dict[str, Any]]:
     """File sizes come from the Hub API (no weight download). Prefer safetensors;
     use an index's weight_map when present so repos carrying duplicate formats
     are never double-counted. The config files are fetched into `cache_dir`.
@@ -1605,15 +1626,16 @@ def _weight_files_in(model_id: str, cache_dir: str) -> tuple[list[tuple[str, int
 
     token = environ.get("HF_TOKEN") or None
     api = HfApi(token=token)
-    info = api.model_info(model_id, files_metadata=True)
+    info = api.model_info(spec.model_id, files_metadata=True, revision=spec.revision)
     sizes = {
         sibling.rfilename: int(sibling.size or 0)
         for sibling in info.siblings or []
         if sibling.rfilename
     }
     config_path = hf_hub_download(
-        repo_id=model_id,
+        repo_id=spec.model_id,
         filename="config.json",
+        revision=spec.revision,
         cache_dir=cache_dir,
         token=token,
     )
@@ -1623,8 +1645,9 @@ def _weight_files_in(model_id: str, cache_dir: str) -> tuple[list[tuple[str, int
         if index_name not in sizes:
             return []
         path = hf_hub_download(
-            repo_id=model_id,
+            repo_id=spec.model_id,
             filename=index_name,
+            revision=spec.revision,
             cache_dir=cache_dir,
             token=token,
         )
@@ -1650,8 +1673,45 @@ def _weight_files_in(model_id: str, cache_dir: str) -> tuple[list[tuple[str, int
             if size > 0 and re.search(r"(?:^|/)pytorch_model.*\.bin$", name)
         ]
     if not files:
-        raise RuntimeError(f"No weight files with size metadata in {model_id}")
+        raise RuntimeError(f"No weight files with size metadata in {spec.model_id}")
     return files, config
+
+
+# Tensor names of the parts a text-only server does not load: the vision and audio encoders with their
+# projections, and the multi-token-prediction head that stays off without speculative decoding.
+NON_TEXT_TENSOR_MARKERS = (".vision_tower.", ".audio_tower.", ".embed_vision.", ".embed_audio.", ".visual.", ".mtp.")
+
+
+def text_only_tensor_bytes(tensor_bytes: dict[str, int]) -> int:
+    """Bytes of the tensors that a server started with `--language-model-only` loads."""
+    return sum(
+        size
+        for name, size in tensor_bytes.items()
+        if not any(marker in f".{name}" for marker in NON_TEXT_TENSOR_MARKERS)
+    )
+
+
+def _text_only_weight_bytes(spec: ModelSpec, files: list[tuple[str, int]]) -> int:
+    """Weight bytes of the text model: the file sizes, minus the tensors of the non-text parts.
+
+    The tensor sizes come from the safetensors headers, read with HTTP range requests (no weight download).
+    Where they are missing (other formats, a lookup failure) the whole files count, a conservative size.
+    """
+    total = sum(size for _name, size in files)
+    try:
+        from huggingface_hub import HfApi
+
+        api = HfApi(token=environ.get("HF_TOKEN") or None)
+        meta = api.get_safetensors_metadata(spec.model_id, revision=spec.revision)
+        tensor_bytes = {
+            name: info.data_offsets[1] - info.data_offsets[0]
+            for file in meta.files_metadata.values()
+            for name, info in file.tensors.items()
+        }
+    except Exception as exc:
+        logger.warning("tensor sizes unavailable for %s: %s; counting whole files", spec.model_id, exc)
+        return total
+    return total - (sum(tensor_bytes.values()) - text_only_tensor_bytes(tensor_bytes))
 
 
 @cache
@@ -1676,10 +1736,13 @@ def model_metadata(spec: ModelSpec) -> ModelMetadata:
         )
 
     try:
-        files, config = _weight_files_from_repo(spec.model_id)
+        files, config = _weight_files_from_repo(spec)
         architecture = config.get("text_config") or config
+        layer_types = architecture.get("layer_types")
         metadata = ModelMetadata(
-            weight_bytes=sum(size for _name, size in files),
+            weight_bytes=_text_only_weight_bytes(spec, files),
+            download_bytes=sum(size for _name, size in files),
+            num_kv_layers=sum(1 for kind in layer_types if kind != "linear_attention") if layer_types else None,
             num_hidden_layers=int(architecture["num_hidden_layers"])
             if architecture.get("num_hidden_layers") is not None
             else None,
@@ -1750,7 +1813,14 @@ def model_memory_gb_fallback(spec: ModelSpec) -> float:
 
 
 def model_memory_gb(spec: ModelSpec) -> float:
+    """Weights the server loads, in GiB: the text model without vision and audio encoders."""
     return model_metadata(spec).weight_bytes / (1024**3)
+
+
+def model_download_gb(spec: ModelSpec) -> float:
+    """Weight files to download, in GiB: all of them, encoders included."""
+    meta = model_metadata(spec)
+    return max(meta.download_bytes or 0, meta.weight_bytes) / (1024**3)
 
 
 def dtype_bytes(dtype: str | None) -> int:
@@ -1769,7 +1839,8 @@ def kv_bytes_per_token(
 ) -> int | None:
     """KV bytes per cached token and worker from model config.
 
-    Formula: K+V × layers × KV heads assigned to the TP rank × head_dim × dtype.
+    Formula: K+V × layers with a KV cache × KV heads assigned to the TP rank × head_dim × dtype. Sliding-window
+    layers count in full, a conservative size; linear-attention layers have no per-token cache.
     """
     meta = model_metadata(spec)
     if not (
@@ -1783,7 +1854,7 @@ def kv_bytes_per_token(
     kv_heads_per_rank = math.ceil(meta.num_key_value_heads / max(1, tp))
     return (
         2
-        * meta.num_hidden_layers
+        * (meta.num_kv_layers or meta.num_hidden_layers)
         * kv_heads_per_rank
         * head_dim
         * dtype_bytes(dtype or meta.torch_dtype or cpu_serve_dtype(spec))
@@ -2100,7 +2171,7 @@ def model_fits_disk(spec: ModelSpec) -> bool:
     """
     if keep_models():
         return True  # the fetcher owns the disk: it checked the space and the files are already there
-    need = model_memory_gb(spec) * 1024**3 / 1e9  # GiB to GB, the unit of `free`
+    need = model_download_gb(spec) * 1024**3 / 1e9  # GiB to GB, the unit of `free`
     free = disk_usage(MODELS_DIR).free / 1e9
     fits = need + DISK_HEADROOM_GB <= free
     logger.info(
@@ -2128,11 +2199,13 @@ def download_weights(spec: ModelSpec, start_time: float) -> None:
     if remaining <= 0:
         return
     try:
-        names = [name for name, _ in _weight_files_from_repo(spec.model_id)[0]]
+        names = [name for name, _ in _weight_files_from_repo(spec)[0]]
     except Exception as exc:
         logger.warning("weight file list failed for %s: %s", spec.short_name, exc)
         return
     cmd = ["hf", "download", spec.model_id, *names, "--cache-dir", MODELS_DIR]
+    if spec.revision:
+        cmd.extend(["--revision", spec.revision])
     started = monotonic()
     try:
         result = run(
@@ -2237,15 +2310,15 @@ def probe_model_spec() -> ModelSpec:
     override = environ.get("VLLM_PROBE_MODEL", "").strip()
     if override:
         return ModelSpec("probe", override, 0.135)
-    return DEFAULT_MODELS[0]
+    return PROBE_MODEL
 
 
-def requested_models() -> list[ModelSpec]:
-    """The models of `--models`, or all default models, whatever the host type."""
+def requested_models(mode: str) -> list[ModelSpec]:
+    """The models of `--models`, or all default models, whatever the host type, with the checkpoints of `mode`."""
+    defaults = [spec_for_mode(spec, mode) for spec in DEFAULT_MODELS]
     if cli_args.models:
-        known = DEFAULT_MODELS + EXTRA_MODELS
-        by_id = {s.model_id: s for s in known}
-        by_short = {s.short_name: s for s in known}
+        by_id = {s.model_id: s for s in defaults}
+        by_short = {s.short_name: s for s in defaults}
         out: list[ModelSpec] = []
         for m in cli_args.models:
             if m in by_id:
@@ -2257,13 +2330,13 @@ def requested_models() -> list[ModelSpec]:
                     ModelSpec(os.path.basename(m.rstrip("/")), m, max(0.135, len(m) / 20))
                 )
         return out
-    return DEFAULT_MODELS
+    return defaults
 
 
 def models_to_run(mode: str) -> list[ModelSpec]:
     if cli_args.models:
-        return requested_models()
-    return [spec for spec in requested_models() if model_supported_on_mode(spec, mode)]
+        return requested_models(mode)
+    return [spec for spec in requested_models(mode) if model_supported_on_mode(spec, mode)]
 
 
 def workloads_for_mode(mode: str) -> list[WorkloadSpec]:
@@ -2696,8 +2769,12 @@ def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) 
         str(VLLM_PORT),
         "--max-model-len",
         str(max_model_len),
+        # Text only: no vision or audio encoder weights, profiling or memory in the server.
+        "--language-model-only",
         *spec.serve_extra_args,
     ]
+    if spec.revision:
+        cmd.extend(["--revision", spec.revision, "--tokenizer-revision", spec.revision])
     gpus = max(1, int(gpu_info()["gpu_count"] or 1))
     tuning = current_tuning(mode, spec, max_model_len=max_model_len)
     if mode == "gpu":
@@ -3130,6 +3207,11 @@ def _run_guidellm_sweeps(
     return peak_output_tps
 
 
+def server_start_timeout_sec(mode: str, spec: ModelSpec) -> float:
+    base = SERVER_START_TIMEOUT_CPU_SEC if mode == "cpu" else SERVER_START_TIMEOUT_GPU_SEC
+    return base + SERVER_START_SEC_PER_GIB * model_memory_gb(spec)
+
+
 def run_model(spec: ModelSpec, mode: str, start_time: float) -> str:
     if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
         logger.warning("Overall timeout reached")
@@ -3163,11 +3245,7 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> str:
                 server = start_server(
                     spec.model_id, mode, workload.max_model_len, spec
                 )
-                health_timeout = (
-                    SERVER_START_TIMEOUT_CPU_SEC
-                    if mode == "cpu"
-                    else SERVER_START_TIMEOUT_GPU_SEC
-                )
+                health_timeout = server_start_timeout_sec(mode, spec)
                 if not wait_for_health(health_timeout, server):
                     logger.warning(
                         "Server health check failed for %s workload=%s",
@@ -3201,9 +3279,7 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> str:
         server = None
         try:
             server = start_server(spec.model_id, mode, max_len, spec)
-            health_timeout = (
-                SERVER_START_TIMEOUT_CPU_SEC if mode == "cpu" else SERVER_START_TIMEOUT_GPU_SEC
-            )
+            health_timeout = server_start_timeout_sec(mode, spec)
             if not wait_for_health(health_timeout, server):
                 logger.warning("Server health check failed for %s", spec.model_id)
                 log_server_start_failure(mode, spec, server=server)
@@ -3271,7 +3347,7 @@ def setup_result(mode: str) -> dict[str, Any]:
     like in a run of all models.
     """
     skip: dict[str, str] = {}
-    for spec in requested_models():
+    for spec in requested_models(mode):
         if not model_supported_on_mode(spec, mode):
             skip[spec.model_id] = "not supported on this host type"
         elif not model_fits(spec, mode):

@@ -12,13 +12,21 @@ from unittest import mock
 
 import benchmark as b
 
-SMOL = b.DEFAULT_MODELS[0]
-QWEN = b.DEFAULT_MODELS[1]
-GEMMA = b.DEFAULT_MODELS[2]
-LLAMA8 = b.DEFAULT_MODELS[3]
-PHI4 = b.DEFAULT_MODELS[4]
-AWQ70 = b.DEFAULT_MODELS[5]
-LLAMA70 = b.EXTRA_MODELS[0]  # bitsandbytes build, only selectable with --models
+E2B, QWEN35, GEMMA26, GEMMA31, AWQ70 = b.DEFAULT_MODELS
+SMOL = b.PROBE_MODEL
+# Scenario fixtures: dense models of earlier default lineups, kept for the shapes the current lineup lacks
+# (odd head counts, 40 heads, 8 KV heads, a bitsandbytes build that needs pipeline parallelism).
+QWEN = b.ModelSpec("qwen-0.5b", "Qwen/Qwen2.5-0.5B-Instruct", 0.5, num_attention_heads=14)
+GEMMA = b.ModelSpec("gemma-2b", "google/gemma-2-2b-it", 2.0, num_attention_heads=8)
+LLAMA8 = b.ModelSpec("llama-8b", "meta-llama/Llama-3.1-8B-Instruct", 8.0, num_attention_heads=32)
+PHI4 = b.ModelSpec("phi-4", "microsoft/phi-4", 14.0, num_attention_heads=40)
+LLAMA70 = b.ModelSpec(
+    "llama-70b",
+    "unsloth/Llama-3.3-70B-Instruct-bnb-4bit",
+    70.0,
+    memory_gb=48.0,
+    serve_extra_args=("--quantization", "bitsandbytes", "--load-format", "bitsandbytes"),
+)
 
 ENV_KEYS = (
     "BENCHMARK_VLLM_VCPUS",
@@ -357,12 +365,12 @@ class CpuScalingTest(unittest.TestCase):
         ):
             self.assertFalse(
                 b.gpu_layout_memory_plan(
-                    b.DEFAULT_MODELS[4], tp=1, dp=4, max_model_len=2048
+                    PHI4, tp=1, dp=4, max_model_len=2048
                 )["fits"]
             )
             self.assertTrue(
                 b.gpu_layout_memory_plan(
-                    b.DEFAULT_MODELS[4], tp=4, dp=1, max_model_len=2048
+                    PHI4, tp=4, dp=1, max_model_len=2048
                 )["fits"]
             )
 
@@ -370,15 +378,10 @@ class CpuScalingTest(unittest.TestCase):
         names = [spec.short_name for spec in b.DEFAULT_MODELS]
         self.assertEqual(
             names,
-            [
-                "smol-135m",
-                "qwen-0.5b",
-                "gemma-2b",
-                "llama-8b",
-                "phi-4",
-                "llama-70b-awq",
-            ],
+            ["gemma-4-e2b", "qwen3.5-9b", "gemma-4-26b-a4b", "gemma-4-31b", "llama-70b-awq"],
         )
+        self.assertTrue(all(spec.revision for spec in b.DEFAULT_MODELS))
+        self.assertTrue(all(len(spec.revision) == 40 for spec in b.DEFAULT_MODELS))
 
     def test_max_num_seqs_is_capped_by_config_derived_kv_budget(self) -> None:
         self._host(32, 1, ram_gb=64.0)
@@ -546,7 +549,7 @@ class DiskLadderTests(unittest.TestCase):
     def test_model_fits_disk_uses_free_space_and_headroom(self) -> None:
         weights_gib = 10.0
         with (
-            mock.patch.object(b, "model_memory_gb", return_value=weights_gib),
+            mock.patch.object(b, "model_download_gb", return_value=weights_gib),
             mock.patch.object(b, "disk_usage") as usage,
         ):
             usage.return_value.free = int(40e9)
@@ -590,6 +593,15 @@ class DiskLadderTests(unittest.TestCase):
             ],
         )
         self.assertEqual(run.call_args.kwargs["timeout"], b.WEIGHT_DOWNLOAD_TIMEOUT_SEC)
+
+    def test_download_weights_pins_the_revision(self) -> None:
+        with (
+            mock.patch.object(b, "_weight_files_from_repo", return_value=([("m.safetensors", 1)], {})),
+            mock.patch.object(b, "run") as run,
+        ):
+            run.return_value.returncode = 0
+            b.download_weights(GEMMA26, b.monotonic())
+        self.assertEqual(run.call_args.args[0][-2:], ["--revision", GEMMA26.revision])
 
     def test_download_weights_timeout_stays_inside_the_overall_budget(self) -> None:
         files = [("m.safetensors", 1)]
@@ -640,6 +652,55 @@ class DiskLadderTests(unittest.TestCase):
         start.assert_not_called()
 
 
+class TextOnlyWeightsTest(unittest.TestCase):
+    def test_the_encoders_and_the_mtp_head_do_not_count(self) -> None:
+        tensors = {
+            "model.language_model.layers.0.mlp.up_proj.weight": 100,
+            "model.language_model.embed_tokens.weight": 50,
+            "lm_head.weight": 20,
+            "model.vision_tower.encoder.layers.0.weight": 7,
+            "model.audio_tower.layers.0.weight": 5,
+            "model.embed_vision.embedding_projection.weight": 3,
+            "model.embed_audio.embedding_projection.weight": 2,
+            "model.visual.blocks.0.attn.weight": 11,  # Qwen3.5
+            "mtp.layers.0.weight": 13,
+        }
+        self.assertEqual(b.text_only_tensor_bytes(tensors), 170)
+
+    def test_download_size_counts_every_file_and_memory_the_text_model(self) -> None:
+        meta = b.ModelMetadata(
+            weight_bytes=9 * 1024**3,
+            download_bytes=10 * 1024**3,
+            num_hidden_layers=2,
+            num_attention_heads=8,
+            num_key_value_heads=1,
+            hidden_size=64,
+            torch_dtype="bfloat16",
+            source="test",
+        )
+        with mock.patch.object(b, "model_metadata", lambda _spec: meta):
+            self.assertEqual(b.model_memory_gb(E2B), 9.0)
+            self.assertEqual(b.model_download_gb(E2B), 10.0)
+
+    def test_linear_attention_layers_have_no_kv_cache(self) -> None:
+        with mock.patch.object(b, "model_metadata", fake_metadata):
+            full = dataclasses.replace(fake_metadata(QWEN35), num_kv_layers=None)
+            self.assertEqual(b.kv_bytes_per_token(QWEN35), 2 * 8 * 4 * 256 * 2)
+        with mock.patch.object(b, "model_metadata", lambda _spec: full):
+            self.assertEqual(b.kv_bytes_per_token(QWEN35), 2 * 32 * 4 * 256 * 2)
+
+    def test_the_server_start_timeout_grows_with_the_weights(self) -> None:
+        small, large = (
+            dataclasses.replace(fake_metadata(spec), weight_bytes=gib * 1024**3)
+            for spec, gib in ((SMOL, 0), (AWQ70, 40))
+        )
+        for mode, base in (("gpu", b.SERVER_START_TIMEOUT_GPU_SEC), ("cpu", b.SERVER_START_TIMEOUT_CPU_SEC)):
+            with mock.patch.object(b, "model_metadata", lambda _spec: small):
+                self.assertEqual(b.server_start_timeout_sec(mode, SMOL), base)
+            with mock.patch.object(b, "model_metadata", lambda _spec: large):
+                self.assertEqual(b.server_start_timeout_sec(mode, AWQ70), base + 40 * b.SERVER_START_SEC_PER_GIB)
+
+
 class SplitRunTest(unittest.TestCase):
     """Behaviour of one model per process: setup result, fixed budget, files owned by the fetcher."""
 
@@ -655,6 +716,26 @@ class SplitRunTest(unittest.TestCase):
             result = b.setup_result("cpu")
         self.assertEqual(result["skip"], {GEMMA.model_id: "too big"})
         self.assertEqual(result["env"], {"BENCHMARK_VLLM_PER_RUN_BUDGET_SEC": "240"})
+
+    def test_setup_result_names_the_checkpoint_of_the_host_type(self) -> None:
+        with (
+            mock.patch.object(b.cli_args, "models", None),
+            mock.patch.object(b, "model_fits", return_value=False),
+            mock.patch.object(b, "model_host_plan", return_value={"reason": "too big"}),
+            mock.patch.object(b, "autoconfig_enabled", return_value=False),
+        ):
+            cpu = b.setup_result("cpu")["skip"]
+            gpu = b.setup_result("gpu")["skip"]
+        self.assertIn(GEMMA26.cpu_model_id, cpu)
+        self.assertNotIn(GEMMA26.model_id, cpu)
+        self.assertIn(GEMMA26.model_id, gpu)
+        self.assertNotIn(GEMMA26.cpu_model_id, gpu)
+
+    def test_the_probe_model_is_a_tiny_model_outside_the_lineup(self) -> None:
+        self.assertNotIn(SMOL, b.DEFAULT_MODELS)
+        self.assertLess(SMOL.params_b, 1)
+        with mock.patch.dict(os.environ, {"VLLM_PROBE_MODEL": ""}):
+            self.assertEqual(b.probe_model_spec(), SMOL)
 
     def test_budget_env_overrides_the_computed_budget(self) -> None:
         with mock.patch.dict(os.environ, {"BENCHMARK_VLLM_PER_RUN_BUDGET_SEC": "77"}):
@@ -682,9 +763,9 @@ class SplitRunTest(unittest.TestCase):
 
     def test_keep_models_reads_the_config_outside_the_models_dir(self) -> None:
         with mock.patch.object(b, "_weight_files_in", return_value=([], {})) as listing:
-            b._weight_files_from_repo("org/model")
+            b._weight_files_from_repo(SMOL)
             with mock.patch.dict(os.environ, {"BENCHMARK_VLLM_KEEP_MODELS": "1"}):
-                b._weight_files_from_repo("org/model")
+                b._weight_files_from_repo(SMOL)
         standalone, owned = (call.args[1] for call in listing.call_args_list)
         self.assertEqual(standalone, b.MODELS_DIR)
         self.assertNotEqual(owned, b.MODELS_DIR)
@@ -711,25 +792,41 @@ MODEL_CONFIGS = {
     "microsoft/phi-4": (27.3, 40, 40, 10, 5120),
     "unsloth/Llama-3.3-70B-Instruct-bnb-4bit": (39.0, 80, 64, 8, 8192),
     "casperhansen/llama-3.3-70b-instruct-awq": (37.0, 80, 64, 8, 8192),
+    # text-only weights, without the vision and audio encoders
+    "google/gemma-4-E2B-it": (8.66, 35, 8, 1, 1536),
+    "Qwen/Qwen3.5-9B": (16.68, 32, 16, 4, 4096),
+    "RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic": (25.6, 30, 16, 8, 2816),
+    "google/gemma-4-26B-A4B-it": (47.0, 30, 16, 8, 2816),
+    "RedHatAI/gemma-4-31B-it-FP8-dynamic": (29.9, 60, 32, 16, 5376),
 }
 
 
-# (intermediate size, vocabulary size, tied embeddings) of the same models.
+# (intermediate size, vocabulary size, tied embeddings, head dim, layers with a KV cache) of the same
+# models; None where the model has no such setting (the head dim is then hidden size / heads).
 MODEL_EXTRAS = {
-    "HuggingFaceTB/SmolLM2-135M-Instruct": (1536, 49152, True),
-    "Qwen/Qwen2.5-0.5B-Instruct": (4864, 151936, True),
-    "google/gemma-2-2b-it": (9216, 256000, True),
-    "meta-llama/Llama-3.1-8B-Instruct": (14336, 128256, False),
-    "microsoft/phi-4": (17920, 100352, False),
-    "unsloth/Llama-3.3-70B-Instruct-bnb-4bit": (28672, 128256, False),
-    "casperhansen/llama-3.3-70b-instruct-awq": (28672, 128256, False),
+    "HuggingFaceTB/SmolLM2-135M-Instruct": (1536, 49152, True, None, None),
+    "Qwen/Qwen2.5-0.5B-Instruct": (4864, 151936, True, None, None),
+    "google/gemma-2-2b-it": (9216, 256000, True, None, None),
+    "meta-llama/Llama-3.1-8B-Instruct": (14336, 128256, False, None, None),
+    "microsoft/phi-4": (17920, 100352, False, None, None),
+    "unsloth/Llama-3.3-70B-Instruct-bnb-4bit": (28672, 128256, False, None, None),
+    "casperhansen/llama-3.3-70b-instruct-awq": (28672, 128256, False, None, None),
+    "google/gemma-4-E2B-it": (6144, 262144, True, 256, None),
+    "Qwen/Qwen3.5-9B": (12288, 248320, False, 256, 8),
+    "RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic": (2112, 262144, True, 256, None),
+    "google/gemma-4-26B-A4B-it": (2112, 262144, True, 256, None),
+    "RedHatAI/gemma-4-31B-it-FP8-dynamic": (21504, 262144, True, 256, None),
 }
 
 
 def fake_metadata(spec: b.ModelSpec) -> b.ModelMetadata:
     weight_gib, layers, heads, kv_heads, hidden = MODEL_CONFIGS[spec.model_id]
-    intermediate, vocab, tied = MODEL_EXTRAS.get(spec.model_id, (None, None, None))
+    intermediate, vocab, tied, head_dim, kv_layers = MODEL_EXTRAS.get(
+        spec.model_id, (None, None, None, None, None)
+    )
     return b.ModelMetadata(
+        head_dim=head_dim,
+        num_kv_layers=kv_layers,
         intermediate_size=intermediate,
         vocab_size=vocab,
         tie_word_embeddings=tied,
@@ -759,37 +856,31 @@ def fake_gpus(count: int, vram_gb: float) -> dict[str, object]:
 # serves every model with TP 1 and no PP or DP, except for the (model, VRAM GB, max_model_len)
 # triples that do not fit and are skipped.
 SINGLE_GPU_SKIPPED = {
-    ("llama-70b-awq", 16, 2048),
-    ("llama-70b-awq", 16, 4096),
-    ("llama-70b-awq", 16, 8192),
-    ("llama-70b-awq", 24, 2048),
-    ("llama-70b-awq", 24, 4096),
-    ("llama-70b-awq", 24, 8192),
-    ("llama-8b", 16, 2048),
-    ("llama-8b", 16, 4096),
-    ("llama-8b", 16, 8192),
-    ("phi-4", 16, 2048),
-    ("phi-4", 16, 4096),
-    ("phi-4", 16, 8192),
-    ("phi-4", 24, 2048),
-    ("phi-4", 24, 4096),
-    ("phi-4", 24, 8192),
+    (model, vram_gb, max_model_len)
+    for model, vram_gbs in (
+        ("qwen3.5-9b", (16,)),
+        ("gemma-4-26b-a4b", (16, 24)),
+        ("gemma-4-31b", (16, 24)),
+        ("llama-70b-awq", (16, 24)),
+    )
+    for vram_gb in vram_gbs
+    for max_model_len in (2048, 4096, 8192)
 }
 
 # Expected (tp, pp, dp) per GPU shape (count, VRAM GB) at max_model_len 2048, in the order of
-# DEFAULT_MODELS: smol-135m, qwen-0.5b, gemma-2b, llama-8b, phi-4, llama-70b-awq. None is a skip.
+# DEFAULT_MODELS: gemma-4-e2b, qwen3.5-9b, gemma-4-26b-a4b, gemma-4-31b, llama-70b-awq. None is a skip.
 LAYOUT_TABLE = {
-    (1, 16): [(1, 1, 1), (1, 1, 1), (1, 1, 1), None, None, None],
-    (1, 24): [(1, 1, 1), (1, 1, 1), (1, 1, 1), (1, 1, 1), None, None],
-    (2, 24): [(1, 1, 2), (1, 1, 2), (1, 1, 2), (1, 1, 2), (2, 1, 1), (2, 1, 1)],
-    (3, 16): [(1, 1, 3), (1, 1, 3), (1, 1, 3), (1, 3, 1), (1, 3, 1), None],
-    (4, 22): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2), (4, 1, 1)],
-    (4, 32): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2)],
-    (4, 48): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2)],
-    (8, 24): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (2, 1, 4), (4, 1, 2)],
-    (8, 80): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
-    (8, 141): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
-    (16, 40): [(1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 1, 16), (2, 1, 8)],
+    (1, 16): [(1, 1, 1), None, None, None, None],
+    (1, 24): [(1, 1, 1), (1, 1, 1), None, None, None],
+    (2, 24): [(1, 1, 2), (1, 1, 2), (2, 1, 1), (2, 1, 1), (2, 1, 1)],
+    (3, 16): [(1, 1, 3), (1, 3, 1), (1, 3, 1), (1, 3, 1), None],
+    (4, 22): [(1, 1, 4), (1, 1, 4), (2, 1, 2), (4, 1, 1), (4, 1, 1)],
+    (4, 32): [(1, 1, 4), (1, 1, 4), (2, 1, 2), (4, 1, 1), (2, 1, 2)],
+    (4, 48): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2)],
+    (8, 24): [(1, 1, 8), (1, 1, 8), (2, 1, 4), (4, 1, 2), (4, 1, 2)],
+    (8, 80): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
+    (8, 141): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
+    (16, 40): [(1, 1, 16), (1, 1, 16), (1, 1, 16), (2, 1, 8), (2, 1, 8)],
 }
 
 
@@ -837,7 +928,8 @@ class GpuLayoutTest(unittest.TestCase):
                             b, "gpu_info", return_value=fake_gpus(gpus, vram_gb)
                         ):
                             plan = b.model_host_plan(spec, "gpu")
-                        self.assertEqual(plan["runnable"], found is not None)
+                        supported = b.model_supported_on_mode(spec, "gpu")
+                        self.assertEqual(plan["runnable"], supported and found is not None)
                     if found is None:
                         continue
                     self.assertEqual(meta.num_attention_heads % found.tp, 0)
@@ -873,7 +965,9 @@ class GpuLayoutTest(unittest.TestCase):
                         self.assertEqual(layout, (1, 1, 1))
                         expected = [
                             "vllm", "serve", spec.model_id, "--port", str(b.VLLM_PORT),
-                            "--max-model-len", str(max_model_len), *spec.serve_extra_args,
+                            "--max-model-len", str(max_model_len), "--language-model-only",
+                            *spec.serve_extra_args,
+                            "--revision", spec.revision, "--tokenizer-revision", spec.revision,
                             "--tensor-parallel-size", "1",
                             "--gpu-memory-utilization", "0.92",
                         ]  # fmt: skip
@@ -1088,13 +1182,31 @@ class GpuLayoutTest(unittest.TestCase):
             tuning = b.compute_tuning("gpu", SMOL, chat_budget(), max_model_len=2048)
         self.assertEqual(tuning.max_concurrency, 50)
 
-    def test_awq_model_is_the_default_70b_and_bitsandbytes_is_selected_by_name_or_id(self) -> None:
-        self.assertIn(AWQ70, b.DEFAULT_MODELS)
-        self.assertNotIn(LLAMA70, b.DEFAULT_MODELS)
-        for spec in (AWQ70, LLAMA70):
+    def test_default_models_are_selected_by_short_name_or_id(self) -> None:
+        for spec in b.DEFAULT_MODELS:
             for name in (spec.short_name, spec.model_id):
                 with mock.patch.object(b.cli_args, "models", [name]):
-                    self.assertEqual(b.requested_models(), [spec])
+                    self.assertEqual(b.requested_models("gpu"), [spec])
+
+    def test_gemma_26b_serves_fp8_on_gpus_and_bf16_on_cpus(self) -> None:
+        self.assertEqual(b.spec_for_mode(GEMMA26, "gpu"), GEMMA26)
+        cpu = b.spec_for_mode(GEMMA26, "cpu")
+        self.assertEqual((cpu.model_id, cpu.revision), (GEMMA26.cpu_model_id, GEMMA26.cpu_revision))
+        self.assertIsNone(cpu.cpu_model_id)
+        self.assertEqual([s.short_name for s in b.requested_models("cpu")], [s.short_name for s in b.DEFAULT_MODELS])
+        for name in (GEMMA26.short_name, GEMMA26.cpu_model_id):
+            with mock.patch.object(b.cli_args, "models", [name]):
+                self.assertEqual(b.requested_models("cpu"), [cpu])
+
+    def test_models_run_on_the_host_types_of_the_lineup(self) -> None:
+        with mock.patch.object(b.cli_args, "models", None):
+            self.assertEqual(
+                [s.short_name for s in b.models_to_run("cpu")], ["gemma-4-e2b", "gemma-4-26b-a4b"]
+            )
+            self.assertEqual(
+                [s.short_name for s in b.models_to_run("gpu")],
+                ["qwen3.5-9b", "gemma-4-26b-a4b", "gemma-4-31b", "llama-70b-awq"],
+            )
 
     def test_awq_model_uses_tensor_parallelism_where_bitsandbytes_cannot(self) -> None:
         self.assertEqual(self.layout(AWQ70, 4, 32), (2, 1, 2))
