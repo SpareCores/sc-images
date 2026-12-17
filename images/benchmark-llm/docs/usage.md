@@ -98,7 +98,60 @@ when the wait ends, this benchmark stops the downloads and exits with code 0,
 skipping that model and all larger ones. This benchmark stops the downloads
 only after it has measured all earlier models, so their results are complete.
 
+When `benchmark.py` itself receives `SIGINT` or `SIGTERM`, it deletes the
+incomplete `.part` files (not with `--no-download`, where they belong to the
+fetcher) and exits with code 128 plus the signal number. In the container,
+`resource-tracker` receives these signals instead and exits with code 0 (see
+[Results](../README.md#results)).
+
+### Split Models
+
+Large models are published as a split GGUF: several files named
+`<name>-00001-of-00003.gguf`, `<name>-00002-of-00003.gguf`, and so on. Pass the
+URL of the first part to `--model-urls`; this benchmark derives the URLs of the
+other parts from the file name, in the same repository and revision. It
+downloads the parts that are not yet in `--models-dir` (with `--no-download`,
+every part must be there, otherwise it exits with code 4). It passes the first
+part to `llama-bench`, which loads the others from the same directory, and
+deletes every part when the model is done (unless `--keep-models`).
+
+The memory check, the download estimate, and the
+[timeouts](./workloads.md#timeouts-and-early-stops) use the total size of all
+parts, because the first part alone is only a few MB. The disk space check
+counts only the parts not yet in `--models-dir`.
+
+### Memory Check
+
+Before it downloads or measures a model, this benchmark checks that the model
+fits: the total size of its files times 1.2 (room for the KV (key-value) cache
+and compute buffers) must not exceed `MemTotal` (the RAM, as the kernel reports
+it) plus the total memory of the CUDA devices, because llama.cpp keeps the
+layers that do not fit on the GPUs in RAM. A GPU that shares its memory with
+the CPU (unified memory) is counted twice, so the check is lenient there. No
+option changes the factor. A model that does not fit is not downloaded, since
+`llama-bench` would only page it in from the disk until the timeout. The log
+line says why:
+
+```text
+Model Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf (31372.83 MB in total) does not fit in memory: 37647.40 MB needed (1.2x its size), 15989.00 MB RAM + VRAM available, skipping
+```
+
+Without `--no-download`, the run continues with the next model, and the files
+of the skipped model, if any, are deleted right away (unless `--keep-models`).
+With `--no-download`, a caller runs one model per process and has already
+downloaded the model, so the process exits with code 5 and prints no results
+for that model, which tells the caller that the model was skipped for memory,
+not that it failed.
+
+If the size of a file cannot be read (the HEAD request fails after 30 seconds
+or has no `Content-Length`), this benchmark cannot check the memory or the
+disk: it does not download that model, and skips it as not downloaded.
+
 ## Run Duration
+
+Before the GPU layer probe and the measurements, this benchmark reads each model
+once to fill the page cache, and logs the duration and speed of that read. It also logs
+the RAM + VRAM total of the memory check for every model, including those that fit.
 
 Run time depends on the download speed, on the server's speed, and on how many
 models and token counts fit within the timeouts; see
@@ -130,11 +183,11 @@ output fields.
 
 | Option | Meaning | Default |
 | --- | --- | --- |
-| `--model-urls` | URLs of GGUF (GGML Universal File) model files to download and measure, in order, separated by spaces after one flag. Order them from smallest to largest: a model that fails its first measurement stops the run. | The six [default models](./workloads.md#models) |
+| `--model-urls` | URLs of GGUF (GGML Universal File) model files to download and measure, in order, separated by spaces after one flag. For a [split model](#split-models) (`-00001-of-00003.gguf`), the URL of its first part. A URL with a query string or fragment stops the run at startup with exit code 2. Order them from smallest to largest: a model that fails its first measurement stops the run. | The six [default models](./workloads.md#models) |
 | `--models-dir` | Directory to download the models to. Every `.gguf` and `.part` file in it is deleted on exit, unless `--keep-models` is passed. | `/models` |
 | `--benchmark-timeout-scale` | Integer that multiplies every measurement's timeout. | `1` |
 | `--download-timeout` | Maximum wait for each model download in seconds. This benchmark also stops the run, skipping that model and all later ones, when its remaining download, at the average speed of the earlier downloads, would take longer. | `900` |
-| `--no-download` | Production/fetcher flag, used together with `--keep-models`. Skips the download: the model files must already exist in `--models-dir`, otherwise this benchmark exits with code 4. A failed first measurement exits with code 3 instead of 0, so the caller can skip the remaining models. | Off |
+| `--no-download` | Production/fetcher flag, used together with `--keep-models`. Skips the download: the model files must already exist in `--models-dir`, otherwise this benchmark exits with code 4. A failed first measurement exits with code 3 instead of 0, so the caller can skip the remaining models, and a model that does not fit in RAM + VRAM (see [Memory Check](#memory-check)) exits with code 5. | Off |
 | `--keep-models` | Production/fetcher flag. Keeps the model files: this benchmark deletes none, neither after measuring each model nor at exit. | Off |
 | `--version` | Print the llama.cpp commit hash and exit; `unknown` if it cannot be read. | Off |
 

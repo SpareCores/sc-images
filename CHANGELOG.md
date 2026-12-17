@@ -13,6 +13,16 @@ Breaking changes:
 
 Improvements:
 
+- `benchmark-llm`: a one-time read of each model into the page cache before the GPU
+  layer probe and the measurements, so that a model file that is not cached (e.g. one
+  that a fetcher wrote under a memory limit, on a node with a slow disk) no longer
+  times out the first measurement; the memory check logs its RAM + VRAM total for every
+  model (#73)
+- `benchmark-llm`: models split into several GGUF files (`-00001-of-00003.gguf`, e.g.
+  Qwen4 35B-A3B) are downloaded, measured and deleted as a whole, given by the URL of
+  their first file, with disk and timeout estimates from the sum of all parts; a model
+  whose total size times 1.2 exceeds the RAM plus the VRAM is not downloaded or measured
+  (exit code 5 with `--no-download`, where the caller has already downloaded it) (#71)
 - `resource-tracker`: Resource Tracker 0.1.19 (was 0.1.17) in all images that run their
   workload under it
 - `benchmark-vllm-gpu`, `benchmark-vllm-cpu`, `benchmark-vllm-cpu-avx2`: also published

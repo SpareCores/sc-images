@@ -123,7 +123,8 @@ defaults:
 
 - `--model-urls` replaces the default model list with URLs of GGUF (GGML
   Universal File) model files, separated by spaces and ordered from smallest to
-  largest.
+  largest. A model split into several files is given by the URL of its first
+  file (`-00001-of-00003.gguf`).
 - `--models-dir` sets the download directory (default: `/models`). On exit,
   this benchmark deletes every `.gguf` and `.part` file in it, unless
   `--keep-models` is passed.
@@ -167,10 +168,15 @@ Check which output lines are present, and read the reasons logged to stderr
 (`run.log` in the first example). A default run prints at most 11 lines per
 model: six for prompt processing and five for text generation.
 
-The container exits with this benchmark's exit code, which does not show
-skips. Without `--no-download`, it is 0 on success and also when this benchmark
-skipped models or token counts. An interrupted run (`docker stop`, Ctrl+C)
-exits with code 0, with partial or no output.
+When the run ends on its own, the container exits with this benchmark's exit
+code, which does not show skips. Without `--no-download`, it is 0 on success
+and also when this benchmark skipped models or token counts. With
+`--no-download`, codes 3 to 5 mark a failed first measurement, a missing model
+file, and a model too large for memory (see the
+[options](./docs/usage.md#options)). An interrupted run (`docker stop`,
+Ctrl+C) exits with code 0, with partial or no output, because
+`resource-tracker`, the container's entry point, receives the signal and exits
+with 0.
 
 In production runs, `resource-tracker` records the resource usage and
 [streams it](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)

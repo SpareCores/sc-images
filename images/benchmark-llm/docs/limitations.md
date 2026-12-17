@@ -86,10 +86,18 @@ measurement has a timeout. The following rules skip measurements or models:
   `--download-timeout`, the run stops, so that model and all larger ones are
   skipped.
 - Without `--no-download`, if the disk has too little free space for a model,
-  only that model is skipped, and the run continues with the next model.
+  only that model is skipped, and the run continues with the next model. The
+  next default models are larger, so they are likely skipped too.
+- If the total size of a model's files times 1.2 is more than the RAM plus the
+  memory of the CUDA devices, the model is not downloaded or measured (see
+  [Memory Check](./usage.md#memory-check)). Without `--no-download`, the run
+  continues with the next model.
 
 In all of these cases, a run without `--no-download` exits with code 0, so a
-run with missing results looks like a successful run. See
+run with missing results looks like a successful run. With `--no-download` (a
+caller that runs one model per process), a failed first measurement exits with
+code 3 and a model that does not fit in memory with code 5; see
+[Options](./usage.md#options). See
 [Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops) for the
 timeouts.
 
@@ -107,6 +115,16 @@ the smaller models only.
 
 <!-- embed -->
 [Workload Profiles of c7g.large](https://sparecores.com/embed/server/aws/c7g.large/workload_profile)
+
+### Cold Disk Reads
+
+The measurement timeouts assume that a model loads at 250 MB/s. A model file that
+is not in the page cache, for example one that a fetcher wrote under a memory limit
+on a node with a slow disk, can load slower and time out the first measurement. To
+avoid this, this benchmark first reads every file of a model once (see
+[Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops)). On a disk
+slower than 25 MB/s, that read can still time out, and the first measurements can
+too.
 
 ### Downloads and Disk Space
 

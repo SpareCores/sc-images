@@ -1,0 +1,25 @@
+name: Test benchmark-llm
+# Unit tests of benchmark-llm's split GGUF support and memory fit check (no llama.cpp needed).
+# Publishing is push.yml's job (every image folder), not this workflow's.
+on:
+  pull_request:
+    paths:
+      - images/benchmark-llm/**
+      - .github/workflows/test-benchmark-llm.yml
+  push:
+    branches:
+      - main
+    paths:
+      - images/benchmark-llm/**
+      - .github/workflows/test-benchmark-llm.yml
+permissions:
+  contents: read
+jobs:
+  benchmark-llm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - name: Install psutil
+        run: pip install psutil
+      - name: Unit tests
+        run: python3 -m unittest discover -s images/benchmark-llm/tests
