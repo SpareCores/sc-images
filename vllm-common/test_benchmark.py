@@ -716,6 +716,17 @@ class TextOnlyWeightsTest(unittest.TestCase):
         self.assertEqual((meta.weight_bytes, meta.download_bytes), (2 * 1024**3, 3 * 1024**3))
         self.assertEqual((meta.torch_dtype, meta.num_kv_layers), ("bfloat16", 1))
 
+    def test_a_stopped_cpu_server_is_waited_for_until_its_memory_is_back(self) -> None:
+        gib = 1024**3
+        with (
+            mock.patch.object(b, "sleep") as sleep,
+            mock.patch.object(
+                b, "virtual_memory", side_effect=[mock.Mock(available=n * gib) for n in (70, 100, 120, 120.1)]
+            ),
+        ):
+            b.wait_for_memory_release(timeout_sec=60)
+        self.assertEqual(sleep.call_count, 3)
+
     def test_the_server_start_timeout_grows_with_the_weights(self) -> None:
         small, large = (
             dataclasses.replace(fake_metadata(spec), weight_bytes=gib * 1024**3)

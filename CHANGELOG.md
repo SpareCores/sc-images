@@ -19,7 +19,7 @@ Breaking changes:
   memory fit counts the text weights), the optional bitsandbytes `llama-70b` is
   removed, and the server start timeout grows with the size of the weights; results
   are not comparable with vLLM 0.27.1, so `:vllm-0.27.1` stays frozen for the
-  earlier models (#PR)
+  earlier models (#74)
 
 Improvements:
 

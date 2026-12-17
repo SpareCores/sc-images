@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-17: vLLM 0.35.0 and the DEV-1297 model lineup
+
+The default models changed to Gemma 4 E2B, Qwen3.5-9B, Gemma 4 26B-A4B (FP8 on
+GPUs), Gemma 4 31B (FP8) and Llama 3.3 70B (AWQ), each pinned to a Hugging
+Face commit. Decisions behind it:
+
+- **Text-only serving.** Gemma 4 and Qwen3.5 are multimodal, but the workloads
+  only send text, so every server starts with `--language-model-only`, which
+  leaves the encoders' memory to the key-value cache. The memory fit check
+  counts only the text weights (from the safetensors headers) and the disk
+  check the full download.
+- **Per-host checkpoints.** Google publishes no FP8 checkpoints, so GPUs run
+  the RedHatAI FP8-dynamic build of Gemma 4 26B-A4B and CPUs the original BF16
+  one (`cpu_model_id`). Both report the same `model` name.
+- **Pinned revisions.** Results must not change when a repository changes, so
+  `revision` is passed to `hf download` and to `vllm serve`.
+- **Health timeout.** Large checkpoints loaded from a network disk take
+  minutes, so the wait for the server grows by 10 s per GiB of weights.
+- **Stopped CPU servers.** A stopped server holds its memory for some seconds,
+  and the next workload of a 47 GiB model saw too little free memory and was
+  skipped, so the harness waits until the memory is back.
+- **No bitsandbytes.** The 4-bit extra models and the pipeline-parallel-only
+  rules they needed are gone; the lineup has no model that needs them.
+- **Thinking mode.** The harness uses the completions API, which applies no
+  chat template, so there is no thinking mode to turn off.
+- **Qwen4** needs vLLM 0.36 or later and is not part of the lineup yet.
+
 ## 2026-11-05: Family manual
 
 `README.md` became the manual of the vLLM benchmarks, with

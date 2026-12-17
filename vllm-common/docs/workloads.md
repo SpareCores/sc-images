@@ -21,8 +21,9 @@ Set `BENCHMARK_VLLM_WORKLOADS` to run fewer workloads, such as
 
 ## Models
 
-The five default models run from smallest to largest. Every model is pinned
-to a Hugging Face commit, so the weights cannot change under a run:
+The five default models run from smallest to largest, in BF16 (bfloat16), FP8
+(8-bit floating point) or AWQ (Activation-aware Weight Quantization). Every model
+is pinned to a Hugging Face commit, so the weights cannot change under a run:
 
 | Short name | Hugging Face model | Format | Runs on | Attention heads |
 | --- | --- | --- | --- | --- |

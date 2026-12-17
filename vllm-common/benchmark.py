@@ -58,6 +58,7 @@ SERVER_START_TIMEOUT_GPU_SEC = 5 * 60
 SERVER_START_TIMEOUT_CPU_SEC = 10 * 60
 # Added to the server start timeout for each GiB of weights: a big model needs longer to load, compile and warm up.
 SERVER_START_SEC_PER_GIB = 10
+MEMORY_RELEASE_TIMEOUT_SEC = 90
 WEIGHT_DOWNLOAD_TIMEOUT_SEC = 30 * 60
 SERVER_START_TIMEOUT_PROBE_GPU_SEC = 8 * 60
 SERVER_START_TIMEOUT_PROBE_CPU_SEC = 15 * 60
@@ -3192,6 +3193,24 @@ def _run_guidellm_sweeps(
     return peak_output_tps
 
 
+def wait_for_memory_release(timeout_sec: float = MEMORY_RELEASE_TIMEOUT_SEC) -> None:
+    """Wait until the memory of a stopped server is back, before the next workload checks its fit.
+
+    The workers of a stopped CPU server hold their memory for some seconds. A model of tens of GiB then
+    looks too big for the next workload (gemma-4-26b-a4b BF16 saw 75 GiB available of 121 GiB on a
+    128 GiB server). Returns when the available memory grew by less than 256 MiB in 3 seconds.
+    """
+    deadline = monotonic() + timeout_sec
+    last = virtual_memory().available
+    while monotonic() < deadline:
+        sleep(3)
+        now = virtual_memory().available
+        if now - last < 256 * 1024**2:
+            return
+        last = now
+    logger.warning("memory of the stopped server still growing after %.0fs", timeout_sec)
+
+
 def server_start_timeout_sec(mode: str, spec: ModelSpec) -> float:
     base = SERVER_START_TIMEOUT_CPU_SEC if mode == "cpu" else SERVER_START_TIMEOUT_GPU_SEC
     return base + SERVER_START_SEC_PER_GIB * model_memory_gb(spec)
@@ -3250,6 +3269,8 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> str:
                 )
             finally:
                 stop_server(server)
+                if mode == "cpu":
+                    wait_for_memory_release()
         if health_failed:
             logger.warning(
                 "Server failed to become healthy for %s; stopping ladder", spec.short_name
