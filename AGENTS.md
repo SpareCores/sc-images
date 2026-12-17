@@ -8,7 +8,7 @@ servers, and the [docs site](https://docs.sparecores.com/images) publishes their
 ## Repository Layout
 
 - Each image is a folder under `images/`. CI builds every folder that has a `Dockerfile`
-  or `prepare.sh`, and publishes it as `ghcr.io/sparecores/<folder>:main`, plus the
+  and publishes it as `ghcr.io/sparecores/<folder>:main`, plus the
   per-arch tags `main-amd64` and `main-arm64` that dependent images build from (e.g.
   `resource-tracker:main-<arch>`); see [CI and Build Internals](docs/ci.md). An optional
   `TAG` file adds a release tag that freezes when its value changes; see
@@ -37,7 +37,7 @@ servers, and the [docs site](https://docs.sparecores.com/images) publishes their
 
 ## Image Folders
 
-- Every image needs a `Dockerfile` (or `prepare.sh`), a one-sentence `DESCRIPTION`, a
+- Every image needs a `Dockerfile`, a one-sentence `DESCRIPTION`, a
   `CATEGORY` (`benchmark`, `hardware-discovery`, `service`, `base` or `internal`) and a
   `README.md`. The other metadata files (`DEPENDS_ON`, `PLATFORMS`, `BUILD_ARGS`, etc.)
   are optional; see [Adding an Image](docs/contributors.md).

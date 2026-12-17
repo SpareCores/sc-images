@@ -11,9 +11,11 @@ Face commit. Decisions behind it:
   leaves the encoders' memory to the key-value cache. The memory fit check
   counts only the text weights (from the safetensors headers) and the disk
   check the full download.
-- **Per-host checkpoints.** Google publishes no FP8 checkpoints, so GPUs run
-  the RedHatAI FP8-dynamic build of Gemma 4 26B-A4B and CPUs the original BF16
-  one (`cpu_model_id`). Both report the same `model` name.
+- **One checkpoint, one model.** Google publishes no FP8 checkpoints, so GPUs
+  run the RedHatAI FP8-dynamic build as `gemma-4-26b-a4b-fp8` and CPUs the
+  original BF16 checkpoint as `gemma-4-26b-a4b`. Each has one Hugging Face ID,
+  so the Inspector's subtask, artifact and skip key of a model stay one to
+  one.
 - **Pinned revisions.** Results must not change when a repository changes, so
   `revision` is passed to `hf download` and to `vllm serve`.
 - **Health timeout.** Large checkpoints loaded from a network disk take

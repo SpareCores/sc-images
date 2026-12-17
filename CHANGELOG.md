@@ -15,15 +15,20 @@ Breaking changes:
   `benchmark-vllm-cpu` also runs on AMD64 CPUs without AVX-512 (in float32), and the
   `avx2_only_image` result field is removed; the frozen `:vllm-0.27.1` images stay
   published (#74)
-- `benchmark-vllm-gpu`, `benchmark-vllm-cpu`: vLLM 0.35.0 (was 0.27.1), published as `:vllm-0.35.0` and
-  `:main`; the default models are Gemma 4 E2B (CPUs), Qwen3.5-9B (GPUs), Gemma 4
-  26B-A4B (FP8 on GPUs, BF16 on CPUs), Gemma 4 31B (FP8, GPUs) and Llama 3.3 70B
-  AWQ (GPUs), each pinned to a Hugging Face commit, instead of SmolLM2-135M,
-  Qwen2.5-0.5B, gemma-2-2b, Llama-3.1-8B and phi-4, so no default model is gated; the models run text-only (`--language-model-only`, the
-  memory fit counts the text weights), the optional bitsandbytes `llama-70b` is
-  removed, and the server start timeout grows with the size of the weights; results
-  are not comparable with vLLM 0.27.1, so `:vllm-0.27.1` stays frozen for the
-  earlier models (#74)
+- `benchmark-vllm-gpu`, `benchmark-vllm-cpu`: vLLM 0.35.0 (was 0.27.1), published as
+  `:vllm-0.35.0` and `:main`; the default models are Gemma 4 E2B (CPUs), Qwen3.5-9B
+  (GPUs), Gemma 4 26B-A4B (FP8 on GPUs as `gemma-4-26b-a4b-fp8`, BF16 on CPUs as
+  `gemma-4-26b-a4b`), Gemma 4 31B (FP8, GPUs) and Llama 3.3 70B AWQ (GPUs), each
+  pinned to a Hugging Face commit, instead of SmolLM2-135M, Qwen2.5-0.5B, gemma-2-2b,
+  Llama-3.1-8B and phi-4, so no default model is gated; the models run text-only
+  (`--language-model-only`, the memory fit counts the text weights), the optional
+  bitsandbytes `llama-70b` is removed, and the server start timeout grows with the
+  size of the weights; on CPUs, the stages are lengthened to the measured latency of a
+  request under load, as on GPUs, so that slow hosts (float32, no AVX-512) produce
+  measurements; on GPUs, `--max-num-seqs` is passed to vLLM and the load never
+  exceeds it, so that long contexts do not overflow the KV cache; results are not
+  comparable with vLLM 0.27.1, so `:vllm-0.27.1` stays frozen for the earlier models
+  (#74)
 
 Improvements:
 

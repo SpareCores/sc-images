@@ -6,13 +6,13 @@
 #   compute-build-parallelism.sh <profile> >> "$GITHUB_OUTPUT"
 #   compute-build-parallelism.sh <profile> --env-file /path/to/parallelism.env
 #
-# Profiles: vllm-gpu | buildkit
+# Profile: buildkit
 #
 # Runtime parallelism is written to --env-file for BuildKit secrets (excluded from layer cache).
 # Reference/canonical values are emitted as docker_* outputs for stable Dockerfile build-args.
 set -euo pipefail
 
-PROFILE="${1:?profile required (vllm-gpu|buildkit)}"
+PROFILE="${1:?profile required (buildkit)}"
 shift
 
 ENV_FILE=""
@@ -97,11 +97,6 @@ if [ "$BUILDKIT_PAR" -gt "$NCPU" ]; then BUILDKIT_PAR=$NCPU; fi
 if [ "$BUILDKIT_PAR" -gt "$BUILDKIT_CAP" ]; then BUILDKIT_PAR=$BUILDKIT_CAP; fi
 
 case "$PROFILE" in
-  vllm-gpu)
-    DOCKER_MAX_JOBS=$REFERENCE_MAX_JOBS
-    DOCKER_NVCC_THREADS=$REFERENCE_NVCC_THREADS
-    DOCKER_CARGO_JOBS=$REFERENCE_CARGO_JOBS
-    ;;
   buildkit)
     MAX_JOBS=$BUILDKIT_PAR
     NVCC_THREADS=1

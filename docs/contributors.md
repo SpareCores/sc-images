@@ -1,6 +1,6 @@
 # Adding an Image
 
-CI auto-discovers every folder under `images/` (any dir with a `Dockerfile` or `prepare.sh`) and builds it. Per-image behavior is declared with optional metadata files. The defaults cover simple single-stage images, so most folders need none of the following:
+CI auto-discovers every folder under `images/` (any dir with a `Dockerfile`) and builds it. Per-image behavior is declared with optional metadata files. The defaults cover simple single-stage images, so most folders need none of the following:
 
 | File | Meaning | Default |
 |------|---------|---------|
@@ -12,8 +12,6 @@ CI auto-discovers every folder under `images/` (any dir with a `Dockerfile` or `
 | `TARGET` | build target stage | none |
 | `BUILD_ARGS` | `KEY=VALUE` lines; placeholders `${ARCH}`, `${VLLM_VERSION}`, `${GUIDELLM_VERSION}`, `${RESOURCE_TRACKER_VERSION}` | none |
 | `ZRAM` | enable compressed swap on the builder (`true`/`1`/`yes`, or a PERCENT e.g. `125`) | off |
-| `SCCACHE` | enable sccache S3 compile cache for source builds (`true`/`1`/`yes`) | off |
-| `prepare.sh` | pre-build hook (clone sources, patch Dockerfile, emit BuildKit secret + parallelism) | none |
 | `DESCRIPTION` | one-sentence summary; published as the `org.opencontainers.image.description` label and index annotation, so it shows on the GHCR package page | none (CI warns) |
 | `CATEGORY` | group name: `benchmark`, `hardware-discovery`, `service`, `base`, or `internal` (not part of the Navigator: no page on the docs site, and no Docs link in the README); published as the `com.sparecores.image.category` label and used to group the [Images](../README.md#images) tables | none (CI warns) |
 

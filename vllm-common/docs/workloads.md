@@ -21,7 +21,7 @@ Set `BENCHMARK_VLLM_WORKLOADS` to run fewer workloads, such as
 
 ## Models
 
-The five default models run from smallest to largest, in BF16 (bfloat16), FP8
+The six default models run from smallest to largest, in BF16 (bfloat16), FP8
 (8-bit floating point) or AWQ (Activation-aware Weight Quantization). Every model
 is pinned to a Hugging Face commit, so the weights cannot change under a run:
 
@@ -29,7 +29,8 @@ is pinned to a Hugging Face commit, so the weights cannot change under a run:
 | --- | --- | --- | --- | --- |
 | `gemma-4-e2b` | `google/gemma-4-E2B-it` | BF16 | CPUs | 8 |
 | `qwen3.5-9b` | `Qwen/Qwen3.5-9B` | BF16 | GPUs | 16 |
-| `gemma-4-26b-a4b` | `RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic` on GPUs, `google/gemma-4-26B-A4B-it` on CPUs | FP8 on GPUs, BF16 on CPUs | CPUs and GPUs | 16 |
+| `gemma-4-26b-a4b-fp8` | `RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic` | FP8 | GPUs | 16 |
+| `gemma-4-26b-a4b` | `google/gemma-4-26B-A4B-it` | BF16 | CPUs | 16 |
 | `gemma-4-31b` | `RedHatAI/gemma-4-31B-it-FP8-dynamic` | FP8 | GPUs | 32 |
 | `llama-70b-awq` | `casperhansen/llama-3.3-70b-instruct-awq` | AWQ 4-bit | GPUs | 64 |
 
@@ -41,10 +42,12 @@ Each model is there for the following reason:
 - `qwen3.5-9b`: a dense model of the 8 billion class, the reference for
   servers with a 24 GB GPU. It mixes linear-attention (Gated DeltaNet) layers
   with full-attention layers, which vLLM does not validate on CPUs.
-- `gemma-4-26b-a4b`: a compact mixture-of-experts (MoE) model with about 4
-  billion active parameters, on vLLM's CPU list and the main model of the CPU
-  runs. It pairs with `gemma-4-31b` to compare an MoE with a dense model of
-  the same family.
+- `gemma-4-26b-a4b-fp8` and `gemma-4-26b-a4b`: a compact mixture-of-experts
+  (MoE) model with about 4 billion active parameters, on vLLM's CPU list. Each
+  checkpoint is its own model, so that a model name always means one
+  checkpoint: the FP8 one for GPUs, and the original BF16 one for CPUs and the
+  main model of the CPU runs. The FP8 model pairs with `gemma-4-31b` to
+  compare an MoE with a dense model of the same family.
 - `gemma-4-31b`: the largest dense model that fits a 48 GB GPU in FP8, and the
   middle dense tier. vLLM does not validate it on CPUs.
 - `llama-70b-awq`: Llama 3.3 70B is an older model, kept on purpose. No major
@@ -61,7 +64,7 @@ gated on Hugging Face, so a default run needs no `HF_TOKEN`; see
 ### Formats
 
 The models use the formats that production vLLM servers use for their size.
-GPUs run `gemma-4-26b-a4b` and `gemma-4-31b` in FP8 (8-bit floating point
+GPUs run `gemma-4-26b-a4b-fp8` and `gemma-4-31b` in FP8 (8-bit floating point
 weights and activations, a RedHatAI checkpoint of the original model, with
 per-channel weight scales and dynamic per-token activation scales), because
 FP8 halves their weights. CPUs run `gemma-4-26b-a4b` in BF16, the original
@@ -95,7 +98,8 @@ The same settings apply to every model:
 A server's results can lack a model for one of the following reasons:
 
 - The model does not run on the server's type: `gemma-4-e2b` runs on CPUs
-  only, and `qwen3.5-9b`, `gemma-4-31b` and `llama-70b-awq` on GPUs only.
+  and `gemma-4-26b-a4b` on CPUs only, and `qwen3.5-9b`, `gemma-4-26b-a4b-fp8`,
+  `gemma-4-31b` and `llama-70b-awq` on GPUs only.
 - The model does not fit in memory; see [CPU Memory Fit](#cpu-memory-fit) and
   [GPU Memory Fit](#gpu-memory-fit). Large servers also run the small models,
   so the only limit is a lower one.
@@ -393,11 +397,11 @@ pipeline or data parallelism.
 
 For example, on a server with eight 80 GB GPUs, every default model fits well
 on one GPU, so it runs as eight replicas with a tensor-parallel size of 1. On
-four 32 GB GPUs, `gemma-4-26b-a4b` leaves less than 16 sequences of room on one
+four 32 GB GPUs, `gemma-4-26b-a4b-fp8` leaves less than 16 sequences of room on one
 GPU, so it runs as two replicas with a tensor-parallel size of 2, `gemma-4-31b`
 runs as one replica with a tensor-parallel size of 4, and `llama-70b-awq` runs
 as two replicas with a tensor-parallel size of 2. On three 16 GB GPUs, no
-tensor-parallel size fits `qwen3.5-9b`, `gemma-4-26b-a4b` or `gemma-4-31b`
+tensor-parallel size fits `qwen3.5-9b`, `gemma-4-26b-a4b-fp8` or `gemma-4-31b`
 (3 does not divide their head counts), so they run with
 `--pipeline-parallel-size 3`, and `llama-70b-awq` is skipped.
 
@@ -476,7 +480,7 @@ cannot be read and `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is unset, the
 model is skipped.
 
 For example, on a server with one 24 GB GPU, `qwen3.5-9b` runs, and
-`gemma-4-26b-a4b`, `gemma-4-31b` and `llama-70b-awq` are skipped for
+`gemma-4-26b-a4b-fp8`, `gemma-4-31b` and `llama-70b-awq` are skipped for
 insufficient memory. Run the image with `--plan-only` to see the plan of each model on a host.
 
 ## Data Type

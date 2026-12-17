@@ -59,6 +59,7 @@ SERVER_START_TIMEOUT_CPU_SEC = 10 * 60
 # Added to the server start timeout for each GiB of weights: a big model needs longer to load, compile and warm up.
 SERVER_START_SEC_PER_GIB = 10
 MEMORY_RELEASE_TIMEOUT_SEC = 90
+PROCESS_GROUP_EXIT_TIMEOUT_SEC = 60
 WEIGHT_DOWNLOAD_TIMEOUT_SEC = 30 * 60
 SERVER_START_TIMEOUT_PROBE_GPU_SEC = 8 * 60
 SERVER_START_TIMEOUT_PROBE_CPU_SEC = 15 * 60
@@ -162,15 +163,6 @@ class ModelSpec:
     gpu_only: bool = False
     cpu_only: bool = False
     revision: str | None = None  # Hugging Face commit of `model_id`; None follows the main branch
-    cpu_model_id: str | None = None  # checkpoint to serve on CPUs instead of `model_id`
-    cpu_revision: str | None = None
-
-
-def spec_for_mode(spec: ModelSpec, mode: str) -> ModelSpec:
-    """The spec with the checkpoint that `mode` serves."""
-    if mode == "cpu" and spec.cpu_model_id:
-        return replace(spec, model_id=spec.cpu_model_id, revision=spec.cpu_revision, cpu_model_id=None, cpu_revision=None)
-    return spec
 
 
 @dataclass(frozen=True)
@@ -213,7 +205,8 @@ class ModelMetadata:
 
 
 # The default models, ordered by size. Every model is pinned to a Hugging Face commit. `cpu_only` and `gpu_only`
-# limit the host type; a model with neither runs on both, and a `cpu_model_id` replaces the checkpoint on CPUs.
+# limit the host type; a model with neither runs on both. One checkpoint is one model, so the FP8 and BF16
+# checkpoints of Gemma 4 26B-A4B are two models: each has one model ID and one artifact in the Inspector.
 # Qwen4-35B-A3B joins the list with a vLLM release that supports it (0.36 or later).
 DEFAULT_MODELS: list[ModelSpec] = [
     ModelSpec(
@@ -234,16 +227,24 @@ DEFAULT_MODELS: list[ModelSpec] = [
         revision="c202236235762e1c871ad0ccb60c8ee5ba337b9a",
         gpu_only=True,
     ),
-    # FP8 on GPUs (RedHatAI, W8A8 `float-quantized`), the original BF16 checkpoint on CPUs.
+    # FP8 (RedHatAI, W8A8 `float-quantized`) for GPUs, the original BF16 checkpoint for CPUs.
     ModelSpec(
-        "gemma-4-26b-a4b",
+        "gemma-4-26b-a4b-fp8",
         "RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic",
         26.0,
         memory_gb=25.6,
         num_attention_heads=16,
         revision="24225d6fc3613bb4367d1b48953d2c35722c9135",
-        cpu_model_id="google/gemma-4-26B-A4B-it",
-        cpu_revision="4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
+        gpu_only=True,
+    ),
+    ModelSpec(
+        "gemma-4-26b-a4b",
+        "google/gemma-4-26B-A4B-it",
+        26.0,
+        memory_gb=47.0,
+        num_attention_heads=16,
+        revision="4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
+        cpu_only=True,
     ),
     ModelSpec(
         "gemma-4-31b",
@@ -1182,10 +1183,9 @@ def compute_tuning(
             int(min(max_conc, sublinear_scale(v, 4.0, 0.55, seqs_floor), seq_cap) * seq_scale),
         )
     else:
-        max_num_seqs = max(
-            4,
-            int(min(max_conc, sublinear_scale(v, 4.0, 0.55, 16)) * seq_scale),
-        )
+        # What the client sends per replica; the memory cap below keeps the server's KV cache from
+        # overflowing (preemptions) when the context is long.
+        max_num_seqs = max_conc
     max_batched = min(max_model_len, max(2048, sublinear_scale(v, 64.0, 0.50, 2048)))
     if seqs_env := _env_int("BENCHMARK_VLLM_MAX_NUM_SEQS"):
         max_num_seqs = max(1, seqs_env)
@@ -1214,9 +1214,10 @@ def compute_tuning(
             gpu_memory_util_value=gpu_util,
         )
         max_num_seqs = max(1, min(max_num_seqs, memory_seq_cap))
-    if mode == "gpu" and dp > 1 and not _env_int("GUIDELLM__MAX_CONCURRENCY"):
-        # Every DP replica gets the client load of a single-GPU run.
-        max_conc *= dp
+    if mode == "gpu" and not _env_int("GUIDELLM__MAX_CONCURRENCY"):
+        # Every DP replica gets the client load of a single-GPU run, but no more than the server batches:
+        # queued requests only stretch the stages.
+        max_conc = dp * max_num_seqs
 
     return BenchmarkTuning(
         tuning_version=TUNING_VERSION,
@@ -2315,12 +2316,13 @@ def probe_model_spec() -> ModelSpec:
     return PROBE_MODEL
 
 
-def requested_models(mode: str) -> list[ModelSpec]:
-    """The models of `--models`, or all default models, whatever the host type, with the checkpoints of `mode`."""
-    defaults = [spec_for_mode(spec, mode) for spec in DEFAULT_MODELS]
+def requested_models() -> list[ModelSpec]:
+    """The models of `--models`, or all default models, whatever the host type."""
+    defaults = list(DEFAULT_MODELS)
     if cli_args.models:
-        by_id = {s.model_id: s for s in defaults}
-        by_short = {s.short_name: s for s in defaults}
+        known = defaults + [PROBE_MODEL]
+        by_id = {s.model_id: s for s in known}
+        by_short = {s.short_name: s for s in known}
         out: list[ModelSpec] = []
         for m in cli_args.models:
             if m in by_id:
@@ -2337,8 +2339,8 @@ def requested_models(mode: str) -> list[ModelSpec]:
 
 def models_to_run(mode: str) -> list[ModelSpec]:
     if cli_args.models:
-        return requested_models(mode)
-    return [spec for spec in requested_models(mode) if model_supported_on_mode(spec, mode)]
+        return requested_models()
+    return [spec for spec in requested_models() if model_supported_on_mode(spec, mode)]
 
 
 def workloads_for_mode(mode: str) -> list[WorkloadSpec]:
@@ -2788,7 +2790,9 @@ def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) 
                 dp,
                 tp * pp * dp,
             )
-        if seqs_env := _env_int("BENCHMARK_VLLM_MAX_NUM_SEQS"):
+        if tuning.autoconfig:
+            cmd.extend(["--max-num-seqs", str(tuning.max_num_seqs)])
+        elif seqs_env := _env_int("BENCHMARK_VLLM_MAX_NUM_SEQS"):
             cmd.extend(["--max-num-seqs", str(max(1, seqs_env))])
         if batched_env := _env_int("BENCHMARK_VLLM_MAX_NUM_BATCHED_TOKENS"):
             cmd.extend(["--max-num-batched-tokens", str(max(1, batched_env))])
@@ -2856,6 +2860,24 @@ def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) 
     )
 
 
+def wait_for_process_group_exit(pgid: int, timeout_sec: float = PROCESS_GROUP_EXIT_TIMEOUT_SEC) -> None:
+    """Wait until every process of the server's group is gone; the workers outlive the group leader.
+
+    Kills the group when it still runs after the timeout.
+    """
+    deadline = monotonic() + timeout_sec
+    while monotonic() < deadline:
+        try:
+            os.killpg(pgid, 0)
+        except ProcessLookupError:
+            return
+        sleep(1)
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
 def stop_server(proc: Optional[Popen[Any]]) -> None:
     if proc is None or proc.poll() is not None:
         return
@@ -2870,6 +2892,7 @@ def stop_server(proc: Optional[Popen[Any]]) -> None:
             os.killpg(proc.pid, signal.SIGKILL)
         except ProcessLookupError:
             proc.kill()
+    wait_for_process_group_exit(proc.pid)
     if proc.stderr is not None:
         try:
             proc.stderr.flush()
@@ -3142,9 +3165,15 @@ def _run_guidellm_sweeps(
 ) -> float:
     global _EMITTED_ROWS
     peak_output_tps = 0.0
-    if mode == "gpu" and tuning.autoconfig and monotonic() - start_time <= OVERALL_TIMEOUT_SEC:
-        # as many requests as the server batches at once: every replica takes max_num_seqs
-        concurrency = tuning.max_num_seqs * gpu_data_parallel_size(spec, tuning.max_model_len)
+    if tuning.autoconfig and monotonic() - start_time <= OVERALL_TIMEOUT_SEC:
+        # as many requests as the server batches at once: every replica takes max_num_seqs.
+        # A slow host (a 70B model, a float32 CPU) needs stages that outlast a request under that load.
+        replicas = (
+            cpu_data_parallel_size(spec)
+            if mode == "cpu"
+            else gpu_data_parallel_size(spec, tuning.max_model_len)
+        )
+        concurrency = tuning.max_num_seqs * replicas
         latency = probe_loaded_latency(spec, workload, concurrency)
         if latency is not None:
             tuning = fit_stage_to_latency(tuning, latency)
@@ -3196,7 +3225,8 @@ def wait_for_memory_release(timeout_sec: float = MEMORY_RELEASE_TIMEOUT_SEC) -> 
 
     The workers of a stopped CPU server hold their memory for some seconds. A model of tens of GiB then
     looks too big for the next workload (gemma-4-26b-a4b BF16 saw 75 GiB available of 121 GiB on a
-    128 GiB server). Returns when the available memory grew by less than 256 MiB in 3 seconds.
+    128 GiB server). `stop_server` has waited for the server's processes to exit; this returns when the
+    available memory grew by less than 256 MiB in 3 seconds.
     """
     deadline = monotonic() + timeout_sec
     last = virtual_memory().available
@@ -3351,7 +3381,7 @@ def setup_result(mode: str) -> dict[str, Any]:
     like in a run of all models.
     """
     skip: dict[str, str] = {}
-    for spec in requested_models(mode):
+    for spec in requested_models():
         if not model_supported_on_mode(spec, mode):
             skip[spec.model_id] = "not supported on this host type"
         elif not model_fits(spec, mode):

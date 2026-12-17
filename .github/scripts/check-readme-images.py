@@ -3,7 +3,7 @@
 
 Usage: check-readme-images.py   (run from repo root)
 
-Every image folder (any dir under images/ with a Dockerfile or prepare.sh, as
+Every image folder (any dir under images/ with a Dockerfile, as
 in resolve-build-plan.sh) must be listed exactly once, in the table under the
 heading of its CATEGORY, with its DESCRIPTION (wrapped lines joined, as by
 read_text in read-image-config.sh) as the description, and a Docs cell that
@@ -65,7 +65,7 @@ def main() -> int:
     images = sorted(
         d.name
         for d in IMAGES_DIR.iterdir()
-        if d.is_dir() and ((d / "Dockerfile").is_file() or (d / "prepare.sh").is_file())
+        if d.is_dir() and (d / "Dockerfile").is_file()
     )
     rows = readme_rows()
     errors = []

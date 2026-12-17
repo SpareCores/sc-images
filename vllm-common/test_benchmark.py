@@ -12,7 +12,7 @@ from unittest import mock
 
 import benchmark as b
 
-E2B, QWEN35, GEMMA26, GEMMA31, AWQ70 = b.DEFAULT_MODELS
+E2B, QWEN35, GEMMA26FP8, GEMMA26, GEMMA31, AWQ70 = b.DEFAULT_MODELS
 SMOL = b.PROBE_MODEL
 # Scenario fixtures: dense models of earlier default lineups, kept for the shapes the current lineup lacks
 # (odd head counts, 40 heads, 8 KV heads, a 70B model of 39 GiB).
@@ -372,7 +372,7 @@ class CpuScalingTest(unittest.TestCase):
         names = [spec.short_name for spec in b.DEFAULT_MODELS]
         self.assertEqual(
             names,
-            ["gemma-4-e2b", "qwen3.5-9b", "gemma-4-26b-a4b", "gemma-4-31b", "llama-70b-awq"],
+            ["gemma-4-e2b", "qwen3.5-9b", "gemma-4-26b-a4b-fp8", "gemma-4-26b-a4b", "gemma-4-31b", "llama-70b-awq"],
         )
         self.assertTrue(all(spec.revision for spec in b.DEFAULT_MODELS))
         self.assertTrue(all(len(spec.revision) == 40 for spec in b.DEFAULT_MODELS))
@@ -755,19 +755,18 @@ class SplitRunTest(unittest.TestCase):
         self.assertEqual(result["skip"], {GEMMA.model_id: "too big"})
         self.assertEqual(result["env"], {"BENCHMARK_VLLM_PER_RUN_BUDGET_SEC": "240"})
 
-    def test_setup_result_names_the_checkpoint_of_the_host_type(self) -> None:
+    def test_setup_result_skips_the_checkpoints_of_the_other_host_type(self) -> None:
         with (
             mock.patch.object(b.cli_args, "models", None),
-            mock.patch.object(b, "model_fits", return_value=False),
-            mock.patch.object(b, "model_host_plan", return_value={"reason": "too big"}),
+            mock.patch.object(b, "model_fits", return_value=True),
             mock.patch.object(b, "autoconfig_enabled", return_value=False),
         ):
             cpu = b.setup_result("cpu")["skip"]
             gpu = b.setup_result("gpu")["skip"]
-        self.assertIn(GEMMA26.cpu_model_id, cpu)
+        self.assertIn(GEMMA26FP8.model_id, cpu)
         self.assertNotIn(GEMMA26.model_id, cpu)
         self.assertIn(GEMMA26.model_id, gpu)
-        self.assertNotIn(GEMMA26.cpu_model_id, gpu)
+        self.assertNotIn(GEMMA26FP8.model_id, gpu)
 
     def test_the_probe_model_is_a_tiny_model_outside_the_lineup(self) -> None:
         self.assertNotIn(SMOL, b.DEFAULT_MODELS)
@@ -897,7 +896,8 @@ SINGLE_GPU_SKIPPED = {
     (model, vram_gb, max_model_len)
     for model, vram_gbs in (
         ("qwen3.5-9b", (16,)),
-        ("gemma-4-26b-a4b", (16, 24)),
+        ("gemma-4-26b-a4b-fp8", (16, 24)),
+        ("gemma-4-26b-a4b", (16, 24, 48)),
         ("gemma-4-31b", (16, 24)),
         ("llama-70b-awq", (16, 24)),
     )
@@ -906,19 +906,19 @@ SINGLE_GPU_SKIPPED = {
 }
 
 # Expected (tp, pp, dp) per GPU shape (count, VRAM GB) at max_model_len 2048, in the order of
-# DEFAULT_MODELS: gemma-4-e2b, qwen3.5-9b, gemma-4-26b-a4b, gemma-4-31b, llama-70b-awq. None is a skip.
+# DEFAULT_MODELS: gemma-4-e2b, qwen3.5-9b, gemma-4-26b-a4b-fp8, gemma-4-26b-a4b, gemma-4-31b, llama-70b-awq. None is a skip.
 LAYOUT_TABLE = {
-    (1, 16): [(1, 1, 1), None, None, None, None],
-    (1, 24): [(1, 1, 1), (1, 1, 1), None, None, None],
-    (2, 24): [(1, 1, 2), (1, 1, 2), (2, 1, 1), (2, 1, 1), (2, 1, 1)],
-    (3, 16): [(1, 1, 3), (1, 3, 1), (1, 3, 1), (1, 3, 1), None],
-    (4, 22): [(1, 1, 4), (1, 1, 4), (2, 1, 2), (4, 1, 1), (4, 1, 1)],
-    (4, 32): [(1, 1, 4), (1, 1, 4), (2, 1, 2), (4, 1, 1), (2, 1, 2)],
-    (4, 48): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2)],
-    (8, 24): [(1, 1, 8), (1, 1, 8), (2, 1, 4), (4, 1, 2), (4, 1, 2)],
-    (8, 80): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
-    (8, 141): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
-    (16, 40): [(1, 1, 16), (1, 1, 16), (1, 1, 16), (2, 1, 8), (2, 1, 8)],
+    (1, 16): [(1, 1, 1), None, None, None, None, None],
+    (1, 24): [(1, 1, 1), (1, 1, 1), None, None, None, None],
+    (2, 24): [(1, 1, 2), (1, 1, 2), (2, 1, 1), None, (2, 1, 1), (2, 1, 1)],
+    (3, 16): [(1, 1, 3), (1, 3, 1), (1, 3, 1), None, (1, 3, 1), None],
+    (4, 22): [(1, 1, 4), (1, 1, 4), (2, 1, 2), (4, 1, 1), (4, 1, 1), (4, 1, 1)],
+    (4, 32): [(1, 1, 4), (1, 1, 4), (2, 1, 2), (4, 1, 1), (4, 1, 1), (2, 1, 2)],
+    (4, 48): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2), (2, 1, 2)],
+    (8, 24): [(1, 1, 8), (1, 1, 8), (2, 1, 4), (4, 1, 2), (4, 1, 2), (4, 1, 2)],
+    (8, 80): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
+    (8, 141): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
+    (16, 40): [(1, 1, 16), (1, 1, 16), (1, 1, 16), (2, 1, 8), (2, 1, 8), (2, 1, 8)],
 }
 
 
@@ -1006,7 +1006,10 @@ class GpuLayoutTest(unittest.TestCase):
                             "--tensor-parallel-size", "1",
                             "--gpu-memory-utilization", "0.92",
                         ]  # fmt: skip
-                        self.assertEqual(self.server_command(spec, 1, vram_gb, max_model_len), expected)
+                        command = self.server_command(spec, 1, vram_gb, max_model_len)
+                        at = command.index("--max-num-seqs")
+                        self.assertGreaterEqual(int(command[at + 1]), 1)
+                        self.assertEqual(command[:at] + command[at + 2 :], expected)
 
     def server_command(
         self, spec: b.ModelSpec, gpus: int, vram_gb: float, max_model_len: int
@@ -1188,6 +1191,18 @@ class GpuLayoutTest(unittest.TestCase):
         os.environ["BENCHMARK_VLLM_GPU_TP"] = "1"
         self.assertEqual(self.full_layout(LLAMA8, 4, 24).choice, "override")
 
+    def test_gpu_load_never_exceeds_what_the_server_batches(self) -> None:
+        """A long context caps max_num_seqs by memory; the client sends no more than the replicas take."""
+        with (
+            mock.patch.object(b, "gpu_info", return_value=fake_gpus(2, 80)),
+            mock.patch.object(b, "host_profile", lambda: b.HostProfile(48, 256.0, 250.0)),
+            mock.patch.object(b, "max_sequences_for_layout", return_value=5),
+        ):
+            tuning = b.compute_tuning("gpu", SMOL, chat_budget(), max_model_len=2048)
+        self.assertEqual(tuning.max_num_seqs, 5)
+        self.assertEqual(tuning.max_concurrency % 5, 0)
+        self.assertLessEqual(tuning.max_concurrency, 5 * 2)
+
     def test_load_covers_every_dp_replica(self) -> None:
         tunings = {}
         for gpus in (1, 8):
@@ -1205,21 +1220,16 @@ class GpuLayoutTest(unittest.TestCase):
             tuning = b.compute_tuning("gpu", SMOL, chat_budget(), max_model_len=2048)
         self.assertEqual(tuning.max_concurrency, 50)
 
-    def test_default_models_are_selected_by_short_name_or_id(self) -> None:
-        for spec in b.DEFAULT_MODELS:
+    def test_default_models_and_the_probe_are_selected_by_short_name_or_id(self) -> None:
+        for spec in [*b.DEFAULT_MODELS, b.PROBE_MODEL]:
             for name in (spec.short_name, spec.model_id):
                 with mock.patch.object(b.cli_args, "models", [name]):
-                    self.assertEqual(b.requested_models("gpu"), [spec])
+                    self.assertEqual(b.requested_models(), [spec])
 
-    def test_gemma_26b_serves_fp8_on_gpus_and_bf16_on_cpus(self) -> None:
-        self.assertEqual(b.spec_for_mode(GEMMA26, "gpu"), GEMMA26)
-        cpu = b.spec_for_mode(GEMMA26, "cpu")
-        self.assertEqual((cpu.model_id, cpu.revision), (GEMMA26.cpu_model_id, GEMMA26.cpu_revision))
-        self.assertIsNone(cpu.cpu_model_id)
-        self.assertEqual([s.short_name for s in b.requested_models("cpu")], [s.short_name for s in b.DEFAULT_MODELS])
-        for name in (GEMMA26.short_name, GEMMA26.cpu_model_id):
-            with mock.patch.object(b.cli_args, "models", [name]):
-                self.assertEqual(b.requested_models("cpu"), [cpu])
+    def test_every_checkpoint_is_one_model(self) -> None:
+        ids = [spec.model_id for spec in b.DEFAULT_MODELS]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertNotEqual(GEMMA26FP8.model_id, GEMMA26.model_id)
 
     def test_models_run_on_the_host_types_of_the_lineup(self) -> None:
         with mock.patch.object(b.cli_args, "models", None):
@@ -1228,7 +1238,7 @@ class GpuLayoutTest(unittest.TestCase):
             )
             self.assertEqual(
                 [s.short_name for s in b.models_to_run("gpu")],
-                ["qwen3.5-9b", "gemma-4-26b-a4b", "gemma-4-31b", "llama-70b-awq"],
+                ["qwen3.5-9b", "gemma-4-26b-a4b-fp8", "gemma-4-31b", "llama-70b-awq"],
             )
 
     def test_awq_model_uses_tensor_parallelism(self) -> None:
@@ -1354,12 +1364,19 @@ class LoadedLatencyTest(unittest.TestCase):
         probe.assert_called_once_with(LLAMA70, b.WORKLOADS[0], 20)
         self.assertEqual((seen[0].sweep_size, seen[0].max_seconds_per_strategy), (2, 150))
 
-    def test_sweeps_skip_the_probe_for_cpu_and_without_autoconfig(self) -> None:
-        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40)
-        for mode, changed in (("cpu", tuning), ("gpu", dataclasses.replace(tuning, autoconfig=False))):
-            probe, seen = self.run_sweeps(mode, changed)
+    def test_sweeps_probe_a_cpu_server_with_every_replica_slot(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40, max_num_seqs=10)
+        with mock.patch.object(b, "cpu_data_parallel_size", return_value=3):
+            probe, seen = self.run_sweeps("cpu", tuning)
+        probe.assert_called_once_with(LLAMA70, b.WORKLOADS[0], 30)
+        self.assertEqual((seen[0].sweep_size, seen[0].max_seconds_per_strategy), (2, 150))
+
+    def test_sweeps_skip_the_probe_without_autoconfig(self) -> None:
+        tuning = dataclasses.replace(slow_tuning(sweep_size=6, max_seconds_per_strategy=40), autoconfig=False)
+        for mode in ("cpu", "gpu"):
+            probe, seen = self.run_sweeps(mode, tuning)
             probe.assert_not_called()
-            self.assertEqual(seen, [changed])
+            self.assertEqual(seen, [tuning])
 
     def test_sweeps_keep_the_tuning_when_the_probe_fails(self) -> None:
         tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40)
@@ -1376,6 +1393,22 @@ class LoadedLatencyTest(unittest.TestCase):
         tuning = slow_tuning(sweep_size=2, max_seconds_per_strategy=400, per_run_budget_sec=900)
         fitted = b.fit_stage_to_latency(tuning, 400)  # needs 2000 s: capped at 300, the stage stays 400
         self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (2, 400))
+
+
+class StopServerTest(unittest.TestCase):
+    def test_stop_waits_until_the_whole_process_group_is_gone(self) -> None:
+        proc = mock.Mock(pid=4242, stderr=None)
+        proc.poll.return_value = None
+        # SIGTERM goes out, then the group is seen twice before it is gone
+        killpg = mock.Mock(side_effect=[None, None, None, ProcessLookupError()])
+        with (
+            mock.patch.object(b.os, "killpg", killpg),
+            mock.patch.object(b, "sleep") as sleep,
+        ):
+            b.stop_server(proc)
+        self.assertEqual(killpg.call_args_list[0].args, (4242, b.signal.SIGTERM))
+        self.assertEqual(killpg.call_count, 4)
+        self.assertEqual(sleep.call_count, 2)
 
 
 class ExitCodeTest(unittest.TestCase):
