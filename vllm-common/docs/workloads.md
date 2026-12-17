@@ -275,7 +275,13 @@ model on four GPUs took 28 to 190 seconds, and Gemma 4 E2B in float32 on 32
 AVX2 cores took minutes. When the stage is shorter, it gets that length, at
 most 600 seconds divided by the sweep size, and the sweep shrinks first to
 keep the run budget, down to two stages. With two stages, the run may exceed
-its budget by up to the 600 seconds. A stage never gets shorter, and a sweep
+its budget by up to the 600 seconds. On GPUs, a stage that stays shorter than
+5 times the probe sends fewer concurrent requests, in that proportion: the
+throughput stage starts all its requests at once, and with long prompts the
+prefill alone takes most of the stage (`llama-70b-awq` with 4096-token prompts
+at about 820 prompt tokens per second: 48 requests took 250 seconds before
+they started to decode), which leaves no completed request to count. A stage
+never gets shorter, and a sweep
 size set with `GUIDELLM_GPU_SWEEP_SIZE`, `GUIDELLM_CPU_SWEEP_SIZE` or
 `GUIDELLM_SWEEP_SIZE` stays. A failed probe leaves the settings unchanged, a
 timeout (300 seconds) counts as 300 seconds, and the probe does not run with

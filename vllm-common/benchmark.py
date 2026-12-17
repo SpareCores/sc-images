@@ -1008,7 +1008,9 @@ def _fit_sweep_to_budget(
     return 2, max_seconds
 
 
-def fit_stage_to_latency(tuning: BenchmarkTuning, latency_sec: float) -> BenchmarkTuning:
+def fit_stage_to_latency(
+    tuning: BenchmarkTuning, latency_sec: float, scale_load: bool = False
+) -> BenchmarkTuning:
     """Lengthen the stages so a request under full load finishes inside one.
 
     GuideLLM counts the output throughput from the requests that complete in a stage.
@@ -1017,6 +1019,12 @@ def fit_stage_to_latency(tuning: BenchmarkTuning, latency_sec: float) -> Benchma
     The sweep shrinks first (two stages at least, unless the sweep size is set by the
     environment) to keep the per-run budget; with two stages the run may exceed it, up
     to BUDGET_HARD_MAX_PER_RUN_SEC. A stage never gets shorter, so a fast model keeps its stages.
+
+    With `scale_load`, a stage that stays shorter than that sends fewer concurrent requests, in the
+    proportion of the stage to the needed seconds. The throughput stage starts all of its requests at
+    once, so a prompt-heavy workload spends the first part of the stage on prefill alone (Llama 70B
+    AWQ, 4096-token prompts: 48 requests took 250 s to start decoding at 820 prompt tokens/s) and the
+    stage would count almost no completed request.
     """
     tuning = replace(tuning, probe_latency_sec=round(latency_sec, 1))
     needed = math.ceil(STAGE_LATENCY_FACTOR * latency_sec)
@@ -1025,12 +1033,15 @@ def fit_stage_to_latency(tuning: BenchmarkTuning, latency_sec: float) -> Benchma
     sweep = tuning.sweep_size
     if not _env_int("GUIDELLM_GPU_SWEEP_SIZE", "GUIDELLM_SWEEP_SIZE"):
         sweep = max(2, min(sweep, tuning.per_run_budget_sec // needed))
+    max_seconds = max(tuning.max_seconds_per_strategy, min(needed, BUDGET_HARD_MAX_PER_RUN_SEC // sweep))
+    max_concurrency = tuning.max_concurrency
+    if scale_load and max_seconds < needed and not _env_int("GUIDELLM__MAX_CONCURRENCY"):
+        max_concurrency = max(1, tuning.max_concurrency * max_seconds // needed)
     return replace(
         tuning,
         sweep_size=sweep,
-        max_seconds_per_strategy=max(
-            tuning.max_seconds_per_strategy, min(needed, BUDGET_HARD_MAX_PER_RUN_SEC // sweep)
-        ),
+        max_seconds_per_strategy=max_seconds,
+        max_concurrency=max_concurrency,
     )
 
 
@@ -3176,7 +3187,7 @@ def _run_guidellm_sweeps(
         concurrency = tuning.max_num_seqs * replicas
         latency = probe_loaded_latency(spec, workload, concurrency)
         if latency is not None:
-            tuning = fit_stage_to_latency(tuning, latency)
+            tuning = fit_stage_to_latency(tuning, latency, scale_load=mode == "gpu")
             logger.info(
                 "latency probe model=%s workload=%s requests=%s latency=%.1fs sweep=%s max_sec/strategy=%s",
                 spec.short_name,

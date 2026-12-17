@@ -26,7 +26,10 @@ Breaking changes:
   size of the weights; on CPUs, the stages are lengthened to the measured latency of a
   request under load, as on GPUs, so that slow hosts (float32, no AVX-512) produce
   measurements; on GPUs, `--max-num-seqs` is passed to vLLM and the load never
-  exceeds it, so that long contexts do not overflow the KV cache; results are not
+  exceeds it, so that long contexts do not overflow the KV cache, and a stage that
+  the time cap keeps shorter than the probe latency allows sends proportionally
+  fewer concurrent requests, so that prefill-bound workloads (long prompts on a 70B
+  model) complete requests in the throughput stage; results are not
   comparable with vLLM 0.27.1, so `:vllm-0.27.1` stays frozen for the earlier models
   (#74)
 

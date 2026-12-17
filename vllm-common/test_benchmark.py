@@ -1389,6 +1389,18 @@ class LoadedLatencyTest(unittest.TestCase):
             fitted = b.fit_stage_to_latency(tuning, 28)
         self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (6, 100))  # 600 // 6
 
+    def test_a_capped_stage_sends_less_load_only_when_asked(self) -> None:
+        tuning = slow_tuning(sweep_size=2, max_seconds_per_strategy=100, per_run_budget_sec=240, max_concurrency=48)
+        kept = b.fit_stage_to_latency(tuning, 250)  # needs 1250 s, capped at 300
+        self.assertEqual((kept.max_seconds_per_strategy, kept.max_concurrency), (300, 48))
+        scaled = b.fit_stage_to_latency(tuning, 250, scale_load=True)
+        self.assertEqual((scaled.max_seconds_per_strategy, scaled.max_concurrency), (300, 11))  # 48 * 300 // 1250
+        # a stage that is long enough keeps the load
+        fits = b.fit_stage_to_latency(tuning, 40, scale_load=True)  # needs 200 s
+        self.assertEqual((fits.max_seconds_per_strategy, fits.max_concurrency), (200, 48))
+        with mock.patch.dict(os.environ, {"GUIDELLM__MAX_CONCURRENCY": "40"}):
+            self.assertEqual(b.fit_stage_to_latency(tuning, 250, scale_load=True).max_concurrency, 48)
+
     def test_stages_never_get_shorter_than_they_were(self) -> None:
         tuning = slow_tuning(sweep_size=2, max_seconds_per_strategy=400, per_run_budget_sec=900)
         fitted = b.fit_stage_to_latency(tuning, 400)  # needs 2000 s: capped at 300, the stage stays 400
