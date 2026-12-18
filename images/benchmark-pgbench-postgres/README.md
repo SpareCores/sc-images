@@ -168,8 +168,9 @@ JSON object's main fields are the following:
 - `latency_ms` contains the keys `p50`, `p95`, `p99` (50th, 95th, and 99th
   percentile latency), `avg` (the average), and `samples` (the sample count).
   Latencies are in milliseconds. The harness samples the latency of 1% of
-  transactions. Without samples, a `profile[]` entry has no `latency_ms`, and
-  the `sizes[]` entry and the top level show it as `null`.
+  transactions. Without samples, a `profile[]` entry has no `latency_ms`. If
+  that entry is the best point, the `sizes[]` entry and the top level show
+  `latency_ms` as `null`.
 - `schema_gib` (`0.17`) in `pgbench_ro` output is a legacy constant, not the
   dataset size; the restored database is about 303 MiB.
 

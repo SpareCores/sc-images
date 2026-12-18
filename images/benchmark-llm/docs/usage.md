@@ -66,9 +66,10 @@ The `/models` folder is a Docker volume. Without a mount, Docker creates an
 anonymous volume on its data disk, and `--rm` removes it with the container.
 
 > [!CAUTION]
-> This benchmark deletes each model file after measuring it. When it finishes,
-> it also deletes every `.gguf` and `.part` file in `--models-dir`, including
-> files that were there before the run and files not in `--model-urls`.
+> Without [`--keep-models`](#options), this benchmark deletes each model file
+> after measuring it. When it finishes, it also deletes every `.gguf` and
+> `.part` file in `--models-dir`, including files that were there before the
+> run and files not in `--model-urls`.
 >
 > Do not mount a directory that holds files to keep on `/models`.
 
@@ -116,7 +117,7 @@ deletes every part when the model is done (unless `--keep-models`).
 
 The memory check, the download estimate, and the
 [timeouts](./workloads.md#timeouts-and-early-stops) use the total size of all
-parts, because the first part alone is only a few MB. The disk space check
+parts, because the first part alone can be only a few MB. The disk space check
 counts only the parts not yet in `--models-dir`.
 
 ### Memory Check
@@ -142,16 +143,18 @@ downloaded the model, so the process exits with code 5 and prints no results
 for that model, which tells the caller that the model was skipped for memory,
 not that it failed.
 
-If the size of a file cannot be read (the HEAD request fails after 30 seconds
-or has no `Content-Length`), this benchmark cannot check the memory or the
-disk: it does not download that model, and skips it as not downloaded.
+If the size of a file cannot be read (the HEAD request fails, times out after
+30 seconds, or has no `Content-Length`), this benchmark cannot check the
+memory or the disk: it does not download that model, and skips it as not
+downloaded.
 
 ## Run Duration
 
 Before the GPU layer probe and the measurements, this benchmark reads each
 model once to fill the page cache, and logs the duration and speed of that
-read. It also logs the RAM + VRAM total of the memory check for every model,
-including those that fit.
+read (after a timeout or read error, only how much it read). It also logs the
+available memory (RAM plus GPU memory) that the memory check uses, for every
+model, including those that fit.
 
 Run time depends on the download speed, on the server's speed, and on how many
 models and token counts fit within the timeouts; see
@@ -187,7 +190,7 @@ output fields.
 | `--models-dir` | Directory to download the models to. Every `.gguf` and `.part` file in it is deleted on exit, unless `--keep-models` is passed. | `/models` |
 | `--benchmark-timeout-scale` | Integer that multiplies every measurement's timeout. | `1` |
 | `--download-timeout` | Maximum wait for each model download in seconds. This benchmark also stops the run, skipping that model and all later ones, when its remaining download, at the average speed of the earlier downloads, would take longer. | `900` |
-| `--no-download` | Production/fetcher flag, used together with `--keep-models`. Skips the download: the model files must already exist in `--models-dir`, otherwise this benchmark exits with code 4. A failed first measurement exits with code 3 instead of 0, so the caller can skip the remaining models, and a model that does not fit in RAM + VRAM (see [Memory Check](#memory-check)) exits with code 5. | Off |
+| `--no-download` | Production/fetcher flag, used together with `--keep-models`. Skips the download: the model files must already exist in `--models-dir`, otherwise this benchmark exits with code 4. A failed first measurement exits with code 3 instead of 0, so the caller can skip the remaining models, and a model that does not fit in RAM plus GPU memory (see [Memory Check](#memory-check)) exits with code 5. | Off |
 | `--keep-models` | Production/fetcher flag. Keeps the model files: this benchmark deletes none, neither after measuring each model nor at exit. | Off |
 | `--version` | Print the llama.cpp commit hash and exit; `unknown` if it cannot be read. | Off |
 

@@ -9,17 +9,17 @@ The [`Dockerfile`](../Dockerfile) builds the image from the official llama.cpp
 container images, at the build set by `LLAMA_CPP_BUILD`:
 
 - **AMD64:** the final stage is `ghcr.io/ggml-org/llama.cpp:full-cuda-<build>`,
-  with its llama.cpp build moved to `/llama_cpp_gpu`. That build also contains the
-  CPU backends for every x86-64 CPU generation, so `/llama_cpp_cpu` is a symbolic
-  link to it, used on servers without a CUDA device. The separate CPU image
-  (`full-<build>`) is not used on AMD64, because it needs a newer glibc than the
-  CUDA image has.
+  with its llama.cpp build moved to `/llama_cpp_gpu`. That build also contains
+  the CPU backends for every x86-64 CPU generation, so `/llama_cpp_cpu` is a
+  symbolic link to it, used on servers without a CUDA device. The separate CPU
+  image (`full-<build>`) is not used on AMD64, because it needs a newer glibc
+  than the CUDA image has.
 - **Arm64:** the final stage is `ghcr.io/ggml-org/llama.cpp:full-<build>`, with
   its llama.cpp build moved to `/llama_cpp_cpu`. There is no CUDA build.
 
-The image installs `psutil` with pip (with `--break-system-packages`, as the base
-images have an externally managed Python), copies the `resource-tracker` binary, and
-declares `/models` as a volume. The container entrypoint is
+The image installs `psutil` with pip (with `--break-system-packages`, as the
+base images have an externally managed Python), copies the `resource-tracker`
+binary, and declares `/models` as a volume. The container entrypoint is
 `resource-tracker -- /benchmark.py`, with `TRACKER_QUIET=true`.
 
 ## Build Arguments

@@ -13,7 +13,7 @@ Each run of the [harness](../benchmark.py) goes through the following steps:
 2. It starts downloading all models in one background process, at low
    priority (`nice 19`), one after another in list order. Model files already
    in `--models-dir` are used without downloading. A model that does not fit
-   in RAM + VRAM is not downloaded (see
+   in RAM plus GPU memory is not downloaded (see
    [Memory Check](./usage.md#memory-check)), and a split model is downloaded
    part by part (see [Split Models](./usage.md#split-models)).
 3. For each model, in list order, it waits for the model's download, finds the
