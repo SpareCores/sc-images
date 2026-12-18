@@ -24,8 +24,3 @@ the terms each image uses.
   of tokens computed at once within a logical batch (`-b`). It trades memory
   use against the speed of prompt processing.
   [llama-bench documentation](https://github.com/ggml-org/llama.cpp/tree/master/tools/llama-bench)
-- **`Q4_K_M`**: A llama.cpp quantization type of the k-quant family. It stores
-  most weights with about 4 bits each, in blocks that share scale factors, and
-  keeps some tensors at higher precision. The M (medium) variant is a common
-  compromise between file size and output quality.
-  [Hugging Face GGUF docs](https://huggingface.co/docs/hub/gguf)

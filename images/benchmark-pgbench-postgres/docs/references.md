@@ -42,10 +42,6 @@ lists the terms each image uses.
   several CPU cores at once. The `max_parallel_workers_per_gather` setting
   limits how many workers one part of a query can use.
   [PostgreSQL docs](https://www.postgresql.org/docs/current/parallel-query.html)
-- **`pgtune`**: A web tool that suggests PostgreSQL settings, such as
-  `shared_buffers` and `work_mem`, from the memory, CPU count, storage type and
-  workload of a server. Its suggestions are a starting point for tuning rather
-  than an optimum. [pgtune](https://pgtune.leopard.in.ua/)
 - **PL/pgSQL** (PostgreSQL Procedural Language): The built-in procedural
   language of PostgreSQL, which adds variables, loops, conditionals and error
   handling to SQL. It is used to write functions, procedures and triggers that

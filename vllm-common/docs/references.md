@@ -6,11 +6,6 @@ pages use. Common terms
 (such as GuideLLM, TTFT, and tensor parallelism) are defined in the
 [Spare Cores Glossary](https://docs.sparecores.com/glossary).
 
-- **`bitsandbytes`**: An open-source Python library that quantizes the weights
-  of PyTorch models to 8 or 4 bits, so that large models need less GPU memory.
-  Hugging Face Transformers and vLLM can load models quantized with it, and its
-  4-bit format is also used to fine-tune large models on a single GPU.
-  [bitsandbytes on GitHub](https://github.com/bitsandbytes-foundation/bitsandbytes)
 - **data parallelism**, **Data parallelism**, **data-parallel**: A way to
   spread model training or inference across several devices by giving each a
   full copy of the model and splitting the data or requests among them. Each
