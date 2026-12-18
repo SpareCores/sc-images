@@ -127,7 +127,7 @@ defaults:
   file (`-00001-of-00003.gguf`).
 - `--models-dir` sets the download directory (default: `/models`). On exit,
   this benchmark deletes every `.gguf` and `.part` file in it, unless
-  `--keep-models` is passed.
+  `--keep-models` is passed. A killed process (`SIGKILL`) leaves them behind.
 - `--benchmark-timeout-scale` multiplies every measurement's timeout by an
   integer (default: 1).
 - `--download-timeout` sets the maximum wait for each model download

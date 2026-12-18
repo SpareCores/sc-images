@@ -134,7 +134,7 @@ option changes the factor. A model that does not fit is not downloaded, since
 line says why:
 
 ```text
-Model Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf (31372.83 MB in total) does not fit in memory: 37647.40 MB needed (1.2x its size), 15989.00 MB RAM + VRAM available, skipping
+Model Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf (31373.82 MB in total) does not fit in memory: 37648.58 MB needed (1.2x its size), 15989.00 MB RAM + VRAM available, skipping
 ```
 
 Without `--no-download`, the run continues with the next model, and the files
@@ -196,7 +196,9 @@ output fields.
 Production passes `--no-download` and `--keep-models` on every run. Without
 `--keep-models`, as in every command on these pages, this benchmark deletes
 each model after measuring it and, at exit, every `.gguf` and `.part` file in
-`--models-dir`; `--keep-models` turns off both deletions.
+`--models-dir`; `--keep-models` turns off both deletions. A killed process
+(`SIGKILL`, for example from the out-of-memory killer) skips the deletion at
+exit and leaves the files in `--models-dir`.
 
 To measure other models, pass their URLs after one `--model-urls` flag. For
 example, the following command measures only the two smallest default models:

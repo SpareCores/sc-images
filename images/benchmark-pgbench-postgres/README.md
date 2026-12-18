@@ -127,7 +127,9 @@ for all options and defaults:
   restore and dump connections and for the connection that drops and recreates
   the benchmark database. The `pgbench` tool, the `psql` setup, and the `SHOW`
   queries use the PostgreSQL client default (`prefer`) instead. To require SSL
-  for them, pass `-e PGSSLMODE=require`.
+  for them, pass `-e PGSSLMODE=require`. With `disable`, the connection that
+  recreates the database can still use SSL; pass `-e PGSSLMODE=disable` as
+  well to turn SSL off everywhere.
 - `SC_DB_VCPUS` sets the database vCPU count used to derive the concurrency
   points and, in standalone mode, the local server settings. For remote
   targets, set it to the database server's vCPU count. The default is the
@@ -159,13 +161,15 @@ JSON object's main fields are the following:
   is the client count, and `jobs` is the number of `pgbench` worker threads
   (`-j`). For `pgbench_ro`, [`benchmark.py`](./benchmark.py) derives the points
   `1`, `V/2` (rounded down), `V`, and `2·V` from the database vCPU count (`V`).
-  If `V` is below 4, some of these points coincide and are measured once. The
-  harness caps worker jobs at 32. For how `pgbench_tpcb` picks its
-  client counts, see [`pgbench_tpcb`](./docs/workloads.md#pgbench_tpcb).
+  If `V` is below 4, some of these points coincide and are measured once.
+  `pgbench_ro` caps worker jobs at 32; `pgbench_tpcb` runs one job per client.
+  For how `pgbench_tpcb` picks its client counts, see
+  [`pgbench_tpcb`](./docs/workloads.md#pgbench_tpcb).
 - `latency_ms` contains the keys `p50`, `p95`, `p99` (50th, 95th, and 99th
   percentile latency), `avg` (the average), and `samples` (the sample count).
   Latencies are in milliseconds. The harness samples the latency of 1% of
-  transactions.
+  transactions. Without samples, a `profile[]` entry has no `latency_ms`, and
+  the `sizes[]` entry and the top level show it as `null`.
 - `schema_gib` (`0.17`) in `pgbench_ro` output is a legacy constant, not the
   dataset size; the restored database is about 303 MiB.
 

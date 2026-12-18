@@ -1,7 +1,7 @@
 # Contributor Guide
 
-How to build the PassMark image locally, how it downloads PassMark, and its
-terminal libraries.
+How to build the PassMark image locally, where its PassMark build comes from,
+and its terminal libraries.
 
 ## Local Development
 
@@ -19,7 +19,7 @@ the image set by the `RESOURCE_TRACKER_IMAGE` build argument: the
 `ghcr.io/sparecores/resource-tracker:main-${ARCH}` in
 [`BUILD_ARGS`](../BUILD_ARGS).
 
-## PassMark Download
+## PassMark Archives
 
 The image installs PassMark PerformanceTest for Linux 11.0 build 1004 from the
 archives in [`pkgs/`](../pkgs), and installs the binary as

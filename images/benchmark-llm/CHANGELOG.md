@@ -16,6 +16,15 @@ measuring a model whose total size times 1.2 exceeds the RAM plus the memory
 of the CUDA devices, with exit code 5 under `--no-download`; see
 [Memory Check](./docs/usage.md#memory-check).
 
+## llama.cpp Build b13326
+
+In December 2026, the image moved from llama.cpp build `b4753` to `b13326`, for
+newer model architectures, and builds from `main` started to publish it also
+as `:llama-b13326`; `:llama-b4753` stays at build `b4753`. On AMD64 servers
+without a CUDA device, this benchmark now runs the CPU backends of the CUDA
+build, which replaced the `extract-shared-cpu-libs.sh` script. See
+[Fixed Models and Build](./docs/limitations.md#fixed-models-and-build).
+
 ## Production Tag Added
 
 In December 2026, builds from `main` started to publish the image also as
@@ -46,23 +55,25 @@ its production output:
 
 - [`c7g.large`](https://sparecores.com/server/aws/c7g.large#llm_prompt_chart):
   18 min in April 2025, stopped at the 7B model
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/04391b85cfeef3671492eba799d947eecd98e6cb/data/aws/c7g.large/0/llm/meta.json))
+  ([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/04391b85cfeef3671492eba799d947eecd98e6cb/data/aws/c7g.large/0/llm))
 - [`c9g.48xlarge`](https://sparecores.com/server/aws/c9g.48xlarge#llm_prompt_chart):
   26 min in August 2026, stopped at the 70B model's download
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/04391b85cfeef3671492eba799d947eecd98e6cb/data/aws/c9g.48xlarge/0/llm/meta.json))
+  ([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/04391b85cfeef3671492eba799d947eecd98e6cb/data/aws/c9g.48xlarge/0/llm))
 - [`m7i.2xlarge`](https://sparecores.com/server/aws/m7i.2xlarge#llm_prompt_chart):
   31 min in April 2025
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/04391b85cfeef3671492eba799d947eecd98e6cb/data/aws/m7i.2xlarge/0/llm/meta.json))
+  ([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/04391b85cfeef3671492eba799d947eecd98e6cb/data/aws/m7i.2xlarge/0/llm))
 - [`g4dn.xlarge`](https://sparecores.com/server/aws/g4dn.xlarge#llm_prompt_chart)
   with an NVIDIA GPU: 30 min in November 2026
-  ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/522378147bccd6625e8caa83bd3fba0f30cb85ea/data/aws/g4dn.xlarge/0/llm/meta.json))
+  ([recorded output](https://github.com/SpareCores/sc-inspector-data/tree/522378147bccd6625e8caa83bd3fba0f30cb85ea/data/aws/g4dn.xlarge/0/llm))
 
 ## Model Deletion and Disk Check
 
 This benchmark now deletes each model after measuring it. When it exits, it
 also deletes every `.gguf` and `.part` file in `--models-dir`, so that the
-benchmarks that run after it have the disk space. Its disk check now reads the
-free space of `--models-dir` and adds 20 GiB of headroom.
+benchmarks that run after it have the disk space. A killed process (`SIGKILL`,
+for example from the out-of-memory killer) skips this cleanup, and the
+`--keep-models` option, added later, turns off both deletions. Its disk check
+now reads the free space of `--models-dir` and adds 20 GiB of headroom.
 
 Before this change, the models stayed in `--models-dir`, so a host directory
 mounted on `/models` let later runs reuse them. The disk check read the free

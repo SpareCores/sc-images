@@ -101,11 +101,9 @@ Production results come from two builds, `1002` (until December 2025) and
 `1004` (since January 2026); check `Version.Build` in the output to see which
 build produced a result.
 
-We treat scores from these two builds as comparable. The
-[PerformanceTest version history](https://www.passmark.com/products/performancetest/history.php)
-lists no CPU or memory test changes in builds 1003 and 1004, but it covers
-PerformanceTest for Windows; PassMark publishes no version history for the
-Linux builds.
+We treat scores from these two builds as comparable. The Linux version
+history in PassMark's `readme.txt`, which both archives in [`pkgs/`](./pkgs)
+include, lists no CPU or memory test changes in builds 1003 and 1004.
 
 ## Workload
 
@@ -117,8 +115,9 @@ steps:
 2. Start `pt_linux` under `nice -n -20`, with the suites chosen by available
    memory:
    - 512 MiB or more: `pt_linux -r 3`, both the CPU and memory suites.
-   - Below 512 MiB: `pt_linux -r 1`, the CPU suite only. No cloud server has
-     less than 512 MiB of memory, so in practice both suites run.
+   - Below 512 MiB: `pt_linux -r 1`, the CPU suite only. The check reads
+     available memory, not total memory, so a server with little free memory
+     runs the CPU suite only.
 3. Wait for PassMark to finish, then print its results file to stdout.
 
 The [`Dockerfile`](./Dockerfile) sets `TERM=xterm`, because PassMark expects a

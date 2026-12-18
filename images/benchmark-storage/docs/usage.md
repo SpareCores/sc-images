@@ -38,10 +38,10 @@ tool also runs with `allow_mounted_write=0`, and read tests run with
 
 The mount checks read the host's mount table from `/proc/1/mountinfo` and
 unmount through `nsenter` in the host's mount namespace. Both need
-`--pid=host`. Without it, `/proc/1/mountinfo` is the container's own mount
-table, and disks in use on the host may look free. Before any test, this
-benchmark compares its mount namespace with that of PID (Process Identifier) 1,
-or, if it cannot read the namespaces, the two mount tables:
+`--pid=host`. Without it, `/proc/1/mountinfo` is a container's mount table,
+not the host's, and disks in use on the host may look free. Before any test,
+this benchmark compares its mount namespace with that of PID (Process
+Identifier) 1, or, if it cannot read the namespaces, the two mount tables:
 
 - If they differ, it runs.
 - If they match and it detects a container, it refuses to run and prints the

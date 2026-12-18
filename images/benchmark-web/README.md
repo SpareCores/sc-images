@@ -116,8 +116,9 @@ the host's loopback interface, so that port must be free. The readiness check
 in [Workload](#workload) tests only that `HEAD /1k` gets a `200 OK` answer,
 not which program sends it. If another program holds the port and answers
 that request, this benchmark measures that program instead of `binserve`. If
-the program does not answer it, this benchmark stops with
-`Couldn't start server` and exit code 1.
+it refuses the connection or answers with an error, this benchmark stops with
+`Couldn't start server` and exit code 1. If it accepts the connection but
+never answers, the run hangs: the request has no timeout.
 
 Keep Docker's default network mode, as in the command above: with
 `--network host`, every loopback packet passes the host's netfilter rules
@@ -217,7 +218,8 @@ first runs the following steps:
    configuration.
 3. Wait for `binserve` to be ready: send a `HEAD /1k` request up to 10 times,
    1 second apart, until it answers `200 OK`. If it never does, print
-   `Couldn't start server` and exit with code 1.
+   `Couldn't start server` and exit with code 1. The request has no timeout,
+   so a server that accepts the connection but never answers stalls the run.
 
 Then, for each file size from the smallest to the largest, the harness runs
 `wrk` once for each combination of the following counts:

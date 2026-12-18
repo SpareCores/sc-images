@@ -51,8 +51,9 @@ incomparable with the published ones. Comparable results would need a rerun on
 every server type; see
 [Fixed Models and Build](./limitations.md#fixed-models-and-build).
 
-Such a change also needs a new value in the image's `TAG` file, so that
-`:llama-b4753` stays frozen at the build that production measured. Once
-frozen, fixes to `:llama-b4753` go on the `tag/benchmark-llm/llama-b4753`
-branch. See [Release Tags](../../../docs/ci.md#release-tags) for the full
-rules.
+Such a change also needs a new value in the image's `TAG` file (now
+`llama-b13326`), so that each published tag keeps its llama.cpp build. When
+`TAG` moved on from `llama-b4753`, `:llama-b4753` stayed frozen at the build
+that production measured; fixes to it go on the
+`tag/benchmark-llm/llama-b4753` branch. See
+[Release Tags](../../../docs/ci.md#release-tags) for the full rules.
