@@ -175,7 +175,7 @@ and also when this benchmark skipped models or token counts. With
 file, and a model too large for memory (see the
 [options](./docs/usage.md#options)). An interrupted run (`docker stop`,
 Ctrl+C) exits with code 0, with partial or no output, because
-`resource-tracker`, the container's entry point, receives the signal and exits
+`resource-tracker`, the container's entrypoint, receives the signal and exits
 with 0.
 
 In production runs, `resource-tracker` records the resource usage and

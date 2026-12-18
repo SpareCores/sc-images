@@ -88,7 +88,7 @@ measurement has a timeout. The following rules skip measurements or models:
   skipped.
 - Without `--no-download`, if the disk has too little free space for a model,
   only that model is skipped, and the run continues with the next model. The
-  next default models are larger, so they are likely skipped too.
+  next default models are larger, so they may be skipped too.
 - If the total size of a model's files times 1.2 is more than the RAM plus the
   memory of the CUDA devices, the model is not downloaded or measured (see
   [Memory Check](./usage.md#memory-check)). Without `--no-download`, the run

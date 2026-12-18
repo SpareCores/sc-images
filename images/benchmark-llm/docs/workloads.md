@@ -92,9 +92,9 @@ Before the GPU layer probe and the measurements of a model, this benchmark
 reads all of the model's files once, in 16 MiB chunks, so they are in the page
 cache and the timeouts below measure computing, not a cold disk (for example,
 a file that a fetcher wrote under a memory limit is not cached). This warm-up
-has its own timeout of the model size at 25 MiB/s, at least 120 seconds. If it
-times out or a read fails, this benchmark logs a warning and continues with
-the timeouts below.
+has its own timeout: the model size at 25 MiB/s, with a minimum of 120 seconds.
+If it times out or a read fails, this benchmark logs a warning and continues
+with the timeouts below.
 
 Each measurement's timeout in seconds depends on the model size, the token
 count, and the expected speed (the minimum speed that the timeout allows for)

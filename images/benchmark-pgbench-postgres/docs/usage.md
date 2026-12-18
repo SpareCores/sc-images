@@ -153,7 +153,7 @@ When the required options are missing, the server does not start. After 120
 seconds, the run fails with
 `TimeoutError: local postgres did not become ready`, followed by the last
 connection error. The server's own error is only in
-`/tmp/pg-server.log` inside the container, which `--rm` deletes with the
+`/tmp/pg-server.log` inside the container, and `--rm` deletes it with the
 container. To read it, drop `--rm` and copy it out with
 `docker cp <container>:/tmp/pg-server.log .`.
 

@@ -115,10 +115,10 @@ With host networking (`--network host`), `binserve` listens on port 8080 of
 the host's loopback interface, so that port must be free. The readiness check
 in [Workload](#workload) tests only that `HEAD /1k` gets a `200 OK` answer,
 not which program sends it. If another program holds the port and answers
-that request, this benchmark measures that program instead of `binserve`. If
-it refuses the connection or answers with an error, this benchmark stops with
-`Couldn't start server` and exit code 1. If it accepts the connection but
-never answers, the run hangs: the request has no timeout.
+that request, this benchmark measures that program instead of `binserve`.
+If that program refuses the connection or answers with an error, this
+benchmark stops with `Couldn't start server` and exit code 1. If it accepts
+the connection but never answers, the run stalls: the request has no timeout.
 
 Keep Docker's default network mode, as in the command above: with
 `--network host`, every loopback packet passes the host's netfilter rules

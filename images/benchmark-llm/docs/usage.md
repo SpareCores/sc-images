@@ -20,8 +20,8 @@ uses it when the CUDA (Compute Unified Device Architecture) build finds no CUDA
 device, for example without GPUs.
 
 Production uses the `:llama-b4753` tag, so use it instead of `:main` to
-reproduce the Navigator's results. `:main` uses a newer llama.cpp build, whose
-results are not comparable; see
+reproduce the Navigator's results. `:main` uses a newer llama.cpp build, so its
+results are not comparable with the Navigator's; see
 [Fixed Models and Build](./limitations.md#fixed-models-and-build).
 
 The `--version` option prints the commit hash of the llama.cpp build,
@@ -55,8 +55,8 @@ fit on the GPUs; see [GPU Layers](./workloads.md#gpu-layers).
 ## Model Downloads and Disk Space
 
 This benchmark downloads models from Hugging Face while it runs. It needs
-network access to `huggingface.co` and to the download hosts it redirects to,
-which can change, unless the files are already in `--models-dir` (default:
+network access to `huggingface.co` and to the download hosts it redirects to
+(these can change), unless the files are already in `--models-dir` (default:
 `/models`). Downloads run one at a time in the
 background while this benchmark measures models that have already finished
 downloading. Each file is first saved as `<file>.part` and renamed when the
@@ -123,7 +123,7 @@ counts only the parts not yet in `--models-dir`.
 ### Memory Check
 
 Before it downloads or measures a model, this benchmark checks that the model
-fits: the total size of its files times 1.2 (room for the KV (key-value) cache
+fits: the total size of its files times 1.2 (room for the key-value cache
 and compute buffers) must not exceed `MemTotal` (the RAM, as the kernel reports
 it) plus the total memory of the CUDA devices, because llama.cpp keeps the
 layers that do not fit on the GPUs in RAM. A GPU that shares its memory with

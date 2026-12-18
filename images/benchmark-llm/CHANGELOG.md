@@ -21,7 +21,7 @@ of the CUDA devices, with exit code 5 under `--no-download`; see
 In December 2026, the image moved from llama.cpp build `b4753` to `b13326`, for
 newer model architectures, and builds from `main` started to publish it also
 as `:llama-b13326`; `:llama-b4753` stays at build `b4753`. On AMD64 servers
-without a CUDA device, this benchmark now runs the CPU backends of the CUDA
+without a CUDA device, this benchmark runs the CPU backends of the CUDA
 build, which replaced the `extract-shared-cpu-libs.sh` script. See
 [Fixed Models and Build](./docs/limitations.md#fixed-models-and-build).
 

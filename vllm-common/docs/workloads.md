@@ -476,8 +476,8 @@ needs on each GPU, without downloading the weights:
   check applies to each GPU on its own, not to the total memory of all GPUs.
 - The memory fraction, also the vLLM `--gpu-memory-utilization`, aims to
   leave 3 GiB of the smallest GPU free, as vLLM needs that memory for the CUDA
-  context, NCCL, and graph buffers. The bounds in the formula change that at
-  both ends: a 4 GiB GPU keeps 2 GiB free, and an 80 GiB GPU 6.4 GiB. One
+  context, NCCL, and graph buffers. The bounds change this at
+  both ends: a 4 GiB GPU keeps 2 GiB free, and an 80 GiB GPU keeps 6.4 GiB. One
   fraction applies to every GPU. `VLLM_GPU_MEMORY_UTILIZATION` overrides it.
   - **Formula:** `1 - 3 GiB / memory of the smallest GPU`, rounded down to 2
     decimals, at most 0.92 and at least 0.5.
