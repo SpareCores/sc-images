@@ -2844,7 +2844,8 @@ def start_proxy(ports: list[int], procs: list[Popen[Any]]) -> ThreadingHTTPServe
                                 client.sendall(data)
                                 answered = True
                 except OSError as exc:
-                    logger.debug("proxy request to replica %d ended: %s", replica, exc)  # cancels are normal
+                    if not isinstance(exc, (BrokenPipeError, ConnectionResetError)):  # a cancelling client is normal
+                        logger.debug("proxy request to replica %d ended: %s", replica, exc)
                     if not answered:
                         try:
                             self.send_error(502, f"replica {replica}: {exc}")
