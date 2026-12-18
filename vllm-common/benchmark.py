@@ -2821,28 +2821,35 @@ def start_proxy(ports: list[int], procs: list[Popen[Any]]) -> ThreadingHTTPServe
                 self.send_error(502, f"replica {replica}: {exc}")
                 return
             client = self.connection
-            watching = [upstream, client]
+            poller = select.poll()  # not select.select, which fails for file descriptors above 1023
+            poller.register(upstream, select.POLLIN)
+            poller.register(client, select.POLLIN)
             answered = False
             with upstream:
                 try:
                     upstream.settimeout(None)
                     upstream.sendall(head.encode() + b"Connection: close\r\n\r\n" + body)
                     while True:
-                        ready = select.select(watching, [], [])[0]
-                        if client in ready:
-                            if client.recv(1, socket.MSG_PEEK) == b"":
-                                return  # the client left: closing the replica's connection aborts the request
-                            watching.remove(client)  # the client sent more; its connection is not watched any more
-                        if upstream in ready:
-                            data = upstream.recv(RELAY_CHUNK_BYTES)
-                            if not data:
-                                break
-                            client.sendall(data)
-                            answered = True
+                        for fd, _ in poller.poll():
+                            if fd == client.fileno():
+                                if client.recv(1, socket.MSG_PEEK) == b"":
+                                    return  # the client left: closing the replica's connection aborts the request
+                                poller.unregister(client)  # the client sent more; its connection is not watched any more
+                            else:
+                                data = upstream.recv(RELAY_CHUNK_BYTES)
+                                if not data:
+                                    if not answered:
+                                        self.send_error(502, f"replica {replica} closed the connection without a response")
+                                    return
+                                client.sendall(data)
+                                answered = True
                 except OSError as exc:
                     logger.debug("proxy request to replica %d ended: %s", replica, exc)  # cancels are normal
-                if not answered:
-                    self.send_error(502, f"replica {replica} closed the connection without a response")
+                    if not answered:
+                        try:
+                            self.send_error(502, f"replica {replica}: {exc}")
+                        except OSError:
+                            pass
 
         do_GET = do_POST = forward
 

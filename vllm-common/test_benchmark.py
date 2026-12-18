@@ -1701,6 +1701,37 @@ class ReplicaServerTest(unittest.TestCase):
             self.assertEqual(conn.getresponse().status, 502)
             conn.close()
 
+    def test_the_proxy_serves_connections_above_file_descriptor_1023(self) -> None:
+        import resource
+
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        if hard != resource.RLIM_INFINITY and hard < 1300:
+            self.skipTest("the file descriptor limit is below 1300")
+        resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, 1300), hard))
+        spare = [os.open(os.devnull, os.O_RDONLY) for _ in range(1100)]  # the next descriptors are above 1023
+        try:
+            class Replica(http.server.BaseHTTPRequestHandler):
+                def do_POST(self) -> None:
+                    self.rfile.read(int(self.headers["Content-Length"]))
+                    self.send_response(200)
+                    self.send_header("Content-Length", "2")
+                    self.end_headers()
+                    self.wfile.write(b"ok")
+
+                def log_message(self, *args: object) -> None:
+                    pass
+
+            with proxied_replicas([Replica]) as (port, _):
+                conn = http.client.HTTPConnection("127.0.0.1", port)
+                conn.request("POST", "/v1/completions", b"{}")
+                response = conn.getresponse()
+                self.assertEqual((response.status, response.read()), (200, b"ok"))
+                conn.close()
+        finally:
+            for fd in spare:
+                os.close(fd)
+            resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+
     def test_a_chunked_request_body_is_refused(self) -> None:
         with proxied_replicas([http.server.BaseHTTPRequestHandler]) as (port, _):
             conn = http.client.HTTPConnection("127.0.0.1", port)
