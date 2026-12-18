@@ -4,10 +4,16 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
+import contextlib
 import http.client
+import http.server
 import json
 import os
+import socket
+import socketserver
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -1202,6 +1208,7 @@ class GpuLayoutTest(unittest.TestCase):
         for replica, (cmd, env) in enumerate(launches):
             self.assertEqual(cmd[cmd.index("--port") + 1], str(b.VLLM_PORT + 1 + replica))
             self.assertEqual(env["CUDA_VISIBLE_DEVICES"], str(replica))
+            self.assertTrue(env["VLLM_CACHE_ROOT"].endswith(f"replica-{replica}"))
         launches = self.server_launches(PHI4, 8, 24, 8192)  # tp 2 x pp 2 per replica
         self.assertEqual([env["CUDA_VISIBLE_DEVICES"] for _, env in launches], ["0,1,2,3", "4,5,6,7"])
 
@@ -1527,15 +1534,43 @@ class ReplicaServerTest(unittest.TestCase):
         self.assertTrue(logs.output[-1].endswith("INFO line 499"))
         self.assertFalse(any("POST" in line for line in logs.output))
 
-    def test_the_proxy_streams_and_balances_over_the_replicas(self) -> None:
-        import http.client
-        import http.server
-        import threading
-        import time
+    def test_a_failure_is_reported_for_the_replica_that_exited(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            healthy, failed = Path(tmp) / "0.log", Path(tmp) / "1.log"
+            healthy.write_text("INFO weights loaded\nRuntimeError: from the healthy replica? no\n")
+            failed.write_text("INFO start\nValueError: GPU 3 is busy\n")
+            procs = [mock.Mock(returncode=None), mock.Mock(returncode=1)]
+            procs[0].poll.return_value = None
+            procs[1].poll.return_value = 1
+            server = b.VllmServer(procs=procs, ports=[8001, 8002])
+            with (
+                mock.patch.object(b, "_SERVER_LOG_PATHS", [healthy, failed]),
+                self.assertLogs(b.logger, "ERROR") as logs,
+            ):
+                b.log_server_start_failure("gpu", QWEN, server=server)
+            self.assertEqual(len(logs.output), 1)
+            self.assertIn("replica 1", logs.output[0])
+            self.assertIn("GPU 3 is busy", logs.output[0])
+            self.assertIn("exit_code=1", logs.output[0])
+            self.assertNotIn("healthy replica", logs.output[0])
+            procs[1].poll.return_value = None  # a timeout: no replica exited, all are reported
+            with (
+                mock.patch.object(b, "_SERVER_LOG_PATHS", [healthy, failed]),
+                self.assertLogs(b.logger, "ERROR") as logs,
+            ):
+                b.log_server_start_failure("gpu", QWEN, server=server)
+            self.assertEqual(len(logs.output), 2)
 
+    def test_the_run_log_keeps_error_responses(self) -> None:
+        noise = b._SERVER_LOG_NOISE_RE
+        self.assertTrue(noise.search('INFO:     127.0.0.1:5 - "POST /v1/completions HTTP/1.1" 200 OK'))
+        self.assertFalse(noise.search('INFO:     127.0.0.1:5 - "POST /v1/completions HTTP/1.1" 500 Internal Server Error'))
+        self.assertFalse(noise.search('INFO:     127.0.0.1:5 - "POST /v1/completions HTTP/1.1" 400 Bad Request'))
+
+    def test_the_proxy_streams_and_balances_over_the_replicas(self) -> None:
         hits: list[int] = []
 
-        def replica(index: int) -> http.server.ThreadingHTTPServer:
+        def handler(index: int) -> type:
             class Handler(http.server.BaseHTTPRequestHandler):
                 protocol_version = "HTTP/1.1"
 
@@ -1553,37 +1588,155 @@ class ReplicaServerTest(unittest.TestCase):
                 def log_message(self, *args: object) -> None:
                     pass
 
-            server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-            threading.Thread(target=server.serve_forever, daemon=True).start()
-            return server
+            return Handler
 
-        replicas = [replica(0), replica(1)]
-        with mock.patch.object(b, "VLLM_PORT", 0):
-            proxy = b.start_proxy([r.server_address[1] for r in replicas])
-        try:
-            payload = b'{"prompt": "x"}'
-            bodies = []
+        payload = b'{"prompt": "x"}'
+        bodies: list[tuple[int, bytes]] = []
 
-            def post() -> None:
-                conn = http.client.HTTPConnection("127.0.0.1", proxy.server_address[1])
-                conn.request("POST", "/v1/completions", payload, {"Content-Length": str(len(payload))})
-                response = conn.getresponse()
-                bodies.append((response.status, response.read()))
-                conn.close()
+        def post(port: int) -> None:
+            conn = http.client.HTTPConnection("127.0.0.1", port)
+            conn.request("POST", "/v1/completions", payload)
+            response = conn.getresponse()
+            bodies.append((response.status, response.read()))
+            conn.close()
 
-            clients = [threading.Thread(target=post) for _ in range(4)]
+        with proxied_replicas([handler(0), handler(1)]) as (port, _):
+            clients = [threading.Thread(target=post, args=(port,)) for _ in range(4)]
             for client in clients:
                 client.start()
             for client in clients:
                 client.join()
-            self.assertEqual(bodies, [(200, b"data: one\n\n" + payload + b"data: [DONE]\n\n")] * 4)
-        finally:
-            proxy.shutdown()
-            proxy.server_close()
-            for r in replicas:
-                r.shutdown()
-                r.server_close()
+        self.assertEqual(bodies, [(200, b"data: one\n\n" + payload + b"data: [DONE]\n\n")] * 4)
         self.assertEqual(sorted(hits), [0, 0, 1, 1])  # the fewest in flight gets the next request
+
+    def test_a_client_that_leaves_aborts_the_request_in_the_replica(self) -> None:
+        """Waiting for the response and streaming: the replica sees the connection close at once."""
+        closed = threading.Event()
+        started = threading.Event()
+
+        def make(stream: bool) -> type:
+            class Replica(socketserver.BaseRequestHandler):
+                def handle(self) -> None:
+                    self.request.recv(65536)  # the request
+                    started.set()
+                    try:
+                        if not stream:
+                            self.request.recv(1)  # a slow model: no response; this returns when the proxy hangs up
+                        else:
+                            self.request.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+                            while True:  # one token per 20 ms, until the writes fail
+                                time.sleep(0.02)
+                                self.request.sendall(b"6\r\ndata: \r\n")
+                    except OSError:
+                        pass
+                    closed.set()
+
+            return Replica
+
+        for stream in (False, True):
+            closed.clear()
+            started.clear()
+            with proxied_replicas([make(stream)], tcp=True) as (port, _):
+                client = socket.create_connection(("127.0.0.1", port))
+                client.sendall(b"POST /v1/completions HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}")
+                self.assertTrue(started.wait(5))
+                client.close()
+                self.assertTrue(closed.wait(2), f"the replica did not see the client leave (stream={stream})")
+
+    def test_a_dead_replica_gets_no_requests_and_failures_are_502(self) -> None:
+        hits: list[int] = []
+
+        class Replica(http.server.BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                hits.append(1)
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        def status(port: int) -> int:
+            conn = http.client.HTTPConnection("127.0.0.1", port)
+            conn.request("POST", "/v1/completions", b"{}")
+            code = conn.getresponse().status
+            conn.close()
+            return code
+
+        with proxied_replicas([Replica, Replica]) as (port, procs):
+            procs[0].poll.return_value = 1  # replica 0 crashed: its port refuses at once
+            self.assertEqual([status(port) for _ in range(3)], [200, 200, 200])
+            self.assertEqual(len(hits), 3)
+            procs[1].poll.return_value = 1
+            self.assertEqual(status(port), 502)  # no replica is running
+        with proxied_replicas([Replica, Replica], closed_ports=True) as (port, _):
+            self.assertEqual(status(port), 502)  # connection refused before any response
+
+    def test_a_replica_that_dies_mid_response_gives_the_client_an_error(self) -> None:
+        class Replica(socketserver.BaseRequestHandler):
+            def handle(self) -> None:
+                self.request.recv(65536)
+                self.request.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n6\r\ndata: \r\n")
+                # the process dies: the connection closes before the last chunk
+
+        with proxied_replicas([Replica], tcp=True) as (port, _):
+            conn = http.client.HTTPConnection("127.0.0.1", port)
+            conn.request("POST", "/v1/completions", b"{}")
+            response = conn.getresponse()
+            self.assertEqual(response.status, 200)
+            with self.assertRaises(http.client.IncompleteRead):
+                response.read()
+            conn.close()
+
+    def test_a_replica_that_closes_without_a_response_gives_502(self) -> None:
+        class Replica(socketserver.BaseRequestHandler):
+            def handle(self) -> None:
+                self.request.recv(65536)
+
+        with proxied_replicas([Replica], tcp=True) as (port, _):
+            conn = http.client.HTTPConnection("127.0.0.1", port)
+            conn.request("POST", "/v1/completions", b"{}")
+            self.assertEqual(conn.getresponse().status, 502)
+            conn.close()
+
+    def test_a_chunked_request_body_is_refused(self) -> None:
+        with proxied_replicas([http.server.BaseHTTPRequestHandler]) as (port, _):
+            conn = http.client.HTTPConnection("127.0.0.1", port)
+            conn.request("POST", "/", b"2\r\n{}\r\n0\r\n\r\n", {"Transfer-Encoding": "chunked"})
+            self.assertEqual(conn.getresponse().status, 411)
+            conn.close()
+
+
+@contextlib.contextmanager
+def proxied_replicas(handlers: list[type], tcp: bool = False, closed_ports: bool = False):
+    """Fake replica servers on free ports with the proxy in front; yields (proxy port, replica processes)."""
+    servers = []
+    for handler in handlers:
+        server_class = socketserver.ThreadingTCPServer if tcp else http.server.ThreadingHTTPServer
+        server_class.daemon_threads = True
+        server_class.allow_reuse_address = True
+        server = server_class(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+    ports = [server.server_address[1] for server in servers]
+    if closed_ports:
+        for server in servers:
+            server.shutdown()
+            server.server_close()
+    procs = [mock.Mock(**{"poll.return_value": None}) for _ in servers]
+    with mock.patch.object(b, "VLLM_PORT", 0):
+        proxy = b.start_proxy(ports, procs)
+    try:
+        yield proxy.server_address[1], procs
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        for server in servers:
+            if not closed_ports:
+                server.shutdown()
+                server.server_close()
 
 
 class ExitCodeTest(unittest.TestCase):

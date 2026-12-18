@@ -33,7 +33,8 @@ Breaking changes:
   model run as independent vLLM servers behind a small proxy instead of
   `--data-parallel-size`, which vLLM runs in lockstep across ranks for
   mixture-of-experts models (Gemma 4 26B-A4B FP8 chat: 3,330 tokens/s on 4 L40S
-  instead of 2,010), and the vLLM output of each server goes into the run's log;
+  instead of 2,010), and the vLLM output of each server goes into the run's log
+  (so the `runtime_memory` result field is filled in, one entry per vLLM worker);
   results are not comparable with vLLM 0.27.1, so `:vllm-0.27.1` stays frozen for the
   earlier models (#74)
 

@@ -396,13 +396,19 @@ The harness picks it for each workload's context length as follows:
   (`CUDA_VISIBLE_DEVICES`) and its own port, and serves the usual port itself
   with a small proxy that sends each request to the replica with the fewest
   requests in flight and passes the response on as it arrives, so GuideLLM
-  sees one server. The harness does not use vLLM's `--data-parallel-size`: vLLM
-  runs the ranks of a mixture-of-experts model in lockstep, gathering and
-  scattering the tokens of all ranks at every MoE layer, which kept Gemma 4
-  26B-A4B (FP8) at 2.5 times the chat throughput of one L40S on four of them,
-  against 4.2 times with independent servers. A replica that exits or does not
-  become healthy fails the whole server, and stopping the server waits for the
-  processes of every replica to exit.
+  sees one server. The proxy copies the response unchanged, so a response that
+  a replica cut short reaches the client as an incomplete one; it skips
+  replicas that have exited, answers 502 when no replica responds, and closes
+  its connection to a replica when the client goes away, so that vLLM aborts
+  the request as it does for a direct connection. Each replica has its own
+  vLLM compile cache directory, as the replicas compile at the same time.
+  The harness does not use vLLM's `--data-parallel-size`: vLLM runs the ranks
+  of a mixture-of-experts model in lockstep, gathering and scattering the
+  tokens of all ranks at every MoE layer. The peak chat throughput that
+  GuideLLM measured for Gemma 4 26B-A4B (FP8) on four L40S was 2.5 times that
+  of one L40S with the flag and 4.2 times with independent servers. A replica
+  that exits or does not become healthy fails the whole server, and stopping
+  the server waits for the processes of every replica to exit.
   The maximum concurrency of the load is multiplied by the replica count, so
   each replica gets the load of a single-GPU run (unless
   `GUIDELLM__MAX_CONCURRENCY` is set).

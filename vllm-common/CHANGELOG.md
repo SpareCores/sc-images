@@ -25,13 +25,21 @@ Face commit. Decisions behind it:
   scatters the tokens of all ranks at every MoE layer ("Falling back to
   AllGather+ReduceScatter dispatch/combine" in its log; `--enable-expert-parallel`
   did not help). On 4 L40S, chat on Gemma 4 26B-A4B FP8 reached 1.8 times one
-  GPU with the flag and 4.1 times with four independent servers (our own client:
-  2,769 against 6,258 tokens/s; GuideLLM peak 2,007, then 3,329 with the
-  proxy), while the dense Qwen3.5-9B was unchanged. Replicas are therefore
+  GPU with the flag and 4.1 times with four independent servers (a closed-loop
+  client of ours: 2,769 against 6,258 tokens/s; one GPU 1,529), and the GuideLLM
+  peak of the harness was 2.5 times (2,007 tokens/s) and then 4.2 times (3,329)
+  that of one GPU (793), while the dense Qwen3.5-9B was unchanged. Replicas are therefore
   separate `vllm serve` processes, one per GPU group (`CUDA_VISIBLE_DEVICES`),
   with a least-in-flight proxy in the harness on the public port, for dense
-  models too, so that there is one code path. The vLLM output of each replica
-  is kept (first and last lines) in the run's log instead of being dropped.
+  models too, so that there is one code path. The proxy copies the response
+  bytes (an incomplete response stays incomplete for the client, no header is
+  duplicated), watches the client so that a cancelled request is aborted in
+  its replica, skips replicas that exited and answers 502 when none responds;
+  failures of the server start are reported for the replica that exited. The
+  replicas have separate vLLM compile caches. The vLLM output of each replica
+  is kept (first and last lines) in the run's log instead of being dropped,
+  which fills `runtime_memory` of the results (one entry per worker, replica
+  by replica); request lines with a 4xx or 5xx status stay in it.
 - **Stopped servers.** The process groups of a stopped server are waited for
   together, and zombies do not count: `resource-tracker`, PID 1 of the image,
   does not reap them, which cost 60 s per replica.

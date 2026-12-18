@@ -148,6 +148,8 @@ The following fields read the same in both modes:
 - `runtime_memory` holds the key-value cache size per vLLM worker in GiB and
   in tokens, and the `--kv-cache-memory-bytes` value that vLLM suggests, as
   read from the server's log. It is empty when the log has none of them.
+  The lists have one entry per vLLM worker: the workers of the first replica
+  first, then those of the second, and so on.
 
 The scores cover only the requests that succeeded. For a metric that GuideLLM
 gives no separate statistics of successful requests for, they cover all
