@@ -70,10 +70,9 @@ its production output:
 
 This benchmark now deletes each model after measuring it. When it exits, it
 also deletes every `.gguf` and `.part` file in `--models-dir`, so that the
-benchmarks that run after it have the disk space. A killed process (`SIGKILL`,
-for example from the out-of-memory killer) skips this cleanup, and the
-`--keep-models` option, added later, turns off both deletions. Its disk check
-now reads the free space of `--models-dir` and adds 20 GiB of headroom.
+benchmarks that run after it have the disk space. The `--keep-models` option,
+added later, turns off both deletions. The disk check now reads the free space
+of `--models-dir` and adds 20 GiB of headroom.
 
 Before this change, the models stayed in `--models-dir`, so a host directory
 mounted on `/models` let later runs reuse them. The disk check read the free

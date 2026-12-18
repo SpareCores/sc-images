@@ -99,11 +99,9 @@ when the wait ends, this benchmark stops the downloads and exits with code 0,
 skipping that model and all larger ones. This benchmark stops the downloads
 only after it has measured all earlier models, so their results are complete.
 
-When `benchmark.py` itself receives `SIGINT` or `SIGTERM`, it deletes the
-incomplete `.part` files (not with `--no-download`, where they belong to the
-fetcher) and exits with code 128 plus the signal number. In the container,
-`resource-tracker` receives these signals instead and exits with code 0 (see
-[Results](../README.md#results)).
+When `benchmark.py` itself receives `SIGINT` or `SIGTERM`, it exits with code
+128 plus the signal number. In the container, `resource-tracker` receives these
+signals instead and exits with code 0 (see [Results](../README.md#results)).
 
 ### Split Models
 
@@ -196,11 +194,7 @@ output fields.
 Production passes `--no-download` and `--keep-models` on every run. Without
 `--keep-models`, as in every command on these pages, this benchmark deletes
 each model after measuring it and, at exit, every `.gguf` and `.part` file in
-`--models-dir`; `--keep-models` turns off both deletions. A killed process
-(`SIGKILL`, for example from the out-of-memory killer) skips the deletion at
-exit and leaves the files in `--models-dir`. So does a stopped container
-(`docker stop` or Ctrl+C): `resource-tracker` exits, and the kernel then kills
-`benchmark.py` with `SIGKILL`.
+`--models-dir`; `--keep-models` turns off both deletions.
 
 To measure other models, pass their URLs after one `--model-urls` flag. For
 example, the following command measures only the two smallest default models:

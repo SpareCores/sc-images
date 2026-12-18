@@ -30,7 +30,9 @@ archives in [`pkgs/`](../pkgs), and installs the binary as
 
 `passmark.com` publishes no versioned download URLs and serves only the latest
 release, so the build does not download PassMark. To change the PassMark
-build, replace the archives and check `Version.Build` in the results. See
+build, replace the archives, update the two `COPY` lines in the
+[`Dockerfile`](../Dockerfile) that name them, and check `Version.Build` in the
+results. See
 [PassMark Version](../README.md#passmark-version) for how this affects
 results.
 
