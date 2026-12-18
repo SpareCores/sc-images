@@ -5,11 +5,6 @@ PID) are defined in the
 [Spare Cores Glossary](https://docs.sparecores.com/glossary), which also
 lists the terms each image uses.
 
-- **`fio`**: The Flexible I/O Tester, an open-source storage benchmark and I/O
-  workload generator. Each job describes an access pattern, such as random or
-  sequential reads and writes, the block size, the queue depth, and the I/O
-  engine, and `fio` reports the resulting IOPS, bandwidth, and latency.
-  [fio docs](https://fio.readthedocs.io/en/latest/)
 - **FTL** (Flash Translation Layer): The firmware layer of an SSD controller
   that maps the logical blocks the host sees to physical flash pages. Because
   flash has to be erased in large blocks before it is rewritten, the FTL writes

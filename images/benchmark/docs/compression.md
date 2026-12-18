@@ -10,10 +10,8 @@ with one thread and with up to one thread per physical core.
 docker run --rm --privileged ghcr.io/sparecores/benchmark:main python /usr/local/bin/compress.py
 ```
 
-In production, the median run takes \~10.7 minutes. See
-[Run Duration](./usage.md#run-duration) for how it was measured, and
-[Production Setup](./usage.md#production-setup) for how production runs differ
-from a plain `docker run`.
+See [Docker Options](./usage.md#docker-options) for the priority at which
+production runs the script.
 
 ## Workload
 
@@ -41,9 +39,9 @@ runs.
 
 ## How a Measurement Works
 
-Each combination runs in its own worker process, so the kernel's
-out-of-memory killer stops only that measurement. A measurement works as
-follows:
+Each combination runs in its own worker process, so the kernel's out-of-memory
+killer can stop a worker without necessarily stopping the script. A measurement
+works as follows:
 
 1. Compresses the input once on one thread to compute the ratio, then
    decompresses it and checks that the result matches the input byte for byte.

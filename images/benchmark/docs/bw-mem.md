@@ -13,10 +13,8 @@ Benchmarks](https://sparecores.com/article/membench) article.
 docker run --rm --privileged ghcr.io/sparecores/benchmark:main bw_mem.sh
 ```
 
-In production, the median run takes \~4.0 minutes. See
-[Run Duration](./usage.md#run-duration) for how it was measured, and
-[Production Setup](./usage.md#production-setup) for how production runs differ
-from a plain `docker run`.
+See [Docker Options](./usage.md#docker-options) for the option the script
+needs.
 
 ## Workload
 
@@ -56,5 +54,8 @@ The `bw_mem.sh` script prints one line per successful run,
   prints as `0.016384`.
 - `<bandwidth>` is the total MB/s across all processes.
 
-A size that fails or prints unexpected output is skipped without an error, so
-a run can have fewer than 33 lines.
+The script prints a size only when `bw_mem` exits with code 0 and at least
+one line of its output, stdout or stderr, is two numbers. Any other size is
+skipped without an error, so a run can have fewer than 33 lines. The printed
+line joins all output lines, so an extra line, such as a warning from `nice`,
+appears on the same line as the result.

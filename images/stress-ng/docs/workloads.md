@@ -10,7 +10,7 @@ stressor suite as follows:
 1. It gets the list of stressors from `stress-ng --stressors`, and keeps the
    curated stressors on that list, in alphabetical order.
 2. It runs each stress-ng stressor with one worker, then with one worker per
-   logical CPU available to the container, if there is more than one.
+   vCPU (all vCPUs available to the container), if there is more than one vCPU.
    Stressors run one at a time.
 3. Each run is
    `stress-ng --metrics --metrics-brief --<stressor> <workers> -t <seconds>`,
@@ -170,8 +170,9 @@ servers. See [Missing Results](./limitations.md#missing-results).
 
 The CPU scaling loop runs the `cpu` stressor with the stress-ng div16 method
 (`--cpu-method div16`) for 10 seconds at each worker count that
-[`count.awk`](../count.awk) prints, and prints bogo ops/s for each. The loop itself is a shell command in the Navigator's
-Inspector; [Production Setup](./usage.md#production-setup) shows it in full.
+[`count.awk`](../count.awk) prints, and prints bogo ops/s for each. The loop
+itself is a shell command; [Running the Image](./usage.md#running-the-image)
+shows it in full.
 
 The `count.awk` script takes the CPU count N and prints the following worker
 counts:
