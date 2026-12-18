@@ -31,7 +31,7 @@ from typing import Any, Optional
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from psutil import virtual_memory
+from psutil import STATUS_ZOMBIE, NoSuchProcess, process_iter, virtual_memory
 
 basicConfig(
     level=DEBUG,
@@ -2807,7 +2807,7 @@ def start_proxy(ports: list[int]) -> ThreadingHTTPServer:
                 finally:
                     upstream.close()  # also aborts the request in the replica when the client left
             except (OSError, HTTPException) as exc:
-                logger.warning("proxy request to replica %d failed: %s", replica, exc)
+                logger.debug("proxy request to replica %d ended: %s", replica, exc)  # clients cancel at a stage end
             finally:
                 with lock:
                     in_flight[replica] -= 1
@@ -2862,7 +2862,7 @@ def launch_server(
 
 
 _SERVER_LOG_NOISE_RE = re.compile(
-    r'"(?:GET|POST) \S+ HTTP/1\.1" \d{3}|it/s\]|Avg prompt throughput: 0\.0 tokens/s, Avg generation throughput: 0\.0'
+    r'"(?:GET|POST) \S+ HTTP/1\.1" \d{3}|it/s\]|[█▀▄]|Avg prompt throughput: 0\.0 tokens/s, Avg generation throughput: 0\.0'
 )
 
 
@@ -2990,22 +2990,37 @@ def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) 
     return launch_server(cmd, env)
 
 
-def wait_for_process_group_exit(pgid: int, timeout_sec: float = PROCESS_GROUP_EXIT_TIMEOUT_SEC) -> None:
-    """Wait until every process of the server's group is gone; the workers outlive the group leader.
+def _process_group_exists(pgid: int) -> bool:
+    """Whether a process of the group still runs; zombies do not count.
 
-    Kills the group when it still runs after the timeout.
+    The harness runs below `resource-tracker` as PID 1, which does not reap the orphans of a
+    stopped server, so they stay as zombies and `os.killpg(pgid, 0)` keeps succeeding.
+    """
+    for proc in process_iter(["status"]):
+        try:
+            if proc.info["status"] != STATUS_ZOMBIE and os.getpgid(proc.pid) == pgid:
+                return True
+        except (ProcessLookupError, NoSuchProcess):
+            continue
+    return False
+
+
+def wait_for_process_groups_exit(pgids: list[int], timeout_sec: float = PROCESS_GROUP_EXIT_TIMEOUT_SEC) -> None:
+    """Wait until every process of the servers' groups is gone; the workers outlive the group leader.
+
+    The groups share one timeout. Kills the groups that still run after it.
     """
     deadline = monotonic() + timeout_sec
-    while monotonic() < deadline:
+    running = list(pgids)
+    while running and monotonic() < deadline:
+        running = [pgid for pgid in running if _process_group_exists(pgid)]
+        if running:
+            sleep(1)
+    for pgid in running:
         try:
-            os.killpg(pgid, 0)
+            os.killpg(pgid, signal.SIGKILL)
         except ProcessLookupError:
-            return
-        sleep(1)
-    try:
-        os.killpg(pgid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+            pass
 
 
 def stop_server(server: Optional[VllmServer]) -> None:
@@ -3027,8 +3042,7 @@ def stop_server(server: Optional[VllmServer]) -> None:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 proc.kill()
-    for proc in server.procs:
-        wait_for_process_group_exit(proc.pid)
+    wait_for_process_groups_exit([proc.pid for proc in server.procs])
     log_server_output()
 
 

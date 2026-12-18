@@ -20,6 +20,21 @@ Face commit. Decisions behind it:
   `revision` is passed to `hf download` and to `vllm serve`.
 - **Health timeout.** Large checkpoints loaded from a network disk take
   minutes, so the wait for the server grows by 10 s per GiB of weights.
+- **Replicas are independent servers.** With `--data-parallel-size 4`, vLLM
+  runs the ranks of a mixture-of-experts model in lockstep and gathers and
+  scatters the tokens of all ranks at every MoE layer ("Falling back to
+  AllGather+ReduceScatter dispatch/combine" in its log; `--enable-expert-parallel`
+  did not help). On 4 L40S, chat on Gemma 4 26B-A4B FP8 reached 1.8 times one
+  GPU with the flag and 4.1 times with four independent servers (our own client:
+  2,769 against 6,258 tokens/s; GuideLLM peak 2,007, then 3,329 with the
+  proxy), while the dense Qwen3.5-9B was unchanged. Replicas are therefore
+  separate `vllm serve` processes, one per GPU group (`CUDA_VISIBLE_DEVICES`),
+  with a least-in-flight proxy in the harness on the public port, for dense
+  models too, so that there is one code path. The vLLM output of each replica
+  is kept (first and last lines) in the run's log instead of being dropped.
+- **Stopped servers.** The process groups of a stopped server are waited for
+  together, and zombies do not count: `resource-tracker`, PID 1 of the image,
+  does not reap them, which cost 60 s per replica.
 - **Stopped CPU servers.** A stopped server holds its memory for some seconds,
   and the next workload of a 47 GiB model saw too little free memory and was
   skipped, so the harness waits until the memory is back.

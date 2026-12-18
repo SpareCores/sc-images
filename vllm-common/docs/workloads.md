@@ -388,10 +388,21 @@ The harness picks it for each workload's context length as follows:
   failure. Without a per-workload server, the search runs at the largest
   context length.
 - **Data parallelism:** The GPUs that one copy leaves over host whole copies
-  of the model, so the data-parallel size is the GPU count divided by
-  `tp × pp`, passed as `--data-parallel-size` when above 1;
-  `BENCHMARK_VLLM_GPU_DP=1` turns it off. When the GPU count is not a multiple of `tp × pp`, the
+  of the model, so the data-parallel size (the replica count) is the GPU count
+  divided by `tp × pp`; `BENCHMARK_VLLM_GPU_DP=1` turns it off. When the GPU count is not a multiple of `tp × pp`, the
   remainder stays idle: the harness logs a warning and records `idle_gpus`.
+  Above 1, the harness starts one independent `vllm serve` per replica, each
+  in its own process group, on its own consecutive GPUs
+  (`CUDA_VISIBLE_DEVICES`) and its own port, and serves the usual port itself
+  with a small proxy that sends each request to the replica with the fewest
+  requests in flight and passes the response on as it arrives, so GuideLLM
+  sees one server. The harness does not use vLLM's `--data-parallel-size`: vLLM
+  runs the ranks of a mixture-of-experts model in lockstep, gathering and
+  scattering the tokens of all ranks at every MoE layer, which kept Gemma 4
+  26B-A4B (FP8) at 2.5 times the chat throughput of one L40S on four of them,
+  against 4.2 times with independent servers. A replica that exits or does not
+  become healthy fails the whole server, and stopping the server waits for the
+  processes of every replica to exit.
   The maximum concurrency of the load is multiplied by the replica count, so
   each replica gets the load of a single-GPU run (unless
   `GUIDELLM__MAX_CONCURRENCY` is set).

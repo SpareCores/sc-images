@@ -29,9 +29,13 @@ Breaking changes:
   exceeds it, so that long contexts do not overflow the KV cache, and a stage that
   the time cap keeps shorter than the probe latency allows sends proportionally
   fewer concurrent requests, so that prefill-bound workloads (long prompts on a 70B
-  model) complete requests in the throughput stage; results are not
-  comparable with vLLM 0.27.1, so `:vllm-0.27.1` stays frozen for the earlier models
-  (#74)
+  model) complete requests in the throughput stage; on GPUs, the replicas of a
+  model run as independent vLLM servers behind a small proxy instead of
+  `--data-parallel-size`, which vLLM runs in lockstep across ranks for
+  mixture-of-experts models (Gemma 4 26B-A4B FP8 chat: 3,330 tokens/s on 4 L40S
+  instead of 2,010), and the vLLM output of each server goes into the run's log;
+  results are not comparable with vLLM 0.27.1, so `:vllm-0.27.1` stays frozen for the
+  earlier models (#74)
 
 Improvements:
 

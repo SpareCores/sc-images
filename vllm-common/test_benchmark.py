@@ -1437,35 +1437,49 @@ class LoadedLatencyTest(unittest.TestCase):
 class StopServerTest(unittest.TestCase):
     def test_stop_waits_until_the_whole_process_group_is_gone(self) -> None:
         proc = mock.Mock(pid=4242)
-        # SIGTERM goes out, then the group is seen twice before it is gone
-        killpg = mock.Mock(side_effect=[None, None, None, ProcessLookupError()])
+        # the group is seen twice before it is gone
         with (
-            mock.patch.object(b.os, "killpg", killpg),
+            mock.patch.object(b.os, "killpg") as killpg,
+            mock.patch.object(b, "_process_group_exists", side_effect=[True, True, False]),
             mock.patch.object(b, "sleep") as sleep,
             mock.patch.object(b, "log_server_output"),
         ):
             b.stop_server(b.VllmServer(procs=[proc], ports=[b.VLLM_PORT]))
-        self.assertEqual(killpg.call_args_list[0].args, (4242, b.signal.SIGTERM))
-        self.assertEqual(killpg.call_count, 4)
+        killpg.assert_called_once_with(4242, b.signal.SIGTERM)
         self.assertEqual(sleep.call_count, 2)
 
-    def test_stop_waits_for_every_replica(self) -> None:
+    def test_stop_waits_for_every_replica_with_one_timeout(self) -> None:
         procs = [mock.Mock(pid=pid) for pid in (11, 22, 33)]
-        gone = []
+        alive = {11: 2, 22: 0, 33: 1}  # checks that still see the group
 
-        def killpg(pgid: int, sig: int) -> None:
-            if sig == 0:  # the group check: gone at once
-                gone.append(pgid)
-                raise ProcessLookupError
+        def exists(pgid: int) -> bool:
+            alive[pgid] -= 1
+            return alive[pgid] >= 0
 
         with (
-            mock.patch.object(b.os, "killpg", killpg),
+            mock.patch.object(b.os, "killpg"),
+            mock.patch.object(b, "_process_group_exists", exists),
+            mock.patch.object(b, "sleep") as sleep,
             mock.patch.object(b, "log_server_output"),
         ):
             b.stop_server(b.VllmServer(procs=procs, ports=[8001, 8002, 8003]))
-        self.assertEqual(gone, [11, 22, 33])
+        self.assertEqual(sleep.call_count, 2)  # the groups are waited for together, not one after the other
         for proc in procs:
             proc.wait.assert_called_once()
+
+    def test_zombies_do_not_keep_a_process_group_alive(self) -> None:
+        def process(pid: int, status: str) -> mock.Mock:
+            return mock.Mock(pid=pid, info={"status": status})
+
+        procs = [process(1, b.STATUS_ZOMBIE), process(2, "sleeping")]
+        with (
+            mock.patch.object(b, "process_iter", return_value=procs),
+            mock.patch.object(b.os, "getpgid", return_value=77),
+        ):
+            self.assertTrue(b._process_group_exists(77))
+            self.assertFalse(b._process_group_exists(78))
+            procs.pop()
+            self.assertFalse(b._process_group_exists(77))
 
 
 class ReplicaServerTest(unittest.TestCase):
