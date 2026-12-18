@@ -1,1 +1,0 @@
-Measures LLM serving speed and latency with vLLM on AMD64 CPUs with AVX2 but without AVX-512.

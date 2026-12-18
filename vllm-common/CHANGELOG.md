@@ -1,5 +1,66 @@
 # Changelog
 
+## 2026-12-17: vLLM 0.35.0 and the DEV-1297 model lineup
+
+The default models changed to Gemma 4 E2B, Qwen3.5-9B, Gemma 4 26B-A4B (FP8 on
+GPUs), Gemma 4 31B (FP8) and Llama 3.3 70B (AWQ), each pinned to a Hugging
+Face commit. Decisions behind it:
+
+- **Text-only serving.** Gemma 4 and Qwen3.5 are multimodal, but the workloads
+  only send text, so every server starts with `--language-model-only`, which
+  leaves the encoders' memory to the key-value cache. The memory fit check
+  counts only the text weights (from the safetensors headers) and the disk
+  check the full download.
+- **One checkpoint, one model.** Google publishes no FP8 checkpoints, so GPUs
+  run the RedHatAI FP8-dynamic build as `gemma-4-26b-a4b-fp8` and CPUs the
+  original BF16 checkpoint as `gemma-4-26b-a4b`. Each has one Hugging Face ID,
+  so the Inspector's subtask, artifact and skip key of a model stay one to
+  one.
+- **Pinned revisions.** Results must not change when a repository changes, so
+  `revision` is passed to `hf download` and to `vllm serve`.
+- **Health timeout.** Large checkpoints loaded from a network disk take
+  minutes, so the wait for the server grows by 10 s per GiB of weights.
+- **Replicas are independent servers.** With `--data-parallel-size 4`, vLLM
+  runs the ranks of a mixture-of-experts model in lockstep and gathers and
+  scatters the tokens of all ranks at every MoE layer ("Falling back to
+  AllGather+ReduceScatter dispatch/combine" in its log; `--enable-expert-parallel`
+  did not help). On 4 L40S, chat on Gemma 4 26B-A4B FP8 reached 1.8 times one
+  GPU with the flag and 4.1 times with four independent servers (a closed-loop
+  client of ours: 2,769 against 6,258 tokens/s; one GPU 1,529), and the GuideLLM
+  peak of the harness was 2.5 times (2,007 tokens/s) and then 4.2 times (3,329)
+  that of one GPU (793), while the dense Qwen3.5-9B was unchanged. Replicas are therefore
+  separate `vllm serve` processes, one per GPU group (`CUDA_VISIBLE_DEVICES`),
+  with a least-in-flight proxy in the harness on the public port, for dense
+  models too, so that there is one code path. The proxy copies the response
+  bytes (an incomplete response stays incomplete for the client, no header is
+  duplicated), watches the client so that a cancelled request is aborted in
+  its replica, skips replicas that exited and answers 502 when none responds;
+  failures of the server start are reported for the replica that exited. The
+  replicas have separate vLLM compile caches. The vLLM output of each replica
+  is kept (first and last lines) in the run's log instead of being dropped,
+  which fills `runtime_memory` of the results (one entry per worker, replica
+  by replica); request lines with a 4xx or 5xx status stay in it.
+- **Stopped servers.** The process groups of a stopped server are waited for
+  together, and zombies do not count: `resource-tracker`, PID 1 of the image,
+  does not reap them, which cost 60 s per replica.
+- **Stopped CPU servers.** A stopped server holds its memory for some seconds,
+  and the next workload of a 47 GiB model saw too little free memory and was
+  skipped, so the harness waits until the memory is back.
+- **No bitsandbytes.** The 4-bit extra models and the pipeline-parallel-only
+  rules they needed are gone; the lineup has no model that needs them.
+- **Thinking mode.** The harness uses the completions API, which applies no
+  chat template, so there is no thinking mode to turn off.
+- **AVX2 images retired.** `benchmark-vllm-cpu-avx2` and its source-built base
+  `vllm-cpu-base-avx2` existed because the official CPU image of vLLM 0.27.1 did
+  not run on AMD64 CPUs without AVX-512. The official 0.35.0 image ships the
+  AVX2 variant of the CPU extension (`_C_AVX2`), and its Dockerfile changed so
+  much that the patch script of the source build no longer applies. A run of
+  `benchmark-vllm-cpu` on an AVX2-only AMD EPYC Zen 3 server (c6a) started and
+  measured Gemma 4 E2B in float32 (the vLLM server maps only `_C_AVX2`), so the source build and the `avx2_only_image` result
+  field (which only marked that image) are gone. The frozen `:vllm-0.27.1`
+  images stay published for the old k8s-inspector task.
+- **Qwen4** needs vLLM 0.36 or later and is not part of the lineup yet.
+
 ## 2026-11-05: Family manual
 
 `README.md` became the manual of the vLLM benchmarks, with

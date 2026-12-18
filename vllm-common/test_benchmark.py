@@ -4,21 +4,31 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
+import contextlib
 import http.client
+import http.server
 import json
 import os
+import socket
+import socketserver
+import tempfile
+import threading
+import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import benchmark as b
 
-SMOL = b.DEFAULT_MODELS[0]
-QWEN = b.DEFAULT_MODELS[1]
-GEMMA = b.DEFAULT_MODELS[2]
-LLAMA8 = b.DEFAULT_MODELS[3]
-PHI4 = b.DEFAULT_MODELS[4]
-AWQ70 = b.DEFAULT_MODELS[5]
-LLAMA70 = b.EXTRA_MODELS[0]  # bitsandbytes build, only selectable with --models
+E2B, QWEN35, GEMMA26FP8, GEMMA26, GEMMA31, AWQ70 = b.DEFAULT_MODELS
+SMOL = b.PROBE_MODEL
+# Scenario fixtures: dense models of earlier default lineups, kept for the shapes the current lineup lacks
+# (odd head counts, 40 heads, 8 KV heads, a 70B model of 39 GiB).
+QWEN = b.ModelSpec("qwen-0.5b", "Qwen/Qwen2.5-0.5B-Instruct", 0.5, num_attention_heads=14)
+GEMMA = b.ModelSpec("gemma-2b", "google/gemma-2-2b-it", 2.0, num_attention_heads=8)
+LLAMA8 = b.ModelSpec("llama-8b", "meta-llama/Llama-3.1-8B-Instruct", 8.0, num_attention_heads=32)
+PHI4 = b.ModelSpec("phi-4", "microsoft/phi-4", 14.0, num_attention_heads=40)
+LLAMA70 = b.ModelSpec("llama-70b", "test/llama-70b-4bit", 70.0, memory_gb=48.0)
 
 ENV_KEYS = (
     "BENCHMARK_VLLM_VCPUS",
@@ -357,12 +367,12 @@ class CpuScalingTest(unittest.TestCase):
         ):
             self.assertFalse(
                 b.gpu_layout_memory_plan(
-                    b.DEFAULT_MODELS[4], tp=1, dp=4, max_model_len=2048
+                    PHI4, tp=1, dp=4, max_model_len=2048
                 )["fits"]
             )
             self.assertTrue(
                 b.gpu_layout_memory_plan(
-                    b.DEFAULT_MODELS[4], tp=4, dp=1, max_model_len=2048
+                    PHI4, tp=4, dp=1, max_model_len=2048
                 )["fits"]
             )
 
@@ -370,15 +380,10 @@ class CpuScalingTest(unittest.TestCase):
         names = [spec.short_name for spec in b.DEFAULT_MODELS]
         self.assertEqual(
             names,
-            [
-                "smol-135m",
-                "qwen-0.5b",
-                "gemma-2b",
-                "llama-8b",
-                "phi-4",
-                "llama-70b-awq",
-            ],
+            ["gemma-4-e2b", "qwen3.5-9b", "gemma-4-26b-a4b-fp8", "gemma-4-26b-a4b", "gemma-4-31b", "llama-70b-awq"],
         )
+        self.assertTrue(all(spec.revision for spec in b.DEFAULT_MODELS))
+        self.assertTrue(all(len(spec.revision) == 40 for spec in b.DEFAULT_MODELS))
 
     def test_max_num_seqs_is_capped_by_config_derived_kv_budget(self) -> None:
         self._host(32, 1, ram_gb=64.0)
@@ -477,10 +482,15 @@ class CpuScalingTest(unittest.TestCase):
         ):
             plan = b.model_host_plan(LLAMA70, "gpu")
             self.assertTrue(plan["runnable"])
-            # 48 GiB of weights need 3 of the 24 GB GPUs; 3 and 4 stages both fit.
+            # 48 GiB of weights need 3 of the 24 GB GPUs: 3 stages, or 4 GPUs of tensor and pipeline parallelism.
             self.assertEqual(
                 plan["feasible_layouts"],
-                [{"tp": 1, "dp": 1, "pp": 3}, {"tp": 1, "dp": 1, "pp": 4}],
+                [
+                    {"tp": 1, "dp": 1, "pp": 3},
+                    {"tp": 4, "dp": 1, "pp": 1},
+                    {"tp": 2, "dp": 1, "pp": 2},
+                    {"tp": 1, "dp": 1, "pp": 4},
+                ],
             )
 
 
@@ -546,7 +556,7 @@ class DiskLadderTests(unittest.TestCase):
     def test_model_fits_disk_uses_free_space_and_headroom(self) -> None:
         weights_gib = 10.0
         with (
-            mock.patch.object(b, "model_memory_gb", return_value=weights_gib),
+            mock.patch.object(b, "model_download_gb", return_value=weights_gib),
             mock.patch.object(b, "disk_usage") as usage,
         ):
             usage.return_value.free = int(40e9)
@@ -590,6 +600,15 @@ class DiskLadderTests(unittest.TestCase):
             ],
         )
         self.assertEqual(run.call_args.kwargs["timeout"], b.WEIGHT_DOWNLOAD_TIMEOUT_SEC)
+
+    def test_download_weights_pins_the_revision(self) -> None:
+        with (
+            mock.patch.object(b, "_weight_files_from_repo", return_value=([("m.safetensors", 1)], {})),
+            mock.patch.object(b, "run") as run,
+        ):
+            run.return_value.returncode = 0
+            b.download_weights(GEMMA26, b.monotonic())
+        self.assertEqual(run.call_args.args[0][-2:], ["--revision", GEMMA26.revision])
 
     def test_download_weights_timeout_stays_inside_the_overall_budget(self) -> None:
         files = [("m.safetensors", 1)]
@@ -640,6 +659,94 @@ class DiskLadderTests(unittest.TestCase):
         start.assert_not_called()
 
 
+class TextOnlyWeightsTest(unittest.TestCase):
+    def test_the_encoders_and_the_mtp_head_do_not_count(self) -> None:
+        tensors = {
+            "model.language_model.layers.0.mlp.up_proj.weight": 100,
+            "model.language_model.embed_tokens.weight": 50,
+            "lm_head.weight": 20,
+            "model.vision_tower.encoder.layers.0.weight": 7,
+            "model.audio_tower.layers.0.weight": 5,
+            "model.embed_vision.embedding_projection.weight": 3,
+            "model.embed_audio.embedding_projection.weight": 2,
+            "model.visual.blocks.0.attn.weight": 11,  # Qwen3.5
+            "mtp.layers.0.weight": 13,
+        }
+        self.assertEqual(b.text_only_tensor_bytes(tensors), 170)
+
+    def test_download_size_counts_every_file_and_memory_the_text_model(self) -> None:
+        meta = b.ModelMetadata(
+            weight_bytes=9 * 1024**3,
+            download_bytes=10 * 1024**3,
+            num_hidden_layers=2,
+            num_attention_heads=8,
+            num_key_value_heads=1,
+            hidden_size=64,
+            torch_dtype="bfloat16",
+            source="test",
+        )
+        with mock.patch.object(b, "model_metadata", lambda _spec: meta):
+            self.assertEqual(b.model_memory_gb(E2B), 9.0)
+            self.assertEqual(b.model_download_gb(E2B), 10.0)
+
+    def test_linear_attention_layers_have_no_kv_cache(self) -> None:
+        with mock.patch.object(b, "model_metadata", fake_metadata):
+            full = dataclasses.replace(fake_metadata(QWEN35), num_kv_layers=None)
+            self.assertEqual(b.kv_bytes_per_token(QWEN35), 2 * 8 * 4 * 256 * 2)
+        with mock.patch.object(b, "model_metadata", lambda _spec: full):
+            self.assertEqual(b.kv_bytes_per_token(QWEN35), 2 * 32 * 4 * 256 * 2)
+
+    def test_metadata_reads_the_text_config_of_a_multimodal_checkpoint(self) -> None:
+        import tempfile
+
+        config = {
+            "text_config": {
+                "num_hidden_layers": 4,
+                "num_attention_heads": 16,
+                "num_key_value_heads": 4,
+                "hidden_size": 4096,
+                "dtype": "bfloat16",
+                "layer_types": ["linear_attention"] * 3 + ["full_attention"],
+            },
+            "vision_config": {},
+        }
+        files = [("a.safetensors", 3 * 1024**3)]
+        b.model_metadata.cache_clear()
+        self.addCleanup(b.model_metadata.cache_clear)
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict(os.environ, {"BENCHMARK_VLLM_TEST_HF_METADATA": "1"}),
+            mock.patch.object(b, "MODELS_DIR", tmp),
+            mock.patch.object(b, "_weight_files_from_repo", return_value=(files, config)),
+            mock.patch.object(b, "_text_only_weight_bytes", return_value=2 * 1024**3),
+        ):
+            meta = b.model_metadata(QWEN35)
+        self.assertEqual((meta.weight_bytes, meta.download_bytes), (2 * 1024**3, 3 * 1024**3))
+        self.assertEqual((meta.torch_dtype, meta.num_kv_layers), ("bfloat16", 1))
+
+    def test_a_stopped_cpu_server_is_waited_for_until_its_memory_is_back(self) -> None:
+        gib = 1024**3
+        with (
+            mock.patch.object(b, "sleep") as sleep,
+            mock.patch.object(
+                b, "virtual_memory", side_effect=[mock.Mock(available=n * gib) for n in (70, 100, 120, 120.1)]
+            ),
+        ):
+            b.wait_for_memory_release(timeout_sec=60)
+        self.assertEqual(sleep.call_count, 3)
+
+    def test_the_server_start_timeout_grows_with_the_weights(self) -> None:
+        small, large = (
+            dataclasses.replace(fake_metadata(spec), weight_bytes=gib * 1024**3)
+            for spec, gib in ((SMOL, 0), (AWQ70, 40))
+        )
+        for mode, base in (("gpu", b.SERVER_START_TIMEOUT_GPU_SEC), ("cpu", b.SERVER_START_TIMEOUT_CPU_SEC)):
+            with mock.patch.object(b, "model_metadata", lambda _spec: small):
+                self.assertEqual(b.server_start_timeout_sec(mode, SMOL), base)
+            with mock.patch.object(b, "model_metadata", lambda _spec: large):
+                self.assertEqual(b.server_start_timeout_sec(mode, AWQ70), base + 40 * b.SERVER_START_SEC_PER_GIB)
+
+
 class SplitRunTest(unittest.TestCase):
     """Behaviour of one model per process: setup result, fixed budget, files owned by the fetcher."""
 
@@ -655,6 +762,25 @@ class SplitRunTest(unittest.TestCase):
             result = b.setup_result("cpu")
         self.assertEqual(result["skip"], {GEMMA.model_id: "too big"})
         self.assertEqual(result["env"], {"BENCHMARK_VLLM_PER_RUN_BUDGET_SEC": "240"})
+
+    def test_setup_result_skips_the_checkpoints_of_the_other_host_type(self) -> None:
+        with (
+            mock.patch.object(b.cli_args, "models", None),
+            mock.patch.object(b, "model_fits", return_value=True),
+            mock.patch.object(b, "autoconfig_enabled", return_value=False),
+        ):
+            cpu = b.setup_result("cpu")["skip"]
+            gpu = b.setup_result("gpu")["skip"]
+        self.assertIn(GEMMA26FP8.model_id, cpu)
+        self.assertNotIn(GEMMA26.model_id, cpu)
+        self.assertIn(GEMMA26.model_id, gpu)
+        self.assertNotIn(GEMMA26FP8.model_id, gpu)
+
+    def test_the_probe_model_is_a_tiny_model_outside_the_lineup(self) -> None:
+        self.assertNotIn(SMOL, b.DEFAULT_MODELS)
+        self.assertLess(SMOL.params_b, 1)
+        with mock.patch.dict(os.environ, {"VLLM_PROBE_MODEL": ""}):
+            self.assertEqual(b.probe_model_spec(), SMOL)
 
     def test_budget_env_overrides_the_computed_budget(self) -> None:
         with mock.patch.dict(os.environ, {"BENCHMARK_VLLM_PER_RUN_BUDGET_SEC": "77"}):
@@ -682,9 +808,9 @@ class SplitRunTest(unittest.TestCase):
 
     def test_keep_models_reads_the_config_outside_the_models_dir(self) -> None:
         with mock.patch.object(b, "_weight_files_in", return_value=([], {})) as listing:
-            b._weight_files_from_repo("org/model")
+            b._weight_files_from_repo(SMOL)
             with mock.patch.dict(os.environ, {"BENCHMARK_VLLM_KEEP_MODELS": "1"}):
-                b._weight_files_from_repo("org/model")
+                b._weight_files_from_repo(SMOL)
         standalone, owned = (call.args[1] for call in listing.call_args_list)
         self.assertEqual(standalone, b.MODELS_DIR)
         self.assertNotEqual(owned, b.MODELS_DIR)
@@ -709,27 +835,43 @@ MODEL_CONFIGS = {
     "google/gemma-2-2b-it": (4.9, 26, 8, 4, 2304),
     "meta-llama/Llama-3.1-8B-Instruct": (15.0, 32, 32, 8, 4096),
     "microsoft/phi-4": (27.3, 40, 40, 10, 5120),
-    "unsloth/Llama-3.3-70B-Instruct-bnb-4bit": (39.0, 80, 64, 8, 8192),
+    "test/llama-70b-4bit": (39.0, 80, 64, 8, 8192),
     "casperhansen/llama-3.3-70b-instruct-awq": (37.0, 80, 64, 8, 8192),
+    # text-only weights, without the vision and audio encoders
+    "google/gemma-4-E2B-it": (8.66, 35, 8, 1, 1536),
+    "Qwen/Qwen3.5-9B": (16.68, 32, 16, 4, 4096),
+    "RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic": (25.6, 30, 16, 8, 2816),
+    "google/gemma-4-26B-A4B-it": (47.0, 30, 16, 8, 2816),
+    "RedHatAI/gemma-4-31B-it-FP8-dynamic": (29.9, 60, 32, 16, 5376),
 }
 
 
-# (intermediate size, vocabulary size, tied embeddings) of the same models.
+# (intermediate size, vocabulary size, tied embeddings, head dim, layers with a KV cache) of the same
+# models; None where the model has no such setting (the head dim is then hidden size / heads).
 MODEL_EXTRAS = {
-    "HuggingFaceTB/SmolLM2-135M-Instruct": (1536, 49152, True),
-    "Qwen/Qwen2.5-0.5B-Instruct": (4864, 151936, True),
-    "google/gemma-2-2b-it": (9216, 256000, True),
-    "meta-llama/Llama-3.1-8B-Instruct": (14336, 128256, False),
-    "microsoft/phi-4": (17920, 100352, False),
-    "unsloth/Llama-3.3-70B-Instruct-bnb-4bit": (28672, 128256, False),
-    "casperhansen/llama-3.3-70b-instruct-awq": (28672, 128256, False),
+    "HuggingFaceTB/SmolLM2-135M-Instruct": (1536, 49152, True, None, None),
+    "Qwen/Qwen2.5-0.5B-Instruct": (4864, 151936, True, None, None),
+    "google/gemma-2-2b-it": (9216, 256000, True, None, None),
+    "meta-llama/Llama-3.1-8B-Instruct": (14336, 128256, False, None, None),
+    "microsoft/phi-4": (17920, 100352, False, None, None),
+    "test/llama-70b-4bit": (28672, 128256, False, None, None),
+    "casperhansen/llama-3.3-70b-instruct-awq": (28672, 128256, False, None, None),
+    "google/gemma-4-E2B-it": (6144, 262144, True, 256, None),
+    "Qwen/Qwen3.5-9B": (12288, 248320, False, 256, 8),
+    "RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic": (2112, 262144, True, 256, None),
+    "google/gemma-4-26B-A4B-it": (2112, 262144, True, 256, None),
+    "RedHatAI/gemma-4-31B-it-FP8-dynamic": (21504, 262144, True, 256, None),
 }
 
 
 def fake_metadata(spec: b.ModelSpec) -> b.ModelMetadata:
     weight_gib, layers, heads, kv_heads, hidden = MODEL_CONFIGS[spec.model_id]
-    intermediate, vocab, tied = MODEL_EXTRAS.get(spec.model_id, (None, None, None))
+    intermediate, vocab, tied, head_dim, kv_layers = MODEL_EXTRAS.get(
+        spec.model_id, (None, None, None, None, None)
+    )
     return b.ModelMetadata(
+        head_dim=head_dim,
+        num_kv_layers=kv_layers,
         intermediate_size=intermediate,
         vocab_size=vocab,
         tie_word_embeddings=tied,
@@ -759,37 +901,32 @@ def fake_gpus(count: int, vram_gb: float) -> dict[str, object]:
 # serves every model with TP 1 and no PP or DP, except for the (model, VRAM GB, max_model_len)
 # triples that do not fit and are skipped.
 SINGLE_GPU_SKIPPED = {
-    ("llama-70b-awq", 16, 2048),
-    ("llama-70b-awq", 16, 4096),
-    ("llama-70b-awq", 16, 8192),
-    ("llama-70b-awq", 24, 2048),
-    ("llama-70b-awq", 24, 4096),
-    ("llama-70b-awq", 24, 8192),
-    ("llama-8b", 16, 2048),
-    ("llama-8b", 16, 4096),
-    ("llama-8b", 16, 8192),
-    ("phi-4", 16, 2048),
-    ("phi-4", 16, 4096),
-    ("phi-4", 16, 8192),
-    ("phi-4", 24, 2048),
-    ("phi-4", 24, 4096),
-    ("phi-4", 24, 8192),
+    (model, vram_gb, max_model_len)
+    for model, vram_gbs in (
+        ("qwen3.5-9b", (16,)),
+        ("gemma-4-26b-a4b-fp8", (16, 24)),
+        ("gemma-4-26b-a4b", (16, 24, 48)),
+        ("gemma-4-31b", (16, 24)),
+        ("llama-70b-awq", (16, 24)),
+    )
+    for vram_gb in vram_gbs
+    for max_model_len in (2048, 4096, 8192)
 }
 
 # Expected (tp, pp, dp) per GPU shape (count, VRAM GB) at max_model_len 2048, in the order of
-# DEFAULT_MODELS: smol-135m, qwen-0.5b, gemma-2b, llama-8b, phi-4, llama-70b-awq. None is a skip.
+# DEFAULT_MODELS: gemma-4-e2b, qwen3.5-9b, gemma-4-26b-a4b-fp8, gemma-4-26b-a4b, gemma-4-31b, llama-70b-awq. None is a skip.
 LAYOUT_TABLE = {
-    (1, 16): [(1, 1, 1), (1, 1, 1), (1, 1, 1), None, None, None],
-    (1, 24): [(1, 1, 1), (1, 1, 1), (1, 1, 1), (1, 1, 1), None, None],
-    (2, 24): [(1, 1, 2), (1, 1, 2), (1, 1, 2), (1, 1, 2), (2, 1, 1), (2, 1, 1)],
-    (3, 16): [(1, 1, 3), (1, 1, 3), (1, 1, 3), (1, 3, 1), (1, 3, 1), None],
-    (4, 22): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2), (4, 1, 1)],
-    (4, 32): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2)],
-    (4, 48): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2)],
-    (8, 24): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (2, 1, 4), (4, 1, 2)],
+    (1, 16): [(1, 1, 1), None, None, None, None, None],
+    (1, 24): [(1, 1, 1), (1, 1, 1), None, None, None, None],
+    (2, 24): [(1, 1, 2), (1, 1, 2), (2, 1, 1), None, (2, 1, 1), (2, 1, 1)],
+    (3, 16): [(1, 1, 3), (1, 3, 1), (1, 3, 1), None, (1, 3, 1), None],
+    (4, 22): [(1, 1, 4), (1, 1, 4), (2, 1, 2), (4, 1, 1), (4, 1, 1), (4, 1, 1)],
+    (4, 32): [(1, 1, 4), (1, 1, 4), (2, 1, 2), (4, 1, 1), (4, 1, 1), (2, 1, 2)],
+    (4, 48): [(1, 1, 4), (1, 1, 4), (1, 1, 4), (2, 1, 2), (2, 1, 2), (2, 1, 2)],
+    (8, 24): [(1, 1, 8), (1, 1, 8), (2, 1, 4), (4, 1, 2), (4, 1, 2), (4, 1, 2)],
     (8, 80): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
     (8, 141): [(1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8), (1, 1, 8)],
-    (16, 40): [(1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 1, 16), (1, 1, 16), (2, 1, 8)],
+    (16, 40): [(1, 1, 16), (1, 1, 16), (1, 1, 16), (2, 1, 8), (2, 1, 8), (2, 1, 8)],
 }
 
 
@@ -837,7 +974,8 @@ class GpuLayoutTest(unittest.TestCase):
                             b, "gpu_info", return_value=fake_gpus(gpus, vram_gb)
                         ):
                             plan = b.model_host_plan(spec, "gpu")
-                        self.assertEqual(plan["runnable"], found is not None)
+                        supported = b.model_supported_on_mode(spec, "gpu")
+                        self.assertEqual(plan["runnable"], supported and found is not None)
                     if found is None:
                         continue
                     self.assertEqual(meta.num_attention_heads % found.tp, 0)
@@ -846,8 +984,6 @@ class GpuLayoutTest(unittest.TestCase):
                     self.assertLessEqual(used, gpus)
                     self.assertEqual(found.idle_gpus, gpus - used)
                     self.assertLess(found.idle_gpus, found.tp * found.pp)
-                    if b.model_requires_gpu(spec):
-                        self.assertEqual(found.tp, 1)
                     with mock.patch.object(b, "gpu_info", return_value=fake_gpus(gpus, vram_gb)):
                         self.assertTrue(
                             b.gpu_layout_memory_plan(
@@ -873,24 +1009,35 @@ class GpuLayoutTest(unittest.TestCase):
                         self.assertEqual(layout, (1, 1, 1))
                         expected = [
                             "vllm", "serve", spec.model_id, "--port", str(b.VLLM_PORT),
-                            "--max-model-len", str(max_model_len), *spec.serve_extra_args,
+                            "--max-model-len", str(max_model_len), "--language-model-only",
+                            "--revision", spec.revision, "--tokenizer-revision", spec.revision,
                             "--tensor-parallel-size", "1",
                             "--gpu-memory-utilization", "0.92",
                         ]  # fmt: skip
-                        self.assertEqual(self.server_command(spec, 1, vram_gb, max_model_len), expected)
+                        command = self.server_command(spec, 1, vram_gb, max_model_len)
+                        at = command.index("--max-num-seqs")
+                        self.assertGreaterEqual(int(command[at + 1]), 1)
+                        self.assertEqual(command[:at] + command[at + 2 :], expected)
 
-    def server_command(
+    def server_launches(
         self, spec: b.ModelSpec, gpus: int, vram_gb: float, max_model_len: int
-    ) -> list[str]:
+    ) -> list[tuple[list[str], dict[str, str]]]:
+        """The command and environment of every vLLM process `start_server` starts."""
         with (
             mock.patch.object(b, "gpu_info", return_value=fake_gpus(gpus, vram_gb)),
             mock.patch.object(b, "Popen") as popen,
+            mock.patch.object(b, "start_proxy"),
             mock.patch.object(b.os, "makedirs"),
             mock.patch.object(b.tempfile, "NamedTemporaryFile"),
         ):
             b._TUNING = None
             b.start_server(spec.model_id, "gpu", max_model_len, spec)
-        return popen.call_args.args[0]
+        return [(call.args[0], call.kwargs["env"]) for call in popen.call_args_list]
+
+    def server_command(
+        self, spec: b.ModelSpec, gpus: int, vram_gb: float, max_model_len: int
+    ) -> list[str]:
+        return self.server_launches(spec, gpus, vram_gb, max_model_len)[0][0]
 
     def test_tp_candidates_are_any_divisor_of_both_head_counts(self) -> None:
         def candidates(spec: b.ModelSpec, gpus: int) -> list[int]:
@@ -955,14 +1102,6 @@ class GpuLayoutTest(unittest.TestCase):
         found = self.full_layout(PHI4, 2, 24, 8192)
         self.assertEqual((found.tp, found.pp, found.choice), (2, 1, "fallback"))
 
-    def test_bitsandbytes_model_scales_out_with_pipeline_parallelism_only(self) -> None:
-        self.assertEqual(self.layout(LLAMA70, 8, 141), (1, 1, 8))  # fits one GPU: DP only
-        self.assertEqual(self.layout(LLAMA70, 8, 80), (1, 1, 8))
-        self.assertEqual(self.layout(LLAMA70, 8, 80, 8192), (1, 2, 4))
-        self.assertEqual(self.layout(LLAMA70, 4, 22), (1, 4, 1))  # 3 stages fit too, but idle 1 GPU
-        os.environ["BENCHMARK_VLLM_GPU_TP"] = "2"  # vLLM rejects pre-quantized bitsandbytes TP
-        self.assertEqual(self.layout(LLAMA70, 4, 32), (1, 2, 2))
-
     def test_layouts_that_use_every_gpu_come_first(self) -> None:
         # phi-4 at 8192 tokens on 8 x 24 GB: TP 5 fits well but leaves 3 GPUs idle, TP 2 x PP 2
         # uses all 8 GPUs as two replicas.
@@ -979,7 +1118,7 @@ class GpuLayoutTest(unittest.TestCase):
         with self.assertLogs(b.logger, "WARNING") as logs:
             cmd = self.server_command(SMOL, 8, 80, 2048)
         self.assertIn("2 of 8 GPUs stay idle", logs.output[0])
-        self.assertEqual(cmd[cmd.index("--data-parallel-size") + 1], "2")
+        self.assertEqual(len(self.server_launches(SMOL, 8, 80, 2048)), 2)
 
     def test_pipeline_stage_memory_counts_uneven_layers_and_embeddings(self) -> None:
         with mock.patch.object(b, "gpu_info", lambda: fake_gpus(8, 80)):
@@ -1000,17 +1139,13 @@ class GpuLayoutTest(unittest.TestCase):
     def test_layout_that_fits_no_gpu_keeps_the_one_gpu_per_replica_fallback(self) -> None:
         with mock.patch.object(b, "gpu_info", lambda: fake_gpus(4, 8)):
             phi = b.gpu_server_layout(PHI4)
-            llama = b.gpu_server_layout(LLAMA70)
         self.assertEqual((phi.tp, phi.pp, phi.dp, phi.choice), (1, 1, 1, "none_fits"))
-        self.assertEqual((llama.tp, llama.pp, llama.dp), (1, 4, 1))  # bitsandbytes spans all GPUs
-        cmd = self.server_command(LLAMA70, 4, 8, 8192)
-        self.assertEqual(cmd[cmd.index("--pipeline-parallel-size") + 1], "4")
 
     def test_default_context_is_the_largest_workload(self) -> None:
-        # 4 x 32 GB: llama-70b needs 2 stages at 2048 tokens, but the shared server's 8192 needs 4.
+        # 4 x 32 GB: llama-70b needs tensor parallelism 2 at 2048 tokens, but the shared server's 8192 needs 4.
         with mock.patch.object(b, "gpu_info", lambda: fake_gpus(4, 32)):
-            self.assertEqual(b.gpu_layout(LLAMA70, 2048).pp, 2)
-            self.assertEqual(b.gpu_layout(LLAMA70).pp, 4)
+            self.assertEqual(b.gpu_layout(LLAMA70, 2048).tp, 2)
+            self.assertEqual(b.gpu_layout(LLAMA70).tp, 4)
 
     def test_env_override_that_changes_the_layout_is_marked(self) -> None:
         with mock.patch.object(b, "gpu_info", lambda: fake_gpus(8, 80)):
@@ -1054,14 +1189,33 @@ class GpuLayoutTest(unittest.TestCase):
         self.assertIn("exceeds the GPU count", logs.output[0])
 
     def test_server_command_passes_the_layout(self) -> None:
-        cmd = self.server_command(QWEN, 8, 80, 2048)
+        launches = self.server_launches(QWEN, 8, 80, 2048)
+        self.assertEqual(len(launches), 8)
+        cmd = launches[0][0]
         self.assertEqual(cmd[cmd.index("--tensor-parallel-size") + 1], "1")
-        self.assertEqual(cmd[cmd.index("--data-parallel-size") + 1], "8")
         self.assertNotIn("--pipeline-parallel-size", cmd)
-        cmd = self.server_command(LLAMA70, 8, 80, 8192)
-        self.assertEqual(cmd[cmd.index("--tensor-parallel-size") + 1], "1")
+        launches = self.server_launches(PHI4, 8, 24, 8192)
+        self.assertEqual(len(launches), 2)
+        cmd = launches[0][0]
+        self.assertEqual(cmd[cmd.index("--tensor-parallel-size") + 1], "2")
         self.assertEqual(cmd[cmd.index("--pipeline-parallel-size") + 1], "2")
-        self.assertEqual(cmd[cmd.index("--data-parallel-size") + 1], "4")
+        for cmd, _ in launches:  # no vLLM data parallelism: the replicas are independent servers
+            self.assertNotIn("--data-parallel-size", cmd)
+
+    def test_replicas_are_independent_servers_on_their_own_gpus_and_ports(self) -> None:
+        launches = self.server_launches(LLAMA8, 4, 24, 2048)  # tp 1, 4 replicas
+        self.assertEqual(len(launches), 4)
+        for replica, (cmd, env) in enumerate(launches):
+            self.assertEqual(cmd[cmd.index("--port") + 1], str(b.VLLM_PORT + 1 + replica))
+            self.assertEqual(env["CUDA_VISIBLE_DEVICES"], str(replica))
+            self.assertTrue(env["VLLM_CACHE_ROOT"].endswith(f"replica-{replica}"))
+        launches = self.server_launches(PHI4, 8, 24, 8192)  # tp 2 x pp 2 per replica
+        self.assertEqual([env["CUDA_VISIBLE_DEVICES"] for _, env in launches], ["0,1,2,3", "4,5,6,7"])
+
+    def test_a_single_replica_serves_directly_on_the_public_port(self) -> None:
+        (cmd, env), = self.server_launches(QWEN, 1, 80, 2048)
+        self.assertEqual(cmd[cmd.index("--port") + 1], str(b.VLLM_PORT))
+        self.assertNotIn("CUDA_VISIBLE_DEVICES", env)
 
     def test_result_rows_say_how_the_layout_was_chosen(self) -> None:
         found = self.full_layout(PHI4, 4, 32)
@@ -1070,6 +1224,18 @@ class GpuLayoutTest(unittest.TestCase):
         self.assertEqual(self.full_layout(LLAMA8, 1, 24, 8192).choice, "fallback")
         os.environ["BENCHMARK_VLLM_GPU_TP"] = "1"
         self.assertEqual(self.full_layout(LLAMA8, 4, 24).choice, "override")
+
+    def test_gpu_load_never_exceeds_what_the_server_batches(self) -> None:
+        """A long context caps max_num_seqs by memory; the client sends no more than the replicas take."""
+        with (
+            mock.patch.object(b, "gpu_info", return_value=fake_gpus(2, 80)),
+            mock.patch.object(b, "host_profile", lambda: b.HostProfile(48, 256.0, 250.0)),
+            mock.patch.object(b, "max_sequences_for_layout", return_value=5),
+        ):
+            tuning = b.compute_tuning("gpu", SMOL, chat_budget(), max_model_len=2048)
+        self.assertEqual(tuning.max_num_seqs, 5)
+        self.assertEqual(tuning.max_concurrency % 5, 0)
+        self.assertLessEqual(tuning.max_concurrency, 5 * 2)
 
     def test_load_covers_every_dp_replica(self) -> None:
         tunings = {}
@@ -1088,17 +1254,29 @@ class GpuLayoutTest(unittest.TestCase):
             tuning = b.compute_tuning("gpu", SMOL, chat_budget(), max_model_len=2048)
         self.assertEqual(tuning.max_concurrency, 50)
 
-    def test_awq_model_is_the_default_70b_and_bitsandbytes_is_selected_by_name_or_id(self) -> None:
-        self.assertIn(AWQ70, b.DEFAULT_MODELS)
-        self.assertNotIn(LLAMA70, b.DEFAULT_MODELS)
-        for spec in (AWQ70, LLAMA70):
+    def test_default_models_and_the_probe_are_selected_by_short_name_or_id(self) -> None:
+        for spec in [*b.DEFAULT_MODELS, b.PROBE_MODEL]:
             for name in (spec.short_name, spec.model_id):
                 with mock.patch.object(b.cli_args, "models", [name]):
                     self.assertEqual(b.requested_models(), [spec])
 
-    def test_awq_model_uses_tensor_parallelism_where_bitsandbytes_cannot(self) -> None:
+    def test_every_checkpoint_is_one_model(self) -> None:
+        ids = [spec.model_id for spec in b.DEFAULT_MODELS]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertNotEqual(GEMMA26FP8.model_id, GEMMA26.model_id)
+
+    def test_models_run_on_the_host_types_of_the_lineup(self) -> None:
+        with mock.patch.object(b.cli_args, "models", None):
+            self.assertEqual(
+                [s.short_name for s in b.models_to_run("cpu")], ["gemma-4-e2b", "gemma-4-26b-a4b"]
+            )
+            self.assertEqual(
+                [s.short_name for s in b.models_to_run("gpu")],
+                ["qwen3.5-9b", "gemma-4-26b-a4b-fp8", "gemma-4-31b", "llama-70b-awq"],
+            )
+
+    def test_awq_model_uses_tensor_parallelism(self) -> None:
         self.assertEqual(self.layout(AWQ70, 4, 32), (2, 1, 2))
-        self.assertEqual(self.layout(LLAMA70, 4, 32), (1, 2, 2))
         self.assertEqual(self.layout(AWQ70, 4, 24), (4, 1, 1))
 
     def test_memory_fraction_keeps_a_fixed_headroom_on_small_gpus(self) -> None:
@@ -1124,7 +1302,6 @@ class GpuLayoutTest(unittest.TestCase):
     def test_awq_model_runs_on_gpus_only(self) -> None:
         self.assertFalse(b.model_supported_on_mode(AWQ70, "cpu"))
         self.assertTrue(b.model_supported_on_mode(AWQ70, "gpu"))
-        self.assertNotIn("--quantization", AWQ70.serve_extra_args)  # vLLM detects awq_marlin
 
 
 def slow_tuning(**changes: object) -> b.BenchmarkTuning:
@@ -1162,7 +1339,7 @@ class LoadedLatencyTest(unittest.TestCase):
         self.assertEqual(fitted.max_seconds_per_strategy, b.BUDGET_HARD_MAX_PER_RUN_SEC // 2)
 
     def test_tuning_version_and_record(self) -> None:
-        self.assertEqual(b.TUNING_VERSION, 12)
+        self.assertEqual(b.TUNING_VERSION, 13)
         self.assertNotIn("probe_latency_sec", slow_tuning().as_dict())
 
     def test_probe_sends_one_request_per_slot_and_returns_wall_time(self) -> None:
@@ -1221,12 +1398,19 @@ class LoadedLatencyTest(unittest.TestCase):
         probe.assert_called_once_with(LLAMA70, b.WORKLOADS[0], 20)
         self.assertEqual((seen[0].sweep_size, seen[0].max_seconds_per_strategy), (2, 150))
 
-    def test_sweeps_skip_the_probe_for_cpu_and_without_autoconfig(self) -> None:
-        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40)
-        for mode, changed in (("cpu", tuning), ("gpu", dataclasses.replace(tuning, autoconfig=False))):
-            probe, seen = self.run_sweeps(mode, changed)
+    def test_sweeps_probe_a_cpu_server_with_every_replica_slot(self) -> None:
+        tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40, max_num_seqs=10)
+        with mock.patch.object(b, "cpu_data_parallel_size", return_value=3):
+            probe, seen = self.run_sweeps("cpu", tuning)
+        probe.assert_called_once_with(LLAMA70, b.WORKLOADS[0], 30)
+        self.assertEqual((seen[0].sweep_size, seen[0].max_seconds_per_strategy), (2, 150))
+
+    def test_sweeps_skip_the_probe_without_autoconfig(self) -> None:
+        tuning = dataclasses.replace(slow_tuning(sweep_size=6, max_seconds_per_strategy=40), autoconfig=False)
+        for mode in ("cpu", "gpu"):
+            probe, seen = self.run_sweeps(mode, tuning)
             probe.assert_not_called()
-            self.assertEqual(seen, [changed])
+            self.assertEqual(seen, [tuning])
 
     def test_sweeps_keep_the_tuning_when_the_probe_fails(self) -> None:
         tuning = slow_tuning(sweep_size=6, max_seconds_per_strategy=40)
@@ -1239,10 +1423,351 @@ class LoadedLatencyTest(unittest.TestCase):
             fitted = b.fit_stage_to_latency(tuning, 28)
         self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (6, 100))  # 600 // 6
 
+    def test_a_capped_stage_sends_less_load_only_when_asked(self) -> None:
+        tuning = slow_tuning(sweep_size=2, max_seconds_per_strategy=100, per_run_budget_sec=240, max_concurrency=48)
+        kept = b.fit_stage_to_latency(tuning, 250)  # needs 1250 s, capped at 300
+        self.assertEqual((kept.max_seconds_per_strategy, kept.max_concurrency), (300, 48))
+        scaled = b.fit_stage_to_latency(tuning, 250, scale_load=True)
+        self.assertEqual((scaled.max_seconds_per_strategy, scaled.max_concurrency), (300, 11))  # 48 * 300 // 1250
+        # a stage that is long enough keeps the load
+        fits = b.fit_stage_to_latency(tuning, 40, scale_load=True)  # needs 200 s
+        self.assertEqual((fits.max_seconds_per_strategy, fits.max_concurrency), (200, 48))
+        with mock.patch.dict(os.environ, {"GUIDELLM__MAX_CONCURRENCY": "40"}):
+            self.assertEqual(b.fit_stage_to_latency(tuning, 250, scale_load=True).max_concurrency, 48)
+
     def test_stages_never_get_shorter_than_they_were(self) -> None:
         tuning = slow_tuning(sweep_size=2, max_seconds_per_strategy=400, per_run_budget_sec=900)
         fitted = b.fit_stage_to_latency(tuning, 400)  # needs 2000 s: capped at 300, the stage stays 400
         self.assertEqual((fitted.sweep_size, fitted.max_seconds_per_strategy), (2, 400))
+
+
+class StopServerTest(unittest.TestCase):
+    def test_stop_waits_until_the_whole_process_group_is_gone(self) -> None:
+        proc = mock.Mock(pid=4242)
+        # the group is seen twice before it is gone
+        with (
+            mock.patch.object(b.os, "killpg") as killpg,
+            mock.patch.object(b, "_process_group_exists", side_effect=[True, True, False]),
+            mock.patch.object(b, "sleep") as sleep,
+            mock.patch.object(b, "log_server_output"),
+        ):
+            b.stop_server(b.VllmServer(procs=[proc], ports=[b.VLLM_PORT]))
+        killpg.assert_called_once_with(4242, b.signal.SIGTERM)
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_stop_waits_for_every_replica_with_one_timeout(self) -> None:
+        procs = [mock.Mock(pid=pid) for pid in (11, 22, 33)]
+        alive = {11: 2, 22: 0, 33: 1}  # checks that still see the group
+
+        def exists(pgid: int) -> bool:
+            alive[pgid] -= 1
+            return alive[pgid] >= 0
+
+        with (
+            mock.patch.object(b.os, "killpg"),
+            mock.patch.object(b, "_process_group_exists", exists),
+            mock.patch.object(b, "sleep") as sleep,
+            mock.patch.object(b, "log_server_output"),
+        ):
+            b.stop_server(b.VllmServer(procs=procs, ports=[8001, 8002, 8003]))
+        self.assertEqual(sleep.call_count, 2)  # the groups are waited for together, not one after the other
+        for proc in procs:
+            proc.wait.assert_called_once()
+
+    def test_zombies_do_not_keep_a_process_group_alive(self) -> None:
+        def process(pid: int, status: str) -> mock.Mock:
+            return mock.Mock(pid=pid, info={"status": status})
+
+        procs = [process(1, b.STATUS_ZOMBIE), process(2, "sleeping")]
+        with (
+            mock.patch.object(b, "process_iter", return_value=procs),
+            mock.patch.object(b.os, "getpgid", return_value=77),
+        ):
+            self.assertTrue(b._process_group_exists(77))
+            self.assertFalse(b._process_group_exists(78))
+            procs.pop()
+            self.assertFalse(b._process_group_exists(77))
+
+
+class ReplicaServerTest(unittest.TestCase):
+    """The replicas of one model: health, failure and the proxy in front of them."""
+
+    def test_the_server_is_healthy_only_when_every_replica_is(self) -> None:
+        server = b.VllmServer(procs=[mock.Mock(), mock.Mock()], ports=[8001, 8002])
+        for proc in server.procs:
+            proc.poll.return_value = None
+        answers = {"http://127.0.0.1:8001/health": True, "http://127.0.0.1:8002/health": False}
+        with (
+            mock.patch.object(b, "_is_healthy", side_effect=lambda url: answers[url]),
+            mock.patch.object(b, "sleep"),
+            mock.patch.object(b, "monotonic", side_effect=[0, 1, 2, 3, 100]),
+        ):
+            self.assertFalse(b.wait_for_health(10, server))
+        answers["http://127.0.0.1:8002/health"] = True
+        with mock.patch.object(b, "_is_healthy", side_effect=lambda url: answers[url]):
+            self.assertTrue(b.wait_for_health(10, server))
+
+    def test_one_replica_that_exits_fails_the_whole_server(self) -> None:
+        healthy, dead = mock.Mock(returncode=None), mock.Mock(returncode=1)
+        healthy.poll.return_value = None
+        dead.poll.return_value = 1
+        server = b.VllmServer(procs=[healthy, dead], ports=[8001, 8002])
+        with (
+            mock.patch.object(b, "_is_healthy", return_value=True),
+            self.assertLogs(b.logger, "WARNING"),
+        ):
+            self.assertFalse(b.wait_for_health(10, server))
+
+    def test_the_run_log_keeps_a_bounded_part_of_each_replicas_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "vllm-serve-0.log"
+            lines = [f"INFO line {i}" for i in range(500)]
+            lines.insert(100, 'INFO:     127.0.0.1:5 - "POST /v1/completions HTTP/1.1" 200 OK')
+            path.write_text("\n".join(lines))
+            with (
+                mock.patch.object(b, "_SERVER_LOG_PATHS", [path]),
+                self.assertLogs(b.logger, "INFO") as logs,
+            ):
+                b.log_server_output()
+        self.assertEqual(len(logs.output), b.SERVER_LOG_LINES + 1)
+        self.assertTrue(logs.output[0].endswith("vllm[0] INFO line 0"))
+        self.assertTrue(logs.output[-1].endswith("INFO line 499"))
+        self.assertFalse(any("POST" in line for line in logs.output))
+
+    def test_a_failure_is_reported_for_the_replica_that_exited(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            healthy, failed = Path(tmp) / "0.log", Path(tmp) / "1.log"
+            healthy.write_text("INFO weights loaded\nRuntimeError: from the healthy replica? no\n")
+            failed.write_text("INFO start\nValueError: GPU 3 is busy\n")
+            procs = [mock.Mock(returncode=None), mock.Mock(returncode=1)]
+            procs[0].poll.return_value = None
+            procs[1].poll.return_value = 1
+            server = b.VllmServer(procs=procs, ports=[8001, 8002])
+            with (
+                mock.patch.object(b, "_SERVER_LOG_PATHS", [healthy, failed]),
+                self.assertLogs(b.logger, "ERROR") as logs,
+            ):
+                b.log_server_start_failure("gpu", QWEN, server=server)
+            self.assertEqual(len(logs.output), 1)
+            self.assertIn("replica 1", logs.output[0])
+            self.assertIn("GPU 3 is busy", logs.output[0])
+            self.assertIn("exit_code=1", logs.output[0])
+            self.assertNotIn("healthy replica", logs.output[0])
+            procs[1].poll.return_value = None  # a timeout: no replica exited, all are reported
+            with (
+                mock.patch.object(b, "_SERVER_LOG_PATHS", [healthy, failed]),
+                self.assertLogs(b.logger, "ERROR") as logs,
+            ):
+                b.log_server_start_failure("gpu", QWEN, server=server)
+            self.assertEqual(len(logs.output), 2)
+
+    def test_the_run_log_keeps_error_responses(self) -> None:
+        noise = b._SERVER_LOG_NOISE_RE
+        self.assertTrue(noise.search('INFO:     127.0.0.1:5 - "POST /v1/completions HTTP/1.1" 200 OK'))
+        self.assertFalse(noise.search('INFO:     127.0.0.1:5 - "POST /v1/completions HTTP/1.1" 500 Internal Server Error'))
+        self.assertFalse(noise.search('INFO:     127.0.0.1:5 - "POST /v1/completions HTTP/1.1" 400 Bad Request'))
+
+    def test_the_proxy_streams_and_balances_over_the_replicas(self) -> None:
+        hits: list[int] = []
+
+        def handler(index: int) -> type:
+            class Handler(http.server.BaseHTTPRequestHandler):
+                protocol_version = "HTTP/1.1"
+
+                def do_POST(self) -> None:
+                    body = self.rfile.read(int(self.headers["Content-Length"]))
+                    hits.append(index)
+                    time.sleep(0.3)  # in flight long enough for the next requests to see it
+                    self.send_response(200)
+                    self.send_header("Transfer-Encoding", "chunked")
+                    self.end_headers()
+                    for part in (b"data: one\n\n", body, b"data: [DONE]\n\n"):
+                        self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
+                    self.wfile.write(b"0\r\n\r\n")
+
+                def log_message(self, *args: object) -> None:
+                    pass
+
+            return Handler
+
+        payload = b'{"prompt": "x"}'
+        bodies: list[tuple[int, bytes]] = []
+
+        def post(port: int) -> None:
+            conn = http.client.HTTPConnection("127.0.0.1", port)
+            conn.request("POST", "/v1/completions", payload)
+            response = conn.getresponse()
+            bodies.append((response.status, response.read()))
+            conn.close()
+
+        with proxied_replicas([handler(0), handler(1)]) as (port, _):
+            clients = [threading.Thread(target=post, args=(port,)) for _ in range(4)]
+            for client in clients:
+                client.start()
+            for client in clients:
+                client.join()
+        self.assertEqual(bodies, [(200, b"data: one\n\n" + payload + b"data: [DONE]\n\n")] * 4)
+        self.assertEqual(sorted(hits), [0, 0, 1, 1])  # the fewest in flight gets the next request
+
+    def test_a_client_that_leaves_aborts_the_request_in_the_replica(self) -> None:
+        """Waiting for the response and streaming: the replica sees the connection close at once."""
+        closed = threading.Event()
+        started = threading.Event()
+
+        def make(stream: bool) -> type:
+            class Replica(socketserver.BaseRequestHandler):
+                def handle(self) -> None:
+                    self.request.recv(65536)  # the request
+                    started.set()
+                    try:
+                        if not stream:
+                            self.request.recv(1)  # a slow model: no response; this returns when the proxy hangs up
+                        else:
+                            self.request.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+                            while True:  # one token per 20 ms, until the writes fail
+                                time.sleep(0.02)
+                                self.request.sendall(b"6\r\ndata: \r\n")
+                    except OSError:
+                        pass
+                    closed.set()
+
+            return Replica
+
+        for stream in (False, True):
+            closed.clear()
+            started.clear()
+            with proxied_replicas([make(stream)], tcp=True) as (port, _):
+                client = socket.create_connection(("127.0.0.1", port))
+                client.sendall(b"POST /v1/completions HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}")
+                self.assertTrue(started.wait(5))
+                client.close()
+                self.assertTrue(closed.wait(2), f"the replica did not see the client leave (stream={stream})")
+
+    def test_a_dead_replica_gets_no_requests_and_failures_are_502(self) -> None:
+        hits: list[int] = []
+
+        class Replica(http.server.BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                hits.append(1)
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        def status(port: int) -> int:
+            conn = http.client.HTTPConnection("127.0.0.1", port)
+            conn.request("POST", "/v1/completions", b"{}")
+            code = conn.getresponse().status
+            conn.close()
+            return code
+
+        with proxied_replicas([Replica, Replica]) as (port, procs):
+            procs[0].poll.return_value = 1  # replica 0 crashed: its port refuses at once
+            self.assertEqual([status(port) for _ in range(3)], [200, 200, 200])
+            self.assertEqual(len(hits), 3)
+            procs[1].poll.return_value = 1
+            self.assertEqual(status(port), 502)  # no replica is running
+        with proxied_replicas([Replica, Replica], closed_ports=True) as (port, _):
+            self.assertEqual(status(port), 502)  # connection refused before any response
+
+    def test_a_replica_that_dies_mid_response_gives_the_client_an_error(self) -> None:
+        class Replica(socketserver.BaseRequestHandler):
+            def handle(self) -> None:
+                self.request.recv(65536)
+                self.request.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n6\r\ndata: \r\n")
+                # the process dies: the connection closes before the last chunk
+
+        with proxied_replicas([Replica], tcp=True) as (port, _):
+            conn = http.client.HTTPConnection("127.0.0.1", port)
+            conn.request("POST", "/v1/completions", b"{}")
+            response = conn.getresponse()
+            self.assertEqual(response.status, 200)
+            with self.assertRaises(http.client.IncompleteRead):
+                response.read()
+            conn.close()
+
+    def test_a_replica_that_closes_without_a_response_gives_502(self) -> None:
+        class Replica(socketserver.BaseRequestHandler):
+            def handle(self) -> None:
+                self.request.recv(65536)
+
+        with proxied_replicas([Replica], tcp=True) as (port, _):
+            conn = http.client.HTTPConnection("127.0.0.1", port)
+            conn.request("POST", "/v1/completions", b"{}")
+            self.assertEqual(conn.getresponse().status, 502)
+            conn.close()
+
+    def test_the_proxy_serves_connections_above_file_descriptor_1023(self) -> None:
+        import resource
+
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        if hard != resource.RLIM_INFINITY and hard < 1300:
+            self.skipTest("the file descriptor limit is below 1300")
+        resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, 1300), hard))
+        spare = [os.open(os.devnull, os.O_RDONLY) for _ in range(1100)]  # the next descriptors are above 1023
+        try:
+            class Replica(http.server.BaseHTTPRequestHandler):
+                def do_POST(self) -> None:
+                    self.rfile.read(int(self.headers["Content-Length"]))
+                    self.send_response(200)
+                    self.send_header("Content-Length", "2")
+                    self.end_headers()
+                    self.wfile.write(b"ok")
+
+                def log_message(self, *args: object) -> None:
+                    pass
+
+            with proxied_replicas([Replica]) as (port, _):
+                conn = http.client.HTTPConnection("127.0.0.1", port)
+                conn.request("POST", "/v1/completions", b"{}")
+                response = conn.getresponse()
+                self.assertEqual((response.status, response.read()), (200, b"ok"))
+                conn.close()
+        finally:
+            for fd in spare:
+                os.close(fd)
+            resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+
+    def test_a_chunked_request_body_is_refused(self) -> None:
+        with proxied_replicas([http.server.BaseHTTPRequestHandler]) as (port, _):
+            conn = http.client.HTTPConnection("127.0.0.1", port)
+            conn.request("POST", "/", b"2\r\n{}\r\n0\r\n\r\n", {"Transfer-Encoding": "chunked"})
+            self.assertEqual(conn.getresponse().status, 411)
+            conn.close()
+
+
+@contextlib.contextmanager
+def proxied_replicas(handlers: list[type], tcp: bool = False, closed_ports: bool = False):
+    """Fake replica servers on free ports with the proxy in front; yields (proxy port, replica processes)."""
+    servers = []
+    for handler in handlers:
+        server_class = socketserver.ThreadingTCPServer if tcp else http.server.ThreadingHTTPServer
+        server_class.daemon_threads = True
+        server_class.allow_reuse_address = True
+        server = server_class(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+    ports = [server.server_address[1] for server in servers]
+    if closed_ports:
+        for server in servers:
+            server.shutdown()
+            server.server_close()
+    procs = [mock.Mock(**{"poll.return_value": None}) for _ in servers]
+    with mock.patch.object(b, "VLLM_PORT", 0):
+        proxy = b.start_proxy(ports, procs)
+    try:
+        yield proxy.server_address[1], procs
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        for server in servers:
+            if not closed_ports:
+                server.shutdown()
+                server.server_close()
 
 
 class ExitCodeTest(unittest.TestCase):

@@ -77,7 +77,6 @@ read its output.
 | [`benchmark-redis`](images/benchmark-redis) | Measures Redis throughput and latency with memtier_benchmark, one server and client pair per CPU. | [Docs](https://docs.sparecores.com/images/benchmark-redis/) |
 | [`benchmark-storage`](images/benchmark-storage) | Measures raw disk speed and latency with fio, for single disks and groups of identical disks. | [Docs](https://docs.sparecores.com/images/benchmark-storage/) |
 | [`benchmark-vllm-cpu`](images/benchmark-vllm-cpu) | Measures LLM serving speed and latency with vLLM on Arm64 CPUs and on AMD64 CPUs with AVX2 or AVX-512. | [Docs](https://docs.sparecores.com/images/benchmark-vllm-cpu/) |
-| [`benchmark-vllm-cpu-avx2`](images/benchmark-vllm-cpu-avx2) | Measures LLM serving speed and latency with vLLM on AMD64 CPUs with AVX2 but without AVX-512. | [Docs](https://docs.sparecores.com/images/benchmark-vllm-cpu-avx2/) |
 | [`benchmark-vllm-gpu`](images/benchmark-vllm-gpu) | Measures LLM serving speed and latency with vLLM on NVIDIA GPUs. | [Docs](https://docs.sparecores.com/images/benchmark-vllm-gpu/) |
 | [`benchmark-web`](images/benchmark-web) | Static web server benchmark, serving files with binserve and measuring throughput and latency with wrk. | [Docs](https://docs.sparecores.com/images/benchmark-web/) |
 | [`membench`](https://github.com/SpareCores/sc-membench) | Measures memory bandwidth and latency with the Spare Cores membench tool. | [Docs](https://github.com/SpareCores/sc-membench#readme) |
@@ -105,7 +104,6 @@ read its output.
 | ----- | ----------- | ---- |
 | [`llama.cpp`](images/llama.cpp) | Runs llama.cpp's server on NVIDIA GPUs, built from source. | [Docs](https://docs.sparecores.com/images/llama.cpp/) |
 | [`resource-tracker`](images/resource-tracker) | Provides the Resource Tracker binary, which other images copy and run their workloads under. | [Docs](https://docs.sparecores.com/images/resource-tracker/) |
-| [`vllm-cpu-base-avx2`](images/vllm-cpu-base-avx2) | Provides a vLLM build for AMD64 CPUs with AVX2 but without AVX-512, for benchmark-vllm-cpu-avx2 to use as a base. | [Docs](https://docs.sparecores.com/images/vllm-cpu-base-avx2/) |
 
 The following docs cover more than one image. Where a covered image has a main
 page of its own, that page describes only what differs:

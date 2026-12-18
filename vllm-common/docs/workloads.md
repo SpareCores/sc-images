@@ -21,37 +21,96 @@ Set `BENCHMARK_VLLM_WORKLOADS` to run fewer workloads, such as
 
 ## Models
 
-The six default models run from smallest to largest:
+The six default models run from smallest to largest, in BF16 (bfloat16), FP8
+(8-bit floating point) or AWQ (Activation-aware Weight Quantization). Every model
+is pinned to a Hugging Face commit, so the weights cannot change under a run:
 
-| Short name | Hugging Face model | Parameters | Attention heads |
-| --- | --- | --- | --- |
-| `smol-135m` | `HuggingFaceTB/SmolLM2-135M-Instruct` | 135 million | 9 |
-| `qwen-0.5b` | `Qwen/Qwen2.5-0.5B-Instruct` | 0.5 billion | 14 |
-| `gemma-2b` | `google/gemma-2-2b-it` | 2 billion | 8 |
-| `llama-8b` | `meta-llama/Llama-3.1-8B-Instruct` | 8 billion | 32 |
-| `phi-4` | `microsoft/phi-4` | 14 billion | 40 |
-| `llama-70b-awq` | `casperhansen/llama-3.3-70b-instruct-awq` | 70 billion | From its `config.json` |
+| Short name | Hugging Face model | Format | Runs on | Attention heads |
+| --- | --- | --- | --- | --- |
+| `gemma-4-e2b` | `google/gemma-4-E2B-it` | BF16 | CPUs | 8 |
+| `qwen3.5-9b` | `Qwen/Qwen3.5-9B` | BF16 | GPUs | 16 |
+| `gemma-4-26b-a4b-fp8` | `RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic` | FP8 | GPUs | 16 |
+| `gemma-4-26b-a4b` | `google/gemma-4-26B-A4B-it` | BF16 | CPUs | 16 |
+| `gemma-4-31b` | `RedHatAI/gemma-4-31B-it-FP8-dynamic` | FP8 | GPUs | 32 |
+| `llama-70b-awq` | `casperhansen/llama-3.3-70b-instruct-awq` | AWQ 4-bit | GPUs | 64 |
 
-The `gemma-2b` and `llama-8b` models are gated models; see
-[Hugging Face Access and Model Cache](./usage.md#hugging-face-access-and-model-cache).
+Each model is there for the following reason:
+
+- `gemma-4-e2b`: a small dense model (about 2 billion effective parameters)
+  that fits servers with 16 GB of memory, from vLLM's own list of models
+  validated on CPUs.
+- `qwen3.5-9b`: a dense model of the 8 billion class, the reference for
+  servers with a 24 GB GPU. It mixes linear-attention (Gated DeltaNet) layers
+  with full-attention layers, which vLLM does not validate on CPUs.
+- `gemma-4-26b-a4b-fp8` and `gemma-4-26b-a4b`: a compact mixture-of-experts
+  (MoE) model with about 4 billion active parameters, on vLLM's CPU list. Each
+  checkpoint is its own model, so that a model name always means one
+  checkpoint: the FP8 one for GPUs, and the original BF16 one for CPUs and the
+  main model of the CPU runs. The FP8 model pairs with `gemma-4-31b` to
+  compare an MoE with a dense model of the same family.
+- `gemma-4-31b`: the largest dense model that fits a 48 GB GPU in FP8, and the
+  middle dense tier. vLLM does not validate it on CPUs.
+- `llama-70b-awq`: Llama 3.3 70B is an older model, kept on purpose. No major
+  lab has released a newer dense model of about 70 billion parameters, so it
+  remains the reference large dense model, the only one that tests tensor
+  parallelism on 2 x 24 GB GPUs, and the link between these results and
+  earlier ones.
+
 The head counts above are fallbacks: the harness reads each model's head count
-from its `config.json` on Hugging Face first.
+from its `config.json` on Hugging Face first. None of the default models is
+gated on Hugging Face, so a default run needs no `HF_TOKEN`; see
+[Hugging Face Access and Model Cache](./usage.md#hugging-face-access-and-model-cache).
 
-The `llama-70b-awq` model is 4-bit quantized with AWQ, which vLLM serves with
-its Marlin kernels, without extra serve options. It can use tensor parallelism,
-and it runs on GPUs only, so five default models run on CPUs.
+### Formats
 
-The `--models` option replaces this list with Hugging Face model IDs or the
-short names above, or the short name of a model outside the default list:
+The models use the formats that production vLLM servers use for their size.
+GPUs run `gemma-4-26b-a4b-fp8` and `gemma-4-31b` in FP8 (8-bit floating point
+weights and activations, a RedHatAI checkpoint of the original model, with
+per-channel weight scales and dynamic per-token activation scales), because
+FP8 halves their weights. CPUs run `gemma-4-26b-a4b` in BF16, the original
+Google checkpoint, which is the one on vLLM's CPU model list. `llama-70b-awq` is 4-bit quantized with
+AWQ, which vLLM serves with its Marlin kernels, without extra serve options. It
+can use tensor parallelism. Results of a model in different formats are not
+comparable, and neither are vLLM and llama.cpp results, which use different
+formats.
 
-| Short name | Hugging Face model | Parameters |
-| --- | --- | --- |
-| `llama-70b` | `unsloth/Llama-3.3-70B-Instruct-bnb-4bit` | 70 billion |
+### Run Settings That Affect Speed
 
-The `llama-70b` model is 4-bit quantized with `bitsandbytes`, and vLLM serves
-it with `--quantization bitsandbytes --load-format bitsandbytes`. The harness
-treats these serve options as GPU-only, so it never runs that model on CPUs.
-Unlike `llama-70b-awq`, it cannot use tensor parallelism.
+The same settings apply to every model:
+
+- **Text only:** The server starts with `--language-model-only`, so the
+  vision and audio encoders of the Gemma 4 and Qwen3.5 models take no memory
+  and no profiling time, and the memory fit checks count the weights of the
+  text model only, from the tensor sizes in the safetensors headers. The disk
+  check counts all weight files.
+- **Thinking off:** GuideLLM sends its synthetic prompts to the
+  `/v1/completions` endpoint, which applies no chat template, so the models
+  never start a reasoning phase, and every request generates the workload's
+  fixed number of output tokens.
+- **No speculative decoding:** The harness passes no speculative decoding
+  option, so the multi-token prediction (MTP) head of Qwen3.5 stays off, and
+  every model generates one token per step.
+- **Pinned versions:** vLLM 0.35.0 and GuideLLM 0.7.3, set in the
+  `VLLM_VERSION` and `GUIDELLM_VERSION` files of the `vllm-common` folder.
+
+### Why a Model May Be Missing
+
+A server's results can lack a model for one of the following reasons:
+
+- The model does not run on the server's type: `gemma-4-e2b` runs on CPUs
+  and `gemma-4-26b-a4b` on CPUs only, and `qwen3.5-9b`, `gemma-4-26b-a4b-fp8`,
+  `gemma-4-31b` and `llama-70b-awq` on GPUs only.
+- The model does not fit in memory; see [CPU Memory Fit](#cpu-memory-fit) and
+  [GPU Memory Fit](#gpu-memory-fit). Large servers also run the small models,
+  so the only limit is a lower one.
+- The server has not enough free disk for the weight files.
+- An earlier model stopped the run: its server failed its health check, or
+  its output was below 1 token per second.
+- The 2-hour time budget ran out.
+
+The `--models` option replaces the list with Hugging Face model IDs or the
+short names above. A model ID that is not in the list runs unpinned, on any
+host type.
 
 ## Run Sequence
 
@@ -64,7 +123,7 @@ it runs the following steps for each workload:
 2. Skips the workload if the model's memory plan for that context length does
    not fit.
 3. Starts `vllm serve` and waits for its health check, up to 10 minutes on
-   CPUs and 5 minutes on GPUs.
+   CPUs and 5 minutes on GPUs, plus 10 seconds for each GiB of weights.
 4. Runs one [GuideLLM sweep](#guidellm-sweep), and converts its results into
    JSON lines.
 5. Stops the server: it sends `SIGTERM` to the server's process group, and
@@ -173,20 +232,6 @@ On GPUs, the harness uses the following formulas for the load:
   then reduced until the sweep fits the [time budget](#time-budget) of the run
 - **Seconds per stage:** the run budget divided by the sweep size, at least
   `max(25, 22 * max_model_len / 2048)`, and at most 240
-- **Latency probe:** after the server is healthy and before GuideLLM, the
-  harness sends `max_num_seqs` times the number of replicas requests of the
-  workload's lengths at once and measures the seconds until all finish; it
-  records them as `probe_latency_sec` in `tuning`. GuideLLM's throughput
-  stage queues more requests than that and sees about twice the latency, so a
-  stage must last 5 times the probe. When it does not, the stage gets that
-  length, at most 600 seconds divided by the sweep size, and the sweep shrinks
-  first to keep the run budget, down to two stages. With two stages, the run
-  may exceed its budget by up to the 600 seconds. A stage never gets shorter,
-  and a sweep size set with `GUIDELLM_GPU_SWEEP_SIZE` or `GUIDELLM_SWEEP_SIZE`
-  stays. A failed probe leaves the settings unchanged, a timeout (300
-  seconds) counts as 300 seconds, and the probe does not run on CPUs or
-  with `BENCHMARK_VLLM_AUTOCONFIG=0`. A model with a probe of a few seconds
-  keeps its stages. A 70B model on four GPUs took 28 to 190 seconds.
 - **Throughput-stage ramp-up in seconds:**
   `min(10, max(2, 0.15 * seconds per stage))`
 - **Warmup:** `0.05`, so GuideLLM leaves the first 5% of each stage out of
@@ -207,12 +252,41 @@ The `long` workload also ran two stages of 120 seconds on the UpCloud
 Its minimum of 88 seconds per stage leaves room for only two stages in a run
 budget of 240 seconds.
 
-On GPUs, the harness also computes the vLLM server settings `max_num_seqs`,
-`max_num_batched_tokens`, `dtype`, and `kv_memory_util`, and records them in
-the `tuning` object, but does not pass them to `vllm serve`, which uses its
-own defaults. Set `BENCHMARK_VLLM_MAX_NUM_SEQS` or
-`BENCHMARK_VLLM_MAX_NUM_BATCHED_TOKENS` to pass `--max-num-seqs` or
+On GPUs, the harness passes `--max-num-seqs` to `vllm serve`: the maximum
+concurrency, or fewer sequences when the key-value cache of a replica holds
+fewer at the workload's context length, as with `llama-70b-awq` at 8192 tokens.
+GuideLLM then sends no more requests than all replicas take at once
+(`max_concurrency` is the number of replicas times `--max-num-seqs`), so that
+no request waits in a queue or is preempted for lack of cache. The harness
+also computes `max_num_batched_tokens`, `dtype`, and `kv_memory_util`, and
+records them in the `tuning` object, but does not pass them to `vllm serve`,
+which uses its own defaults. Set `BENCHMARK_VLLM_MAX_NUM_SEQS` or
+`BENCHMARK_VLLM_MAX_NUM_BATCHED_TOKENS` to pass another `--max-num-seqs` or
 `--max-num-batched-tokens`.
+
+### Latency Probe
+
+On CPUs and GPUs, after the server is healthy and before GuideLLM, the
+harness sends `max_num_seqs` times the number of replicas requests of the
+workload's lengths at once and measures the seconds until all finish; it
+records them as `probe_latency_sec` in `tuning`. A stage must last 5 times the
+probe to complete a few requests under load, which a slow host needs: a 70B
+model on four GPUs took 28 to 190 seconds, and Gemma 4 E2B in float32 on 32
+AVX2 cores took minutes. When the stage is shorter, it gets that length, at
+most 600 seconds divided by the sweep size, and the sweep shrinks first to
+keep the run budget, down to two stages. With two stages, the run may exceed
+its budget by up to the 600 seconds. On GPUs, a stage that stays shorter than
+5 times the probe sends fewer concurrent requests, in that proportion: the
+throughput stage starts all its requests at once, and with long prompts the
+prefill alone takes most of the stage (`llama-70b-awq` with 4096-token prompts
+at about 820 prompt tokens per second: 48 requests took 250 seconds before
+they started to decode), which leaves no completed request to count. A stage
+never gets shorter, and a sweep
+size set with `GUIDELLM_GPU_SWEEP_SIZE`, `GUIDELLM_CPU_SWEEP_SIZE` or
+`GUIDELLM_SWEEP_SIZE` stays. A failed probe leaves the settings unchanged, a
+timeout (300 seconds) counts as 300 seconds, and the probe does not run with
+`BENCHMARK_VLLM_AUTOCONFIG=0`. A model with a probe of a few seconds keeps its
+stages.
 
 ## Time Budget
 
@@ -276,15 +350,14 @@ The cores per worker depend on the model size:
 | Model size | Physical cores per worker |
 | --- | --- |
 | Up to 0.5 billion parameters | 16 |
-| Up to 2 billion parameters | 32 |
+| Up to 2 billion parameters (`gemma-4-e2b`) | 32 |
 | Up to 8 billion parameters | 64 |
 | Larger | 128 |
 
-For example, on the `c8a.12xlarge`, `smol-135m` ran as three replicas: 48
-physical cores divided by 16 cores per worker. They were bound to
-`0-15|16-31|32-46`, that is, 16, 16, and 15 cores, with one CPU left for the
-frontend
-([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/0fb49e72ead66078c2ea01d11b2c2229b73f3632/data/aws/c8a.12xlarge/0/vllm/stdout)).
+For example, a server with one NUMA node and 96 physical cores runs
+`gemma-4-e2b` (2 billion effective parameters) as three replicas of 32 cores,
+and `gemma-4-26b-a4b` as one replica, as long as the memory holds the copies
+of the weights.
 
 ## GPU Parallelism
 
@@ -299,15 +372,10 @@ The harness picks it for each workload's context length as follows:
   vLLM also accepts more ranks than key-value heads, but the harness does not
   use that. The pipeline-parallel size is any size up to the GPU count and the
   layer count. A layout's *world size* is its tensor-parallel size times its
-  pipeline-parallel size. The 4-bit `llama-70b`, which only `--models`
-  selects, is quantized with `bitsandbytes`, and vLLM does not support tensor
-  parallelism for such a pre-quantized checkpoint, so it uses pipeline stages
-  only.
+  pipeline-parallel size.
 - **Choice:** a layout *fits well* when each GPU holds its share of the weights
   plus the key-value cache of 16 full-context sequences (see
-  [GPU Memory Fit](#gpu-memory-fit)). 16 is the lower bound of the
-  `--max-num-seqs` that [Load Settings](#load-settings) computes for GPUs at a
-  context length of 2048 tokens. The harness takes the first layout that
+  [GPU Memory Fit](#gpu-memory-fit)). The harness takes the first layout that
   fits well and whose world size divides the GPU count, so that no GPU is
   idle; otherwise the first that fits well; otherwise the first of the same two
   that fits at all. Each step takes the smallest world size, tensor
@@ -316,24 +384,38 @@ The harness picks it for each workload's context length as follows:
   server starts with `--tensor-parallel-size <size> --gpu-memory-utilization <fraction>`,
   where the fraction is described in [GPU Memory Fit](#gpu-memory-fit),
   plus `--pipeline-parallel-size <stages>` above 1. When no layout fits, the
-  server still starts with a tensor-parallel size of 1 (`llama-70b`: pipeline
-  stages on all GPUs), `layout_choice` is `none_fits`, and vLLM reports the
+  server still starts with a tensor-parallel size of 1, `layout_choice` is `none_fits`, and vLLM reports the
   failure. Without a per-workload server, the search runs at the largest
   context length.
 - **Data parallelism:** The GPUs that one copy leaves over host whole copies
-  of the model, so the data-parallel size is the GPU count divided by
-  `tp × pp`, passed as `--data-parallel-size` when above 1. This holds for
-  `llama-70b`, too: vLLM has no restriction on data parallelism with
-  `bitsandbytes`, but its tests do not cover it; `BENCHMARK_VLLM_GPU_DP=1`
-  turns it off. When the GPU count is not a multiple of `tp × pp`, the
+  of the model, so the data-parallel size (the replica count) is the GPU count
+  divided by `tp × pp`; `BENCHMARK_VLLM_GPU_DP=1` turns it off. When the GPU count is not a multiple of `tp × pp`, the
   remainder stays idle: the harness logs a warning and records `idle_gpus`.
+  Above 1, the harness starts one independent `vllm serve` per replica, each
+  in its own process group, on its own consecutive GPUs
+  (`CUDA_VISIBLE_DEVICES`) and its own port, and serves the usual port itself
+  with a small proxy that sends each request to the replica with the fewest
+  requests in flight and passes the response on as it arrives, so GuideLLM
+  sees one server. The proxy copies the response unchanged, so a response that
+  a replica cut short reaches the client as an incomplete one; it skips
+  replicas that have exited, answers 502 when no replica responds, and closes
+  its connection to a replica when the client goes away, so that vLLM aborts
+  the request as it does for a direct connection. Each replica has its own
+  vLLM compile cache directory, as the replicas compile at the same time.
+  The harness does not use vLLM's `--data-parallel-size`: vLLM runs the ranks
+  of a mixture-of-experts model in lockstep, gathering and scattering the
+  tokens of all ranks at every MoE layer. The peak chat throughput that
+  GuideLLM measured for Gemma 4 26B-A4B (FP8) on four L40S was 2.5 times that
+  of one L40S with the flag and 4.2 times with independent servers. A replica
+  that exits or does not become healthy fails the whole server, and stopping
+  the server waits for the processes of every replica to exit.
   The maximum concurrency of the load is multiplied by the replica count, so
   each replica gets the load of a single-GPU run (unless
   `GUIDELLM__MAX_CONCURRENCY` is set).
   The results are those of the whole server, as GuideLLM measures them from
   the client side.
 - **Overrides:** `BENCHMARK_VLLM_GPU_TP` and `BENCHMARK_VLLM_GPU_DP` override
-  the sizes; `llama-70b` ignores the tensor-parallel override.
+  the sizes.
 - **Output:** `tensor_parallel`, `pipeline_parallel` and `data_parallel` give
   the layout, `kv_headroom_sequences` the full-context sequences that fit in
   the key-value cache of one replica, and `layout_choice` whether it fits well
@@ -343,16 +425,15 @@ The harness picks it for each workload's context length as follows:
 A server with one GPU always runs with a tensor-parallel size of 1 and no
 pipeline or data parallelism.
 
-For example, on a server with eight 80 GB GPUs, every model up to `phi-4` fits
-well on one GPU, so it runs as eight replicas with a tensor-parallel size of 1.
-On four 32 GB GPUs, `phi-4` (40 attention heads, 10 key-value heads) leaves
-less than one sequence of room on one GPU, and 4 does not divide 10, so it runs
-as two replicas with a tensor-parallel size of 2. On eight 24 GB GPUs with an
-8192-token context, a tensor-parallel size of 5 fits `phi-4` well but would
-leave three GPUs idle, so it runs as two replicas of tensor-parallel size 2
-times two pipeline stages. On three 16 GB GPUs, no
-tensor-parallel size fits `phi-4`, so it runs with `--pipeline-parallel-size 3`.
-`llama-70b-awq` on eight 141 GB GPUs fits on one GPU and runs as eight replicas.
+For example, on a server with eight 80 GB GPUs, every default model fits well
+on one GPU, so it runs as eight replicas with a tensor-parallel size of 1. On
+four 32 GB GPUs, `gemma-4-26b-a4b-fp8` leaves less than 16 sequences of room on one
+GPU, so it runs as two replicas with a tensor-parallel size of 2, `gemma-4-31b`
+runs as one replica with a tensor-parallel size of 4, and `llama-70b-awq` runs
+as two replicas with a tensor-parallel size of 2. On three 16 GB GPUs, no
+tensor-parallel size fits `qwen3.5-9b`, `gemma-4-26b-a4b-fp8` or `gemma-4-31b`
+(3 does not divide their head counts), so they run with
+`--pipeline-parallel-size 3`, and `llama-70b-awq` is skipped.
 
 ## CPU Memory Fit
 
@@ -391,9 +472,10 @@ with `--plan-only` to see the plan of each model on a host.
 Before it starts any server, the harness estimates how much memory each model
 needs on each GPU, without downloading the weights:
 
-- The weight size comes from the file metadata on Hugging Face, and the layer
-  count, attention and key-value heads, hidden size, and data type from the
-  model's `config.json`.
+- The weight size comes from the tensor sizes in the safetensors headers on
+  Hugging Face, without the vision and audio encoders and the MTP head, which
+  a text-only server does not load. The layer count, attention and key-value
+  heads, hidden size, and data type come from the model's `config.json`.
 - Each GPU needs the following, added together:
   - the weights of the heaviest pipeline stage × 1.1, divided by the
     tensor-parallel size. Without pipeline parallelism that is the weight size
@@ -404,7 +486,10 @@ needs on each GPU, without downloading the weights:
     counted on one stage, as the first and the last stage each hold one. See
     [GPU Parallelism](#gpu-parallelism) for the layout
   - the key-value cache of one sequence of the full context length, rounded
-    up to blocks of 16 tokens, for the layers of the heaviest pipeline stage; the
+    up to blocks of 16 tokens, for the layers of the heaviest pipeline stage;
+    layers of linear attention (in `qwen3.5-9b`, three of every four) have
+    no per-token cache, and the sliding-window layers of the Gemma 4 models
+    count in full, a conservative size; the
     layout search asks for 16 sequences, and this fit check for one
   - 0.5 GiB
 - A model fits when every GPU it uses has that much memory, both within the
@@ -424,10 +509,9 @@ and a workload that does not fit is skipped. If the Hugging Face metadata
 cannot be read and `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is unset, the
 model is skipped.
 
-For example, on the `g5.16xlarge`, whose A10G GPU has 22 GiB of memory,
-`phi-4` and `llama-70b` were skipped for insufficient memory
-([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/0fb49e72ead66078c2ea01d11b2c2229b73f3632/data/aws/g5.16xlarge/0/vllm/stderr)).
-Run the image with `--plan-only` to see the plan of each model on a host.
+For example, on a server with one 24 GB GPU, `qwen3.5-9b` runs, and
+`gemma-4-26b-a4b-fp8`, `gemma-4-31b` and `llama-70b-awq` are skipped for
+insufficient memory. Run the image with `--plan-only` to see the plan of each model on a host.
 
 ## Data Type
 

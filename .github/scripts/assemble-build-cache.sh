@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Emit BuildKit cache import/export specs (registry + GHA) for build-level.yml.
 #
-# Usage: assemble-build-cache.sh <folder> <arch> <rt_consumer> <has_prepare> <force_rebuild>
+# Usage: assemble-build-cache.sh <folder> <arch> <rt_consumer> <force_rebuild>
 # On maintenance branches (tag/<folder>/<tag>) the cache and the published image of
 # that tag replace the main ones, so main's cache stays untouched.
 # Writes multiline cache_from and cache_to to GITHUB_OUTPUT when set.
@@ -10,8 +10,7 @@ set -euo pipefail
 folder="${1:?folder}"
 arch="${2:?arch}"
 rt_consumer="${3:?rt_consumer}"
-has_prepare="${4:?has_prepare}"
-force_rebuild="${5:?force_rebuild}"
+force_rebuild="${4:?force_rebuild}"
 
 registry="${REGISTRY:-ghcr.io}"
 
@@ -20,18 +19,6 @@ if [ "$force_rebuild" = "true" ] && [ "$rt_consumer" = "true" ]; then
 fi
 
 scope="${folder}-${arch}"
-if [ "$has_prepare" = "true" ]; then
-  if [ -f vllm-common/VLLM_VERSION ]; then
-    vllm_version="$(tr -d '[:space:]' < vllm-common/VLLM_VERSION)"
-    [ -n "$vllm_version" ] && scope="${scope}-v${vllm_version}"
-  elif [ -f "images/${folder}/HAMMERDB_VERSION" ]; then
-    hammerdb_version="$(tr -d '[:space:]' < "images/${folder}/HAMMERDB_VERSION")"
-    [ -n "$hammerdb_version" ] && scope="${scope}-v${hammerdb_version}"
-  elif [ -f "images/${folder}/BENCHBASE_VERSION" ]; then
-    benchbase_version="$(tr -d '[:space:]' < "images/${folder}/BENCHBASE_VERSION")"
-    [ -n "$benchbase_version" ] && scope="${scope}-v${benchbase_version}"
-  fi
-fi
 
 maintenance="$("$(dirname "$0")/maintenance-branch.sh")"
 read -r _ maintenance_tag <<< "$maintenance"

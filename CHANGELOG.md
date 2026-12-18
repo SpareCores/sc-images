@@ -10,6 +10,33 @@ Breaking changes:
   image's build, and CUDA is detected with `llama-cli --list-devices`; the GPU layer
   probe waits longer for large models; `--version` prints the commit of the new build
   (`0da2b846c`)
+- `benchmark-vllm-cpu-avx2` and `vllm-cpu-base-avx2` are retired, with no new builds
+  and no `:main` update: the official vLLM CPU image ships the AVX2 kernels, so
+  `benchmark-vllm-cpu` also runs on AMD64 CPUs without AVX-512 (in float32), and the
+  `avx2_only_image` result field is removed; the frozen `:vllm-0.27.1` images stay
+  published (#74)
+- `benchmark-vllm-gpu`, `benchmark-vllm-cpu`: vLLM 0.35.0 (was 0.27.1), published as
+  `:vllm-0.35.0` and `:main`; the default models are Gemma 4 E2B (CPUs), Qwen3.5-9B
+  (GPUs), Gemma 4 26B-A4B (FP8 on GPUs as `gemma-4-26b-a4b-fp8`, BF16 on CPUs as
+  `gemma-4-26b-a4b`), Gemma 4 31B (FP8, GPUs) and Llama 3.3 70B AWQ (GPUs), each
+  pinned to a Hugging Face commit, instead of SmolLM2-135M, Qwen2.5-0.5B, gemma-2-2b,
+  Llama-3.1-8B and phi-4, so no default model is gated; the models run text-only
+  (`--language-model-only`, the memory fit counts the text weights), the optional
+  bitsandbytes `llama-70b` is removed, and the server start timeout grows with the
+  size of the weights; on CPUs, the stages are lengthened to the measured latency of a
+  request under load, as on GPUs, so that slow hosts (float32, no AVX-512) produce
+  measurements; on GPUs, `--max-num-seqs` is passed to vLLM and the load never
+  exceeds it, so that long contexts do not overflow the KV cache, and a stage that
+  the time cap keeps shorter than the probe latency allows sends proportionally
+  fewer concurrent requests, so that prefill-bound workloads (long prompts on a 70B
+  model) complete requests in the throughput stage; on GPUs, the replicas of a
+  model run as independent vLLM servers behind a small proxy instead of
+  `--data-parallel-size`, which vLLM runs in lockstep across ranks for
+  mixture-of-experts models (Gemma 4 26B-A4B FP8 chat: 3,330 tokens/s on 4 L40S
+  instead of 2,010), and the vLLM output of each server goes into the run's log
+  (so the `runtime_memory` result field is filled in, one entry per vLLM worker);
+  results are not comparable with vLLM 0.27.1, so `:vllm-0.27.1` stays frozen for the
+  earlier models (#74)
 
 Improvements:
 

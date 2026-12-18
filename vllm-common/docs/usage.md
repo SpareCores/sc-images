@@ -25,8 +25,8 @@ such as:
 docker run --rm ghcr.io/sparecores/benchmark-vllm-cpu:main --version
 ```
 
-It prints `vllm=0.27.1 guidellm=0.7.3`, read from the version files built into
-the image. All three images take their versions from the same files in
+It prints `vllm=0.35.0 guidellm=0.7.3`, read from the version files built into
+the image. Both images take their versions from the same files in
 `vllm-common/`.
 
 ## Hugging Face Access and Model Cache
@@ -37,10 +37,11 @@ model's metadata from it, and the model weights are downloaded from it. Pass an
 `HF_TOKEN`, which the harness uses for both; production passes the host's
 access token too.
 
-The [default models](./workloads.md#models) `gemma-2b` and `llama-8b` are gated
-models, so they need an access token from an account that has accepted their
-licenses. The harness needs one to read a gated model's metadata. Otherwise,
-it logs `metadata lookup failed for <model_id>`, skips the model unless
+None of the [default models](./workloads.md#models) is gated, so a default run
+needs no token. A gated model that `--models` names needs an access token from
+an account that has accepted its license. The harness needs one to read a
+gated model's metadata. Otherwise, it logs
+`metadata lookup failed for <model_id>`, skips the model unless
 `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is set, and continues with the next
 model.
 
@@ -93,8 +94,10 @@ The following options run part of the harness only:
   docker run --rm -e HF_TOKEN ghcr.io/sparecores/benchmark-vllm-cpu:main --plan-only
   ```
 
-- `--probe-only` starts the smallest model, set by `VLLM_PROBE_MODEL`
-  (default: `smol-135m`), and waits for the server's health check, for up to
+- `--probe-only` starts a small probe model, set by `VLLM_PROBE_MODEL`
+  (default: `smol-135m`, `HuggingFaceTB/SmolLM2-135M-Instruct`, which is not one
+  of the benchmark's models: it only shows that vLLM runs on the host, without
+  the download and load time of a benchmark model), and waits for the server's health check, for up to
   15 minutes on CPUs and 8 minutes on GPUs. It exits with code 0 if the server
   started, and 1 otherwise. Production uses it to choose the vLLM image; see
   [Production Setup](#production-setup).
@@ -115,9 +118,8 @@ GPU runs, or read differently on each:
 | --- | --- | --- |
 | `mode` | `cpu` | `gpu` |
 | `avx512` | Whether an AMD64 CPU has AVX-512 (Advanced Vector Extensions 512); `null` on Arm64 | Describes CPU runs; ignore it |
-| `avx2_only_image` | `true` only when `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` is set, as in [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md) | Describes CPU runs; ignore it |
 | `tensor_parallel`, `data_parallel` | The model's split across the NUMA nodes; see [CPU Parallelism](./workloads.md#cpu-parallelism) | The model's split across the GPUs; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
-| `pipeline_parallel` | Always 1 | The number of pipeline stages of one replica; 1 unless tensor parallelism alone does not fit or would leave GPUs idle, and for the non-default `llama-70b`, which never uses tensor parallelism, the smallest stage count that fits |
+| `pipeline_parallel` | Always 1 | The number of pipeline stages of one replica; 1 unless tensor parallelism alone does not fit or would leave GPUs idle |
 | `idle_gpus` | `null` | The GPUs left unused because they do not make another replica |
 | `kv_headroom_sequences` | `null` | The full-context sequences that fit in the key-value cache of one replica, next to the weights |
 | `layout_choice` | `null` | `fits_well` when the layout leaves room for 16 sequences, `fallback` when it is the smallest layout that fits at all, `override` when `BENCHMARK_VLLM_GPU_TP` or `BENCHMARK_VLLM_GPU_DP` set the layout, `none_fits` when no layout fits |
@@ -132,11 +134,11 @@ The following fields read the same in both modes:
   `sweep_size`, and the vLLM server settings `max_num_seqs`,
   `max_num_batched_tokens`, `dtype`, and `kv_memory_util`. Its
   `gpu_memory_util` value applies to GPU runs only, and its
-  `probe_latency_sec` value, present on GPUs only, is the seconds that
-  `max_num_seqs` requests per replica took to finish together before GuideLLM
-  started; see [On GPUs](./workloads.md#on-gpus). The `sweep_size` and
+  `probe_latency_sec` value is the seconds that `max_num_seqs` requests per
+  replica took to finish together before GuideLLM started; see
+  [Latency Probe](./workloads.md#latency-probe). The `sweep_size` and
   `max_seconds_per_strategy` values are those of the run, after the probe.
-- `tuning_version` is the version of the rules that compute these settings, 12
+- `tuning_version` is the version of the rules that compute these settings, 13
   in the current harness, and 0 with `BENCHMARK_VLLM_AUTOCONFIG=0`.
 - `model_weight_gib` is the size of the model weights in GiB,
   `model_torch_dtype` the data type in the model's configuration, and
@@ -146,6 +148,8 @@ The following fields read the same in both modes:
 - `runtime_memory` holds the key-value cache size per vLLM worker in GiB and
   in tokens, and the `--kv-cache-memory-bytes` value that vLLM suggests, as
   read from the server's log. It is empty when the log has none of them.
+  The lists have one entry per vLLM worker: the workers of the first replica
+  first, then those of the second, and so on.
 
 The scores cover only the requests that succeeded. For a metric that GuideLLM
 gives no separate statistics of successful requests for, they cover all
@@ -174,6 +178,10 @@ The harness exits with one of the following codes:
   variable, the run stops at the same point and exits with code 0 if it wrote
   a JSON line.
 
+The vLLM output of each server process (each replica on GPUs) is copied into stderr
+as `vllm[<replica>] ...` lines when the server stops: the first and the last 30
+lines of its output, without the lines of requests and of idle periods.
+
 Check which lines are present in stdout, and look for the following messages
 in stderr:
 
@@ -189,7 +197,7 @@ in stderr:
 ## Production Setup
 
 The [Inspector](https://docs.sparecores.com/overview#how-it-works) of
-Spare Cores Navigator runs one task, `vllm`, for the three vLLM images, on
+Spare Cores Navigator runs one task, `vllm`, for the two vLLM images, on
 every server type except those on the
 [`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
 blocklist. The blocklist also excludes server types with less than 2 GiB of
@@ -197,7 +205,7 @@ memory from this task. The task uses the following settings:
 
 | Setting | Production | Plain `docker run` |
 | --- | --- | --- |
-| Image | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md) first, then [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md), then [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md). The GPU image is skipped on servers without GPUs or with every GPU below compute capability 8.0, and `benchmark-vllm-cpu-avx2` on Arm64. Each image first runs `--probe-only`, for at most 18 minutes, and the first that exits with code 0 runs the full benchmark, with no fallback after that. | Only the image passed to `docker run`, with no `--probe-only` step first and no fallback to another image |
+| Image | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md) first, then [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md), which also covers AMD64 CPUs without AVX-512. The GPU image is skipped on servers without GPUs or with every GPU below compute capability 8.0. Each image first runs `--probe-only`, for at most 18 minutes, and the first that exits with code 0 runs the full benchmark, with no fallback after that. | Only the image passed to `docker run`, with no `--probe-only` step first and no fallback to another image |
 | GPUs | All GPUs | As passed with `--gpus` |
 | Shared memory | 4 GiB | 64 MiB, unless `--shm-size` is passed |
 | Privileges | Privileged | Not privileged, unless `--privileged` is passed |
@@ -214,7 +222,7 @@ the memory that Linux reports as available, the `available` column of
 `free -g` in GiB. Write the limit with a unit: for example, with 40 GiB
 available, pass `--memory=34g --memory-swap=34g`.
 
-Production stores the results of all three images under the task name `vllm`,
+Production stores the results of both images under the task name `vllm`,
 in the `data/<vendor>/<server>/<variant>/vllm/` folder of
 [`sc-inspector-data`](https://github.com/SpareCores/sc-inspector-data), where
 `<variant>` is a numbered folder, `0` for most server types. The task tries the
@@ -233,7 +241,7 @@ Pass the following options after the image name. See
 
 | Option | Meaning | Default |
 | --- | --- | --- |
-| `--models` | Hugging Face model IDs, or short names of the [default models](./workloads.md#models), to run instead of the default models, separated by spaces, such as `qwen-0.5b <owner>/<model>`; the non-default `llama-70b` (bitsandbytes build) is also a short name | The six default models on GPUs, and the five that run on CPUs |
+| `--models` | Hugging Face model IDs, or short names of the [default models](./workloads.md#models), to run instead of the default models, separated by spaces, such as `gemma-4-31b <owner>/<model>`; a model ID that is not a default model runs unpinned, on any host type | The four default models that run on GPUs, and the two that run on CPUs |
 | `--benchmark-timeout-scale` | Whole number of 1 or more that multiplies the time limits of GuideLLM, but not the 2-hour stop; see [Time Budget](./workloads.md#time-budget) | `1` |
 | `--probe-only` | Start the probe model, wait for its health check, and exit | Off |
 | `--plan-only` | Print the host's resources and whether each model fits in memory, as JSON, without starting vLLM | Off |
@@ -255,10 +263,9 @@ the GPU count or the head counts of the model.
 | `BENCHMARK_VLLM_PER_WORKLOAD_SERVER` | Restart vLLM for each workload with its context length; `0`, `false`, or `no` turns this off, so one server with the context length of the longest workload runs all workloads | Same as `BENCHMARK_VLLM_AUTOCONFIG` |
 | `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` | Any non-empty value, even `0`, runs a model with the size estimated from the parameter count in the default model table when its Hugging Face metadata cannot be read | Unset, so the model is skipped |
 | `BENCHMARK_VLLM_VCPUS` | Host vCPU count used for the load settings | The CPUs the process may run on |
-| `BENCHMARK_VLLM_MAX_NUM_SEQS` | Passed to vLLM as `--max-num-seqs` | Computed on CPUs; unset on GPUs, so vLLM's default |
+| `BENCHMARK_VLLM_MAX_NUM_SEQS` | Passed to vLLM as `--max-num-seqs` | Computed; see [Load Settings](./workloads.md#load-settings) |
 | `BENCHMARK_VLLM_MAX_NUM_BATCHED_TOKENS` | Passed to vLLM as `--max-num-batched-tokens` | Computed on CPUs; unset on GPUs, so vLLM's default |
 | `BENCHMARK_VLLM_RAMPUP` | Ramp-up of the throughput stage in seconds | Computed |
-| `BENCHMARK_VLLM_ALLOW_AVX2_ONLY` | On CPUs: `1`, `true`, or `yes` sets `avx2_only_image` to `true` in the results | Unset; `true` in `benchmark-vllm-cpu-avx2` |
 | `BENCHMARK_VLLM_CPU_TP`, `VLLM_CPU_TENSOR_PARALLEL_SIZE` | On CPUs: tensor-parallel size | The NUMA node count if it divides the model's attention heads, otherwise 1 |
 | `BENCHMARK_VLLM_CPU_DP`, `VLLM_CPU_DATA_PARALLEL_SIZE` | On CPUs: data-parallel size | Computed; see [CPU Parallelism](./workloads.md#cpu-parallelism) |
 | `VLLM_CPU_OMP_THREADS_BIND` | On CPUs: CPUs of each vLLM worker; any value other than `auto` is passed to vLLM as is | `auto`, set by the CPU images, so the harness computes it |
@@ -268,8 +275,8 @@ the GPU count or the head counts of the model.
 | `VLLM_CPU_GPU_MEMORY_UTILIZATION` | On CPUs: value of `--gpu-memory-utilization` for each vLLM worker | Computed |
 | `VLLM_CPU_KVCACHE_SPACE` | On CPUs: passed to vLLM, the key-value cache size of its CPU backend in GiB | Unset |
 | `VLLM_CPU_DTYPE` | On CPUs: value of `--dtype` | `bfloat16` or `float32`, depending on the CPU |
-| `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size | The smallest size that divides the attention and key-value heads of the model and leaves room for 16 sequences in each GPU, else the smallest that fits; ignored for the non-default `llama-70b`; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
-| `BENCHMARK_VLLM_GPU_DP`, `VLLM_GPU_DATA_PARALLEL_SIZE` | On GPUs: data-parallel size | The GPU count divided by the tensor-parallel size times the pipeline-parallel size |
+| `BENCHMARK_VLLM_GPU_TP`, `VLLM_GPU_TENSOR_PARALLEL_SIZE` | On GPUs: tensor-parallel size | The smallest size that divides the attention and key-value heads of the model and leaves room for 16 sequences in each GPU, else the smallest that fits; see [GPU Parallelism](./workloads.md#gpu-parallelism) |
+| `BENCHMARK_VLLM_GPU_DP`, `VLLM_GPU_DATA_PARALLEL_SIZE` | On GPUs: the number of replicas, each an independent server; see [GPU Parallelism](./workloads.md#gpu-parallelism) | The GPU count divided by the tensor-parallel size times the pipeline-parallel size |
 | `VLLM_GPU_MEMORY_UTILIZATION` | On GPUs: value of `--gpu-memory-utilization`, also used by the memory fit check | `1 - 3 GiB / memory of the smallest GPU`, rounded down to 2 decimals, at most `0.92` and at least `0.5`; see [GPU Memory Fit](./workloads.md#gpu-memory-fit) |
 | `BENCHMARK_VLLM_PER_RUN_BUDGET_SEC` | Fixed time budget of each model and workload run in seconds, instead of the one computed from the models of this run | Computed |
 | `BENCHMARK_VLLM_KEEP_MODELS` | `1`: an external fetcher owns the model files, so the harness neither downloads nor deletes them (the config lookups of the plan use a temporary cache, not `/models`), and exits with code 3 when a model stops the ladder, so the caller skips the remaining models, or with code 1 when its server does not become healthy; see [Exit Codes](#exit-codes) | Unset |
