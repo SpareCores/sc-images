@@ -14,15 +14,18 @@ import tempfile
 from collections import Counter
 from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import cache
+from http.client import HTTPConnection, HTTPException
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging import DEBUG, StreamHandler, basicConfig, getLogger
 from os import environ
 from pathlib import Path
 from shutil import disk_usage
-from subprocess import DEVNULL, Popen, TimeoutExpired, run
+from subprocess import STDOUT, Popen, TimeoutExpired, run
 from sys import exit as sys_exit
 from sys import stderr, stdout
+from threading import Lock, Thread
 from time import monotonic, sleep
 from typing import Any, Optional
 from urllib.error import HTTPError, URLError
@@ -38,6 +41,8 @@ basicConfig(
 logger = getLogger("benchmark-vllm")
 
 VLLM_PORT = 8000
+PROXY_TIMEOUT_SEC = 3600  # the longest wait for a replica's response
+SERVER_LOG_LINES = 60  # per replica, in the run's log
 HEALTH_URL = f"http://127.0.0.1:{VLLM_PORT}/health"
 TARGET_URL = f"http://127.0.0.1:{VLLM_PORT}"
 OVERALL_TIMEOUT_SEC = 2 * 60 * 60
@@ -359,7 +364,7 @@ class BenchmarkTuning:
 _HOST: HostProfile | None = None
 _BUDGET: BudgetPlan | None = None
 _TUNING: BenchmarkTuning | None = None
-_SERVER_STDERR_PATH: Path | None = None
+_SERVER_LOG_PATHS: list[Path] = []
 _EMITTED_ROWS = 0
 
 
@@ -2472,43 +2477,50 @@ def emit_jsonl(record: dict[str, Any]) -> None:
     stdout.flush()
 
 
-def wait_for_health(timeout_sec: float, server: Optional[Popen[Any]] = None) -> bool:
+def _is_healthy(url: str) -> bool:
+    try:
+        with urlopen(url, timeout=5) as resp:
+            return resp.status == 200
+    except (HTTPError, URLError, TimeoutError, OSError):
+        return False
+
+
+def wait_for_health(timeout_sec: float, server: Optional[VllmServer] = None) -> bool:
+    """True when every replica of the server answers /health; False when one exits or the time is up."""
+    urls = server.replica_health_urls() if server is not None else [HEALTH_URL]
     deadline = monotonic() + timeout_sec
     while monotonic() < deadline:
-        if server is not None and server.poll() is not None:
-            logger.warning("vLLM server exited with code %s", server.returncode)
-            return False
-        try:
-            with urlopen(HEALTH_URL, timeout=5) as resp:
-                if resp.status == 200:
-                    return True
-        except (HTTPError, URLError, TimeoutError, OSError):
-            pass
+        if server is not None:
+            for proc in server.procs:
+                if proc.poll() is not None:
+                    logger.warning("vLLM server exited with code %s", proc.returncode)
+                    return False
+        if all(_is_healthy(url) for url in urls):
+            return True
         sleep(2)
     return False
 
 
+def _server_log_text(max_chars: int | None = None) -> str:
+    """The output of all replica servers of the last start, the last `max_chars` of each."""
+    texts = []
+    for path in _SERVER_LOG_PATHS:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        texts.append(text[-max_chars:] if max_chars else text)
+    return "\n".join(texts)
+
+
 def _server_stderr_tail(max_chars: int = 4000, max_lines: int = 8) -> list[str]:
-    path = _SERVER_STDERR_PATH
-    if path is None or not path.is_file():
-        return []
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")[-max_chars:]
-    except OSError:
-        return []
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    lines = [line.strip() for line in _server_log_text(max_chars).splitlines() if line.strip()]
     return lines[-max_lines:]
 
 
 def _server_memory_observed() -> dict[str, Any]:
     """Extract vLLM's profiled memory results; runtime init is authoritative."""
-    path = _SERVER_STDERR_PATH
-    if path is None or not path.is_file():
-        return {}
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return {}
+    text = _server_log_text()
     observed: dict[str, Any] = {}
     gib_values = [
         float(value)
@@ -2557,15 +2569,8 @@ def _server_stderr_causes(max_chars: int = 400_000, max_lines: int = 6) -> list[
     vLLM reports worker failures through a wrapper ("Engine core initialization
     failed. See root cause above."), so the tail alone hides why a rank died.
     """
-    path = _SERVER_STDERR_PATH
-    if path is None or not path.is_file():
-        return []
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")[-max_chars:]
-    except OSError:
-        return []
     causes: list[str] = []
-    for line in text.splitlines():
+    for line in _server_log_text(max_chars).splitlines():
         line = line.strip()
         if not line or "resource_tracker" in line:
             continue
@@ -2593,7 +2598,7 @@ def log_server_start_failure(
     mode: str,
     spec: ModelSpec | None = None,
     workload: WorkloadSpec | None = None,
-    server: Optional[Popen[Any]] = None,
+    server: Optional[VllmServer] = None,
 ) -> None:
     causes = _server_stderr_causes()
     tail = _server_stderr_tail()
@@ -2605,8 +2610,10 @@ def log_server_start_failure(
     else:
         summary = f"vLLM {mode} server failed for {label}{ctx}."
     hints = [summary]
-    if server is not None and server.poll() is not None:
-        hints.append(f"exit_code={server.returncode}")
+    if server is not None:
+        codes = [proc.returncode for proc in server.procs if proc.poll() is not None]
+        if codes:
+            hints.append(f"exit_code={','.join(map(str, codes))}")
     if mode == "cpu":
         hints.append("Try --privileged --shm-size=4g")
     for line in dict.fromkeys(causes + tail):
@@ -2752,15 +2759,133 @@ def pipeline_parallel_size(mode: str, spec: ModelSpec, max_model_len: int | None
     return gpu_server_layout(spec, max_model_len).pp if mode == "gpu" else 1
 
 
-def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) -> Popen[Any]:
-    global _SERVER_STDERR_PATH
-    err_log = tempfile.NamedTemporaryFile(
-        mode="w+",
-        prefix="vllm-serve-",
-        suffix=".log",
-        delete=False,
-    )
-    _SERVER_STDERR_PATH = Path(err_log.name)
+@dataclass
+class VllmServer:
+    """The vLLM server of a run.
+
+    One process serving on `VLLM_PORT`, or, with several GPU replicas, one independent process
+    per replica on its own port and GPUs, with `proxy` serving `VLLM_PORT` in front of them.
+    """
+
+    procs: list[Popen[Any]] = field(default_factory=list)
+    ports: list[int] = field(default_factory=list)
+    proxy: ThreadingHTTPServer | None = None
+
+    def replica_health_urls(self) -> list[str]:
+        return [f"http://127.0.0.1:{port}/health" for port in self.ports]
+
+
+def start_proxy(ports: list[int]) -> ThreadingHTTPServer:
+    """Serve `VLLM_PORT` and send every request to the replica with the fewest requests in flight.
+
+    The response is passed on as it arrives, so streamed tokens keep their timing.
+    """
+    in_flight = [0] * len(ports)
+    lock = Lock()
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.0"  # the response ends when the connection closes
+
+        def forward(self) -> None:
+            with lock:
+                replica = in_flight.index(min(in_flight))
+                in_flight[replica] += 1
+            try:
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                headers = {key: value for key, value in self.headers.items() if key.lower() != "connection"}
+                upstream = HTTPConnection("127.0.0.1", ports[replica], timeout=PROXY_TIMEOUT_SEC)
+                try:
+                    upstream.request(self.command, self.path, body, headers)
+                    response = upstream.getresponse()
+                    self.send_response(response.status)
+                    for key, value in response.getheaders():
+                        if key.lower() not in ("connection", "content-length", "transfer-encoding"):
+                            self.send_header(key, value)
+                    self.end_headers()
+                    while chunk := response.read1(65536):
+                        self.wfile.write(chunk)
+                finally:
+                    upstream.close()  # also aborts the request in the replica when the client left
+            except (OSError, HTTPException) as exc:
+                logger.warning("proxy request to replica %d failed: %s", replica, exc)
+            finally:
+                with lock:
+                    in_flight[replica] -= 1
+
+        do_GET = do_POST = forward
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    class Proxy(ThreadingHTTPServer):
+        daemon_threads = True
+        request_queue_size = 1024  # a throughput stage opens all its connections at once
+
+    proxy = Proxy(("127.0.0.1", VLLM_PORT), Handler)
+    Thread(target=proxy.serve_forever, daemon=True).start()
+    return proxy
+
+
+def launch_server(
+    cmd: list[str], env: dict[str, str], replicas: int = 1, gpus_per_replica: int = 1
+) -> VllmServer:
+    """Start `cmd` once, or `replicas` times on consecutive GPUs, each in its own process group.
+
+    Replicas are independent servers, not `--data-parallel-size`: vLLM runs the data-parallel
+    ranks of a mixture-of-experts model in lockstep (all-gather and reduce-scatter at every
+    MoE layer), which cost the 26B model more than half of its throughput on 4 GPUs.
+    """
+    global _SERVER_LOG_PATHS
+    _SERVER_LOG_PATHS = []
+    server = VllmServer()
+    port_at = cmd.index("--port") + 1
+    try:
+        for replica in range(replicas):
+            replica_cmd, replica_env = list(cmd), dict(env)
+            if replicas > 1:
+                first = replica * gpus_per_replica
+                replica_cmd[port_at] = str(VLLM_PORT + 1 + replica)
+                replica_env["CUDA_VISIBLE_DEVICES"] = ",".join(map(str, range(first, first + gpus_per_replica)))
+            log = tempfile.NamedTemporaryFile(mode="w+", prefix=f"vllm-serve-{replica}-", suffix=".log", delete=False)
+            _SERVER_LOG_PATHS.append(Path(log.name))
+            server.ports.append(int(replica_cmd[port_at]))
+            server.procs.append(
+                Popen(replica_cmd, stdout=log, stderr=STDOUT, env=replica_env, start_new_session=True)
+            )
+            log.close()
+        if replicas > 1:
+            server.proxy = start_proxy(server.ports)
+    except BaseException:
+        stop_server(server)
+        raise
+    return server
+
+
+_SERVER_LOG_NOISE_RE = re.compile(
+    r'"(?:GET|POST) \S+ HTTP/1\.1" \d{3}|it/s\]|Avg prompt throughput: 0\.0 tokens/s, Avg generation throughput: 0\.0'
+)
+
+
+def log_server_output() -> None:
+    """Put the vLLM output of every replica into the run's log: the start and the end of it.
+
+    The output of a run is large (a line per request, progress bars), so the request and idle
+    lines are left out and at most `SERVER_LOG_LINES` lines per replica remain.
+    """
+    for replica, path in enumerate(_SERVER_LOG_PATHS):
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        lines = [line.rstrip()[:300] for line in text.splitlines() if line.strip() and not _SERVER_LOG_NOISE_RE.search(line)]
+        if len(lines) > SERVER_LOG_LINES:
+            half = SERVER_LOG_LINES // 2
+            lines = lines[:half] + [f"... {len(lines) - 2 * half} lines left out ..."] + lines[-half:]
+        for line in lines:
+            logger.info("vllm[%d] %s", replica, line)
+
+
+def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) -> VllmServer:
     cmd = [
         "vllm",
         "serve",
@@ -2789,8 +2914,6 @@ def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) 
         )
         if pp > 1:
             cmd.extend(["--pipeline-parallel-size", str(pp)])
-        if dp > 1:
-            cmd.extend(["--data-parallel-size", str(dp)])
         if layout.idle_gpus:
             logger.warning(
                 "%d of %d GPUs stay idle: tp=%d pp=%d dp=%d use %d",
@@ -2862,13 +2985,9 @@ def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) 
             layout.choice,
             f"{tuning.gpu_memory_util:.2f}",
         )
-    return Popen(
-        cmd,
-        stdout=DEVNULL,
-        stderr=err_log,
-        env=env,
-        start_new_session=True,
-    )
+    if mode == "gpu":
+        return launch_server(cmd, env, replicas=dp, gpus_per_replica=tp * pp)
+    return launch_server(cmd, env)
 
 
 def wait_for_process_group_exit(pgid: int, timeout_sec: float = PROCESS_GROUP_EXIT_TIMEOUT_SEC) -> None:
@@ -2889,27 +3008,28 @@ def wait_for_process_group_exit(pgid: int, timeout_sec: float = PROCESS_GROUP_EX
         pass
 
 
-def stop_server(proc: Optional[Popen[Any]]) -> None:
-    if proc is None or proc.poll() is not None:
+def stop_server(server: Optional[VllmServer]) -> None:
+    if server is None:
         return
-    try:
-        os.killpg(proc.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        proc.terminate()
-    try:
-        proc.wait(timeout=30)
-    except TimeoutExpired:
+    if server.proxy is not None:
+        server.proxy.shutdown()
+        server.proxy.server_close()
+    for proc in server.procs:
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
+            os.killpg(proc.pid, signal.SIGTERM)
         except ProcessLookupError:
-            proc.kill()
-    wait_for_process_group_exit(proc.pid)
-    if proc.stderr is not None:
-        try:
-            proc.stderr.flush()
-            proc.stderr.close()
-        except OSError:
             pass
+    for proc in server.procs:
+        try:
+            proc.wait(timeout=30)
+        except TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                proc.kill()
+    for proc in server.procs:
+        wait_for_process_group_exit(proc.pid)
+    log_server_output()
 
 
 def run_guidellm(

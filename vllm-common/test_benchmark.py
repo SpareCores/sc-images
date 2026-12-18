@@ -7,7 +7,9 @@ import itertools
 import http.client
 import json
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import benchmark as b
@@ -1011,18 +1013,25 @@ class GpuLayoutTest(unittest.TestCase):
                         self.assertGreaterEqual(int(command[at + 1]), 1)
                         self.assertEqual(command[:at] + command[at + 2 :], expected)
 
-    def server_command(
+    def server_launches(
         self, spec: b.ModelSpec, gpus: int, vram_gb: float, max_model_len: int
-    ) -> list[str]:
+    ) -> list[tuple[list[str], dict[str, str]]]:
+        """The command and environment of every vLLM process `start_server` starts."""
         with (
             mock.patch.object(b, "gpu_info", return_value=fake_gpus(gpus, vram_gb)),
             mock.patch.object(b, "Popen") as popen,
+            mock.patch.object(b, "start_proxy"),
             mock.patch.object(b.os, "makedirs"),
             mock.patch.object(b.tempfile, "NamedTemporaryFile"),
         ):
             b._TUNING = None
             b.start_server(spec.model_id, "gpu", max_model_len, spec)
-        return popen.call_args.args[0]
+        return [(call.args[0], call.kwargs["env"]) for call in popen.call_args_list]
+
+    def server_command(
+        self, spec: b.ModelSpec, gpus: int, vram_gb: float, max_model_len: int
+    ) -> list[str]:
+        return self.server_launches(spec, gpus, vram_gb, max_model_len)[0][0]
 
     def test_tp_candidates_are_any_divisor_of_both_head_counts(self) -> None:
         def candidates(spec: b.ModelSpec, gpus: int) -> list[int]:
@@ -1103,7 +1112,7 @@ class GpuLayoutTest(unittest.TestCase):
         with self.assertLogs(b.logger, "WARNING") as logs:
             cmd = self.server_command(SMOL, 8, 80, 2048)
         self.assertIn("2 of 8 GPUs stay idle", logs.output[0])
-        self.assertEqual(cmd[cmd.index("--data-parallel-size") + 1], "2")
+        self.assertEqual(len(self.server_launches(SMOL, 8, 80, 2048)), 2)
 
     def test_pipeline_stage_memory_counts_uneven_layers_and_embeddings(self) -> None:
         with mock.patch.object(b, "gpu_info", lambda: fake_gpus(8, 80)):
@@ -1174,14 +1183,32 @@ class GpuLayoutTest(unittest.TestCase):
         self.assertIn("exceeds the GPU count", logs.output[0])
 
     def test_server_command_passes_the_layout(self) -> None:
-        cmd = self.server_command(QWEN, 8, 80, 2048)
+        launches = self.server_launches(QWEN, 8, 80, 2048)
+        self.assertEqual(len(launches), 8)
+        cmd = launches[0][0]
         self.assertEqual(cmd[cmd.index("--tensor-parallel-size") + 1], "1")
-        self.assertEqual(cmd[cmd.index("--data-parallel-size") + 1], "8")
         self.assertNotIn("--pipeline-parallel-size", cmd)
-        cmd = self.server_command(PHI4, 8, 24, 8192)
+        launches = self.server_launches(PHI4, 8, 24, 8192)
+        self.assertEqual(len(launches), 2)
+        cmd = launches[0][0]
         self.assertEqual(cmd[cmd.index("--tensor-parallel-size") + 1], "2")
         self.assertEqual(cmd[cmd.index("--pipeline-parallel-size") + 1], "2")
-        self.assertEqual(cmd[cmd.index("--data-parallel-size") + 1], "2")
+        for cmd, _ in launches:  # no vLLM data parallelism: the replicas are independent servers
+            self.assertNotIn("--data-parallel-size", cmd)
+
+    def test_replicas_are_independent_servers_on_their_own_gpus_and_ports(self) -> None:
+        launches = self.server_launches(LLAMA8, 4, 24, 2048)  # tp 1, 4 replicas
+        self.assertEqual(len(launches), 4)
+        for replica, (cmd, env) in enumerate(launches):
+            self.assertEqual(cmd[cmd.index("--port") + 1], str(b.VLLM_PORT + 1 + replica))
+            self.assertEqual(env["CUDA_VISIBLE_DEVICES"], str(replica))
+        launches = self.server_launches(PHI4, 8, 24, 8192)  # tp 2 x pp 2 per replica
+        self.assertEqual([env["CUDA_VISIBLE_DEVICES"] for _, env in launches], ["0,1,2,3", "4,5,6,7"])
+
+    def test_a_single_replica_serves_directly_on_the_public_port(self) -> None:
+        (cmd, env), = self.server_launches(QWEN, 1, 80, 2048)
+        self.assertEqual(cmd[cmd.index("--port") + 1], str(b.VLLM_PORT))
+        self.assertNotIn("CUDA_VISIBLE_DEVICES", env)
 
     def test_result_rows_say_how_the_layout_was_chosen(self) -> None:
         found = self.full_layout(PHI4, 4, 32)
@@ -1409,18 +1436,140 @@ class LoadedLatencyTest(unittest.TestCase):
 
 class StopServerTest(unittest.TestCase):
     def test_stop_waits_until_the_whole_process_group_is_gone(self) -> None:
-        proc = mock.Mock(pid=4242, stderr=None)
-        proc.poll.return_value = None
+        proc = mock.Mock(pid=4242)
         # SIGTERM goes out, then the group is seen twice before it is gone
         killpg = mock.Mock(side_effect=[None, None, None, ProcessLookupError()])
         with (
             mock.patch.object(b.os, "killpg", killpg),
             mock.patch.object(b, "sleep") as sleep,
+            mock.patch.object(b, "log_server_output"),
         ):
-            b.stop_server(proc)
+            b.stop_server(b.VllmServer(procs=[proc], ports=[b.VLLM_PORT]))
         self.assertEqual(killpg.call_args_list[0].args, (4242, b.signal.SIGTERM))
         self.assertEqual(killpg.call_count, 4)
         self.assertEqual(sleep.call_count, 2)
+
+    def test_stop_waits_for_every_replica(self) -> None:
+        procs = [mock.Mock(pid=pid) for pid in (11, 22, 33)]
+        gone = []
+
+        def killpg(pgid: int, sig: int) -> None:
+            if sig == 0:  # the group check: gone at once
+                gone.append(pgid)
+                raise ProcessLookupError
+
+        with (
+            mock.patch.object(b.os, "killpg", killpg),
+            mock.patch.object(b, "log_server_output"),
+        ):
+            b.stop_server(b.VllmServer(procs=procs, ports=[8001, 8002, 8003]))
+        self.assertEqual(gone, [11, 22, 33])
+        for proc in procs:
+            proc.wait.assert_called_once()
+
+
+class ReplicaServerTest(unittest.TestCase):
+    """The replicas of one model: health, failure and the proxy in front of them."""
+
+    def test_the_server_is_healthy_only_when_every_replica_is(self) -> None:
+        server = b.VllmServer(procs=[mock.Mock(), mock.Mock()], ports=[8001, 8002])
+        for proc in server.procs:
+            proc.poll.return_value = None
+        answers = {"http://127.0.0.1:8001/health": True, "http://127.0.0.1:8002/health": False}
+        with (
+            mock.patch.object(b, "_is_healthy", side_effect=lambda url: answers[url]),
+            mock.patch.object(b, "sleep"),
+            mock.patch.object(b, "monotonic", side_effect=[0, 1, 2, 3, 100]),
+        ):
+            self.assertFalse(b.wait_for_health(10, server))
+        answers["http://127.0.0.1:8002/health"] = True
+        with mock.patch.object(b, "_is_healthy", side_effect=lambda url: answers[url]):
+            self.assertTrue(b.wait_for_health(10, server))
+
+    def test_one_replica_that_exits_fails_the_whole_server(self) -> None:
+        healthy, dead = mock.Mock(returncode=None), mock.Mock(returncode=1)
+        healthy.poll.return_value = None
+        dead.poll.return_value = 1
+        server = b.VllmServer(procs=[healthy, dead], ports=[8001, 8002])
+        with (
+            mock.patch.object(b, "_is_healthy", return_value=True),
+            self.assertLogs(b.logger, "WARNING"),
+        ):
+            self.assertFalse(b.wait_for_health(10, server))
+
+    def test_the_run_log_keeps_a_bounded_part_of_each_replicas_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "vllm-serve-0.log"
+            lines = [f"INFO line {i}" for i in range(500)]
+            lines.insert(100, 'INFO:     127.0.0.1:5 - "POST /v1/completions HTTP/1.1" 200 OK')
+            path.write_text("\n".join(lines))
+            with (
+                mock.patch.object(b, "_SERVER_LOG_PATHS", [path]),
+                self.assertLogs(b.logger, "INFO") as logs,
+            ):
+                b.log_server_output()
+        self.assertEqual(len(logs.output), b.SERVER_LOG_LINES + 1)
+        self.assertTrue(logs.output[0].endswith("vllm[0] INFO line 0"))
+        self.assertTrue(logs.output[-1].endswith("INFO line 499"))
+        self.assertFalse(any("POST" in line for line in logs.output))
+
+    def test_the_proxy_streams_and_balances_over_the_replicas(self) -> None:
+        import http.client
+        import http.server
+        import threading
+        import time
+
+        hits: list[int] = []
+
+        def replica(index: int) -> http.server.ThreadingHTTPServer:
+            class Handler(http.server.BaseHTTPRequestHandler):
+                protocol_version = "HTTP/1.1"
+
+                def do_POST(self) -> None:
+                    body = self.rfile.read(int(self.headers["Content-Length"]))
+                    hits.append(index)
+                    time.sleep(0.3)  # in flight long enough for the next requests to see it
+                    self.send_response(200)
+                    self.send_header("Transfer-Encoding", "chunked")
+                    self.end_headers()
+                    for part in (b"data: one\n\n", body, b"data: [DONE]\n\n"):
+                        self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
+                    self.wfile.write(b"0\r\n\r\n")
+
+                def log_message(self, *args: object) -> None:
+                    pass
+
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            return server
+
+        replicas = [replica(0), replica(1)]
+        with mock.patch.object(b, "VLLM_PORT", 0):
+            proxy = b.start_proxy([r.server_address[1] for r in replicas])
+        try:
+            payload = b'{"prompt": "x"}'
+            bodies = []
+
+            def post() -> None:
+                conn = http.client.HTTPConnection("127.0.0.1", proxy.server_address[1])
+                conn.request("POST", "/v1/completions", payload, {"Content-Length": str(len(payload))})
+                response = conn.getresponse()
+                bodies.append((response.status, response.read()))
+                conn.close()
+
+            clients = [threading.Thread(target=post) for _ in range(4)]
+            for client in clients:
+                client.start()
+            for client in clients:
+                client.join()
+            self.assertEqual(bodies, [(200, b"data: one\n\n" + payload + b"data: [DONE]\n\n")] * 4)
+        finally:
+            proxy.shutdown()
+            proxy.server_close()
+            for r in replicas:
+                r.shutdown()
+                r.server_close()
+        self.assertEqual(sorted(hits), [0, 0, 1, 1])  # the fewest in flight gets the next request
 
 
 class ExitCodeTest(unittest.TestCase):
