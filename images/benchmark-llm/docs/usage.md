@@ -198,7 +198,9 @@ Production passes `--no-download` and `--keep-models` on every run. Without
 each model after measuring it and, at exit, every `.gguf` and `.part` file in
 `--models-dir`; `--keep-models` turns off both deletions. A killed process
 (`SIGKILL`, for example from the out-of-memory killer) skips the deletion at
-exit and leaves the files in `--models-dir`.
+exit and leaves the files in `--models-dir`. So does a stopped container
+(`docker stop` or Ctrl+C): `resource-tracker` exits, and the kernel then kills
+`benchmark.py` with `SIGKILL`.
 
 To measure other models, pass their URLs after one `--model-urls` flag. For
 example, the following command measures only the two smallest default models:
