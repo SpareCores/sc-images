@@ -400,10 +400,14 @@ The harness picks it for each workload's context length as follows:
   fewest requests in flight (`least_load`) and streams the response through, so
   GuideLLM sees one server. It does not retry (a failed request is a failure of
   the measurement, not a slow success) and has no request timeout below a day.
-  A replica that stops answering its health check (every 5 s, three failures)
-  gets no new requests; the requests sent to it in that time fail. When the
-  client goes away, the router closes its connection to the replica, so that
-  vLLM aborts the request as it does for a direct connection. Each replica has its own
+  A replica that stops answering its health check (every 5 s, three failures,
+  30 s to answer) gets no new requests; the requests sent to it in that time
+  fail. When the client goes away, the router closes its connection to the
+  replica, so that vLLM aborts the request as it does for a direct connection.
+  The router parses and rewrites the body of each `/v1/completions` request (it
+  drops `stream_options.continuous_usage_stats` and adds default fields); the
+  token counts are not affected. If the router or a replica exits during the
+  run, the harness stops with an error instead of recording empty stages. Each replica has its own
   vLLM compile cache directory, as the replicas compile at the same time.
   The harness does not use vLLM's `--data-parallel-size`: vLLM runs the ranks
   of a mixture-of-experts model in lockstep, gathering and scattering the
