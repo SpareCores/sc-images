@@ -1,8 +1,8 @@
 # Usage
 
-How to run the llama.cpp image on CPUs and GPUs, the disk space its models
-need, how long a run takes, the `docker run` option it recommends, and the
-options it accepts.
+The llama.cpp image runs on CPUs or GPUs, and its models need disk space. Run
+duration, the recommended `docker run` option, and the options the image accepts
+are also covered, helping operators configure a run.
 
 ## CPU Run
 
@@ -18,11 +18,6 @@ for AMD64 and Arm64, and Docker pulls the variant for the host's architecture.
 The Arm64 variant always uses the CPU build of llama.cpp, and the AMD64 variant
 uses it when the CUDA (Compute Unified Device Architecture) build finds no CUDA
 device, for example without GPUs.
-
-Production uses the `:llama-b4753` tag, so use it instead of `:main` to
-reproduce the Navigator's results. `:main` uses a newer llama.cpp build, so its
-results are not comparable with the Navigator's; see
-[Fixed Models and Build](./limitations.md#fixed-models-and-build).
 
 The `--version` option prints the commit hash of the llama.cpp build,
 `0da2b846c`, and exits:

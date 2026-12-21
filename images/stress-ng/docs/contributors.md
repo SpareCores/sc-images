@@ -1,7 +1,8 @@
 # Contributor Guide
 
-Use these settings to shorten stress-ng runs for testing. They are for
-maintainers, not for regular use.
+The stress-ng image includes settings for shortening runs during testing.
+Those settings are for maintainers, not regular use, and the contributor
+guidance explains how to apply them.
 
 ## Settings for Testing
 

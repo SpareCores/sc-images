@@ -1,7 +1,9 @@
 # Usage
 
-This page explains how to run the Storage image safely, which Docker options it
-needs, how long a run takes, its output, and its environment variables.
+The Storage image tests disks, so a safe run depends on checking the disks and
+choosing the needed Docker options. Its usage details cover run duration,
+output fields, and environment variables to help configure and interpret a
+run.
 
 ## Disk Safety
 

@@ -1,6 +1,9 @@
 # Workloads
 
-The stressors the stress-ng image runs, by category, and its CPU scaling loop.
+The stress-ng image runs a suite of stressors (tests that exercise different
+system resources) grouped by category, plus a CPU scaling loop. The loop runs
+the CPU stressor at different worker counts. The workload details identify
+what each stressor tests and how the CPU loop scales.
 
 ## Stressor Suite
 

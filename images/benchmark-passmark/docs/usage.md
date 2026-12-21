@@ -1,7 +1,8 @@
 # Usage
 
-The results that the PassMark image prints, the Docker options it needs, and
-its environment variables.
+The PassMark image prints results and requires Docker options, but it reads no
+environment variables. Its output structure and Docker requirements show how
+to run the benchmark and interpret its results.
 
 ## Results
 

@@ -1,7 +1,9 @@
 # Usage
 
-This page explains how to run the stress-ng image and describes its recommended
-`docker run` options, output, and environment variables.
+The stress-ng image runs a suite of stressors (tests that exercise system
+resources) and a CPU scaling loop that changes the worker count. Its
+recommended `docker run` options and environment variables configure runs, and
+its output details help interpret the results.
 
 ## Running the Image
 

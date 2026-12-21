@@ -1,7 +1,9 @@
 # Workloads
 
-How a run of the llama.cpp image works: its models, prompt processing and text
-generation tests, `llama-bench` settings, GPU layers, and timeouts.
+Each llama.cpp run uses models and `llama-bench` to test prompt processing and
+text generation. The workload details cover model choices, benchmark settings,
+GPU layers, and timeouts, which help readers understand how the tests are
+configured.
 
 ## How a Run Works
 

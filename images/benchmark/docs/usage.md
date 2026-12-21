@@ -1,7 +1,8 @@
 # Usage
 
-This page explains how to run each script in the Legacy Benchmarks image and
-describes the Docker option it needs and its environment variables.
+The Legacy Benchmarks image provides commands for running each script and
+identifies the Docker option it needs. Its environment-variable table shows
+the settings available for those runs.
 
 ## Running a Script
 

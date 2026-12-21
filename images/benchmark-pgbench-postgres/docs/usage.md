@@ -1,7 +1,9 @@
 # Usage
 
-This page explains how to run the benchmark in standalone and remote mode and
-describes its workload settings, Docker options, and environment variables.
+The pgbench benchmark supports standalone mode, which starts a local PostgreSQL
+server, and remote mode, which connects to a configured host. Its workload
+settings, Docker options, and environment variables show how to configure
+either run.
 
 ## Standalone Mode
 

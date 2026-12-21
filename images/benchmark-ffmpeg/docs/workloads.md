@@ -1,7 +1,8 @@
 # Workloads
 
-The audio, CPU video, and NVIDIA video scenarios of the FFmpeg image, the test
-media they encode, and how a measurement works.
+The FFmpeg image runs audio, CPU video, and NVIDIA video scenarios against
+test media. The workload details explain the scenarios, the media they encode,
+and how each measurement produces a result.
 
 ## Audio Encoding
 

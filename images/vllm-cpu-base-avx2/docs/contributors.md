@@ -1,7 +1,9 @@
 # Contributor Guide
 
-How CI builds the vLLM CPU Base (AVX2) image from the patched upstream vLLM
-`Dockerfile`, how to build it locally, and how to change its version.
+CI builds the vLLM CPU Base (AVX2) image from a patched upstream vLLM
+`Dockerfile`, and contributors can also build it locally or change its
+version. The contributor details cover the patches, compile parallelism,
+compiler cache, and CI steps involved.
 
 ## Build Files
 

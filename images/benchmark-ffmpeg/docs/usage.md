@@ -1,7 +1,8 @@
 # Usage
 
-This page explains how to run the FFmpeg image on CPUs and GPUs and describes
-its run duration, Docker options, and environment variables.
+The FFmpeg image runs CPU or GPU scenarios with configurable durations. Its
+run instructions cover both modes, Docker options, and environment variables
+so each run can be configured and timed.
 
 ## CPU Run
 

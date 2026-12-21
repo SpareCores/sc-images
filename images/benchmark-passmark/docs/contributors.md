@@ -1,7 +1,8 @@
 # Contributor Guide
 
-How to build the PassMark image locally, where its PassMark build comes from,
-and its terminal libraries.
+The PassMark image can be built locally, and its build source and terminal
+libraries are part of that setup. Contributor guidance explains where the
+PassMark build comes from and which terminal libraries it uses.
 
 ## Local Development
 

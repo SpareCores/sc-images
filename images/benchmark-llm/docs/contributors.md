@@ -1,7 +1,7 @@
 # Contributor Guide
 
-How the llama.cpp image is laid out and built, and the build arguments it
-takes.
+This guide documents the llama.cpp image layout and its build arguments,
+explaining how to build the image and configure it for maintainers' needs.
 
 ## Image Layout
 

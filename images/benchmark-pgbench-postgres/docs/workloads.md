@@ -1,7 +1,8 @@
 # Workloads
 
-The test data and transactions of the `pgbench_ro` and `pgbench_tpcb`
-workloads.
+The `pgbench_ro` and `pgbench_tpcb` workloads define the benchmark's test data
+and transactions. Their descriptions show what data each workload uses and
+how its transactions run.
 
 ## `pgbench_ro`
 

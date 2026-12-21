@@ -1,7 +1,8 @@
 # Contributor Guide
 
-How the Resource Tracker image is built, locally and in CI, and how to change
-its version.
+The Resource Tracker image is built locally and in CI, and its version can be
+changed. Its build files and steps show contributors how to perform those
+tasks.
 
 ## Build Files
 

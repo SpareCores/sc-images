@@ -1,7 +1,8 @@
 # Workloads
 
-How the Storage image discovers and groups disks, preconditions them, and runs
-its single-disk and group tests with `fio`.
+The Storage image discovers and groups disks, prepares writable disks before
+testing, and runs its single-disk and group tests with `fio`. The test order
+and `fio` settings explain how these workloads run.
 
 ## Disk Discovery and Grouping
 
