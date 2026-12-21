@@ -8,9 +8,7 @@ import math
 import os
 import platform
 import re
-import select
 import shutil
-import socket
 import signal
 import tempfile
 from collections import Counter
@@ -18,7 +16,6 @@ from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from functools import cache
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging import DEBUG, StreamHandler, basicConfig, getLogger
 from os import environ
 from pathlib import Path
@@ -26,7 +23,6 @@ from shutil import disk_usage
 from subprocess import STDOUT, Popen, TimeoutExpired, run
 from sys import exit as sys_exit
 from sys import stderr, stdout
-from threading import Lock, Thread
 from time import monotonic, sleep
 from typing import Any, Optional
 from urllib.error import HTTPError, URLError
@@ -42,8 +38,8 @@ basicConfig(
 logger = getLogger("benchmark-vllm")
 
 VLLM_PORT = 8000
-RELAY_CHUNK_BYTES = 262144  # read from a replica at most this much at a time
-SERVER_LOG_LINES = 60  # per replica, in the run's log
+SERVER_LOG_LINES = 60
+ROUTER_REQUEST_TIMEOUT_SEC = 86400  # the router ends a request that lasts longer  # per replica, in the run's log
 HEALTH_URL = f"http://127.0.0.1:{VLLM_PORT}/health"
 TARGET_URL = f"http://127.0.0.1:{VLLM_PORT}"
 OVERALL_TIMEOUT_SEC = 2 * 60 * 60
@@ -2487,7 +2483,7 @@ def _is_healthy(url: str) -> bool:
 
 
 def wait_for_health(timeout_sec: float, server: Optional[VllmServer] = None) -> bool:
-    """True when every replica of the server answers /health; False when one exits or the time is up."""
+    """True when every replica, and the router in front of several, answers /health; False when one exits or the time is up."""
     urls = server.replica_health_urls() if server is not None else [HEALTH_URL]
     deadline = monotonic() + timeout_sec
     while monotonic() < deadline:
@@ -2497,7 +2493,16 @@ def wait_for_health(timeout_sec: float, server: Optional[VllmServer] = None) -> 
                     logger.warning("vLLM server exited with code %s", proc.returncode)
                     return False
         if all(_is_healthy(url) for url in urls):
-            return True
+            if server is None or len(server.ports) < 2:
+                return True
+            # The router waits for its replicas itself and answers /health when it serves.
+            if server.router is None:
+                start_router(server)
+            elif server.router.poll() is not None:
+                logger.warning("vLLM Router exited with code %s", server.router.returncode)
+                return False
+            elif _is_healthy(HEALTH_URL):
+                return True
         sleep(2)
     return False
 
@@ -2766,104 +2771,49 @@ class VllmServer:
     """The vLLM server of a run.
 
     One process serving on `VLLM_PORT`, or, with several GPU replicas, one independent process
-    per replica on its own port and GPUs, with `proxy` serving `VLLM_PORT` in front of them.
+    per replica on its own port and GPUs, with the vLLM Router (`router`) serving `VLLM_PORT`
+    in front of them once they are all healthy.
     """
 
     procs: list[Popen[Any]] = field(default_factory=list)
     ports: list[int] = field(default_factory=list)
-    proxy: ThreadingHTTPServer | None = None
+    router: Popen[Any] | None = None
+    router_log: Path | None = None
 
     def replica_health_urls(self) -> list[str]:
         return [f"http://127.0.0.1:{port}/health" for port in self.ports]
 
 
-def start_proxy(ports: list[int], procs: list[Popen[Any]]) -> ThreadingHTTPServer:
-    """Serve `VLLM_PORT` and send every request to the live replica with the fewest requests in flight.
-
-    The proxy parses the request and then copies the replica's response byte for byte, so
-    streamed tokens keep their timing and a response that ends early reaches the client as
-    an incomplete one. It watches the client while it waits: a client that goes away (a
-    stage ends and GuideLLM cancels its requests) closes the connection to the replica,
-    which aborts the request there, as with a direct connection.
-    """
-    in_flight = [0] * len(ports)
-    lock = Lock()
-    hop_by_hop = {"connection", "keep-alive", "proxy-connection", "transfer-encoding"}
-
-    class Handler(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.0"  # the connection closes after the response
-
-        def forward(self) -> None:
-            if "Transfer-Encoding" in self.headers:  # chunked request bodies are not used by the clients
-                self.send_error(411)
-                return
-            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            with lock:
-                live = [i for i, proc in enumerate(procs) if proc.poll() is None]
-                if not live:
-                    self.send_error(502, "no replica is running")
-                    return
-                replica = min(live, key=in_flight.__getitem__)
-                in_flight[replica] += 1
-            try:
-                self.relay(replica, body)
-            finally:
-                with lock:
-                    in_flight[replica] -= 1
-
-        def relay(self, replica: int, body: bytes) -> None:
-            head = f"{self.command} {self.path} HTTP/1.1\r\n" + "".join(
-                f"{key}: {value}\r\n" for key, value in self.headers.items() if key.lower() not in hop_by_hop
-            )
-            try:
-                upstream = socket.create_connection(("127.0.0.1", ports[replica]), timeout=10)
-            except OSError as exc:
-                self.send_error(502, f"replica {replica}: {exc}")
-                return
-            client = self.connection
-            poller = select.poll()  # not select.select, which fails for file descriptors above 1023
-            poller.register(upstream, select.POLLIN)
-            poller.register(client, select.POLLIN)
-            answered = False
-            with upstream:
-                try:
-                    upstream.settimeout(None)
-                    upstream.sendall(head.encode() + b"Connection: close\r\n\r\n" + body)
-                    while True:
-                        for fd, _ in poller.poll():
-                            if fd == client.fileno():
-                                if client.recv(1, socket.MSG_PEEK) == b"":
-                                    return  # the client left: closing the replica's connection aborts the request
-                                poller.unregister(client)  # the client sent more; its connection is not watched any more
-                            else:
-                                data = upstream.recv(RELAY_CHUNK_BYTES)
-                                if not data:
-                                    if not answered:
-                                        self.send_error(502, f"replica {replica} closed the connection without a response")
-                                    return
-                                client.sendall(data)
-                                answered = True
-                except OSError as exc:
-                    if not isinstance(exc, (BrokenPipeError, ConnectionResetError)):  # a cancelling client is normal
-                        logger.debug("proxy request to replica %d ended: %s", replica, exc)
-                    if not answered:
-                        try:
-                            self.send_error(502, f"replica {replica}: {exc}")
-                        except OSError:
-                            pass
-
-        do_GET = do_POST = forward
-
-        def log_message(self, format: str, *args: Any) -> None:
-            pass
-
-    class Proxy(ThreadingHTTPServer):
-        daemon_threads = True
-        request_queue_size = 4096  # a throughput stage opens all its connections at once
-
-    proxy = Proxy(("127.0.0.1", VLLM_PORT), Handler)
-    Thread(target=proxy.serve_forever, daemon=True).start()
-    return proxy
+def start_router(server: VllmServer) -> None:
+    """Start the vLLM Router on `VLLM_PORT`, sending each request to the replica with the fewest in flight."""
+    cmd = [
+        "vllm-router",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(VLLM_PORT),
+        "--worker-urls",
+        *[f"http://127.0.0.1:{port}" for port in server.ports],
+        "--policy",
+        "least_load",
+        # Generations and the stages of a run last long; the default timeout is 30 minutes.
+        "--request-timeout-secs",
+        str(ROUTER_REQUEST_TIMEOUT_SEC),
+        # Thousands of streams connect at the start of a stage.
+        "--listen-backlog",
+        "4096",
+        # A failed request reaches the client as a failure; a retry would be measured as one slow success.
+        "--disable-retries",
+        # Only the health check takes a dead replica out of rotation.
+        "--disable-circuit-breaker",
+        "--health-check-interval-secs",
+        "5",
+        "--log-level",
+        "warning",
+    ]
+    with tempfile.NamedTemporaryFile(mode="w+", prefix="vllm-router-", suffix=".log", delete=False) as log:
+        server.router_log = Path(log.name)
+        server.router = Popen(cmd, stdout=log, stderr=STDOUT, start_new_session=True)
 
 
 def launch_server(
@@ -2898,8 +2848,6 @@ def launch_server(
                 server.procs.append(
                     Popen(replica_cmd, stdout=log, stderr=STDOUT, env=replica_env, start_new_session=True)
                 )
-        if replicas > 1:
-            server.proxy = start_proxy(server.ports, server.procs)
     except BaseException:
         stop_server(server)
         raise
@@ -2911,13 +2859,16 @@ _SERVER_LOG_NOISE_RE = re.compile(
 )
 
 
-def log_server_output() -> None:
-    """Put the vLLM output of every replica into the run's log: the start and the end of it.
+def log_server_output(router_log: Path | None = None) -> None:
+    """Put the vLLM output of every replica, and that of the router, into the run's log: the start and the end of it.
 
     The output of a run is large (a line per request, progress bars), so the request and idle
     lines are left out and at most `SERVER_LOG_LINES` lines per replica remain.
     """
-    for replica, path in enumerate(_SERVER_LOG_PATHS):
+    logs = [(f"vllm[{replica}]", path) for replica, path in enumerate(_SERVER_LOG_PATHS)]
+    if router_log is not None:
+        logs.append(("router", router_log))
+    for label, path in logs:
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -2927,7 +2878,7 @@ def log_server_output() -> None:
             half = SERVER_LOG_LINES // 2
             lines = lines[:half] + [f"... {len(lines) - 2 * half} lines left out ..."] + lines[-half:]
         for line in lines:
-            logger.info("vllm[%d] %s", replica, line)
+            logger.info("%s %s", label, line)
 
 
 def start_server(model_id: str, mode: str, max_model_len: int, spec: ModelSpec) -> VllmServer:
@@ -3071,15 +3022,13 @@ def wait_for_process_groups_exit(pgids: list[int], timeout_sec: float = PROCESS_
 def stop_server(server: Optional[VllmServer]) -> None:
     if server is None:
         return
-    if server.proxy is not None:
-        server.proxy.shutdown()
-        server.proxy.server_close()
-    for proc in server.procs:
+    procs = ([server.router] if server.router is not None else []) + server.procs
+    for proc in procs:
         try:
             os.killpg(proc.pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
-    for proc in server.procs:
+    for proc in procs:
         try:
             proc.wait(timeout=30)
         except TimeoutExpired:
@@ -3087,8 +3036,8 @@ def stop_server(server: Optional[VllmServer]) -> None:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 proc.kill()
-    wait_for_process_groups_exit([proc.pid for proc in server.procs])
-    log_server_output()
+    wait_for_process_groups_exit([proc.pid for proc in procs])
+    log_server_output(server.router_log)
 
 
 def run_guidellm(
