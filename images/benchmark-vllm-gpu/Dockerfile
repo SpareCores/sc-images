@@ -8,8 +8,11 @@ FROM vllm/vllm-openai:v${VLLM_VERSION}
 ARG GUIDELLM_VERSION
 ARG VLLM_ROUTER_VERSION
 
-# vllm-router: the vLLM project's load balancer in front of the replica servers (a binary wheel).
-RUN pip install --no-cache-dir psutil "guidellm[recommended]==${GUIDELLM_VERSION}" "vllm-router==${VLLM_ROUTER_VERSION}"
+RUN pip install --no-cache-dir psutil "guidellm[recommended]==${GUIDELLM_VERSION}"
+# vllm-router: the vLLM project's load balancer in front of the replica servers (a binary wheel). It
+# goes into its own directory (`ROUTER_PYTHONPATH` of benchmark.py), as its wheel registers vLLM plugins
+# that every `vllm serve` would load, and brings its own versions of the web packages.
+RUN pip install --no-cache-dir --target /opt/vllm-router "vllm-router==${VLLM_ROUTER_VERSION}"
 COPY --from=resource_tracker /usr/local/bin/resource-tracker /usr/local/bin/resource-tracker
 COPY vllm-common/benchmark.py vllm-common/VLLM_VERSION vllm-common/GUIDELLM_VERSION /
 

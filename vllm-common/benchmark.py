@@ -10,6 +10,8 @@ import platform
 import re
 import shutil
 import signal
+import socket
+import sys
 import tempfile
 from collections import Counter
 from argparse import ArgumentParser
@@ -38,8 +40,12 @@ basicConfig(
 logger = getLogger("benchmark-vllm")
 
 VLLM_PORT = 8000
-SERVER_LOG_LINES = 60
-ROUTER_REQUEST_TIMEOUT_SEC = 86400  # the router ends a request that lasts longer  # per replica, in the run's log
+SERVER_LOG_LINES = 60  # per replica, in the run's log
+ROUTER_REQUEST_TIMEOUT_SEC = 86400  # the router ends a request that lasts longer
+ROUTER_START_TIMEOUT_SEC = 60
+# The GPU images install vllm-router here, apart from the packages of vLLM: its wheel registers
+# vLLM plugins and brings its own versions of the web packages.
+ROUTER_PYTHONPATH = "/opt/vllm-router"
 HEALTH_URL = f"http://127.0.0.1:{VLLM_PORT}/health"
 TARGET_URL = f"http://127.0.0.1:{VLLM_PORT}"
 OVERALL_TIMEOUT_SEC = 2 * 60 * 60
@@ -2483,7 +2489,7 @@ def _is_healthy(url: str) -> bool:
 
 
 def wait_for_health(timeout_sec: float, server: Optional[VllmServer] = None) -> bool:
-    """True when every replica, and the router in front of several, answers /health; False when one exits or the time is up."""
+    """True when every replica of the server answers /health; False when one exits or the time is up."""
     urls = server.replica_health_urls() if server is not None else [HEALTH_URL]
     deadline = monotonic() + timeout_sec
     while monotonic() < deadline:
@@ -2493,18 +2499,50 @@ def wait_for_health(timeout_sec: float, server: Optional[VllmServer] = None) -> 
                     logger.warning("vLLM server exited with code %s", proc.returncode)
                     return False
         if all(_is_healthy(url) for url in urls):
-            if server is None or len(server.ports) < 2:
-                return True
-            # The router waits for its replicas itself and answers /health when it serves.
-            if server.router is None:
-                start_router(server)
-            elif server.router.poll() is not None:
-                logger.warning("vLLM Router exited with code %s", server.router.returncode)
-                return False
-            elif _is_healthy(HEALTH_URL):
-                return True
+            return True
         sleep(2)
     return False
+
+
+class ServerFailure(Exception):
+    """The router, or a replica that served, stopped: a fault of the environment, not a size limit of the model."""
+
+
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def check_server_alive(server: VllmServer) -> None:
+    """Raise `ServerFailure`, with the end of the log, when the router or a replica has exited."""
+    named = [("vLLM Router", server.router, server.router_log)] if server.router is not None else []
+    named += [(f"vLLM replica {i}", proc, _SERVER_LOG_PATHS[i]) for i, proc in enumerate(server.procs)]
+    for name, proc, log in named:
+        if proc.poll() is not None:
+            tail = " | ".join(_server_stderr_tail(log)) if log is not None else ""
+            raise ServerFailure(f"{name} exited with code {proc.returncode}: {tail}")
+
+
+def wait_for_router(server: VllmServer, timeout_sec: float = ROUTER_START_TIMEOUT_SEC) -> None:
+    """Wait until the router in front of the replicas serves; raise `ServerFailure` when it exits or the time is up."""
+    deadline = monotonic() + timeout_sec
+    while monotonic() < deadline:
+        check_server_alive(server)
+        if _is_healthy(HEALTH_URL):
+            return
+        sleep(1)
+    raise ServerFailure(f"vLLM Router did not answer in {timeout_sec:.0f} s")
+
+
+def bring_up_server(server: VllmServer, timeout_sec: float) -> bool:
+    """Wait for the replicas, then, with several, start the router and wait for it. False when a replica fails to start."""
+    if not wait_for_health(timeout_sec, server):
+        return False
+    if len(server.ports) > 1:
+        start_router(server)
+        wait_for_router(server)
+    return True
 
 
 def _read_server_log(path: Path, max_chars: int | None = None) -> str:
@@ -2784,16 +2822,18 @@ class VllmServer:
         return [f"http://127.0.0.1:{port}/health" for port in self.ports]
 
 
-def start_router(server: VllmServer) -> None:
-    """Start the vLLM Router on `VLLM_PORT`, sending each request to the replica with the fewest in flight."""
-    cmd = [
-        "vllm-router",
+def router_command(ports: list[int], metrics_port: int) -> list[str]:
+    """The vLLM Router on `VLLM_PORT`, sending each request to the replica with the fewest in flight."""
+    return [
+        sys.executable,
+        "-m",
+        "vllm_router.launch_router",
         "--host",
         "127.0.0.1",
         "--port",
         str(VLLM_PORT),
         "--worker-urls",
-        *[f"http://127.0.0.1:{port}" for port in server.ports],
+        *[f"http://127.0.0.1:{port}" for port in ports],
         "--policy",
         "least_load",
         # Generations and the stages of a run last long; the default timeout is 30 minutes.
@@ -2804,16 +2844,28 @@ def start_router(server: VllmServer) -> None:
         "4096",
         # A failed request reaches the client as a failure; a retry would be measured as one slow success.
         "--disable-retries",
-        # Only the health check takes a dead replica out of rotation.
+        # Only the health check takes a dead replica out of rotation, and a replica that is busy for
+        # a while (long prefills) is not dead: the check may take 30 s.
         "--disable-circuit-breaker",
         "--health-check-interval-secs",
         "5",
+        "--health-check-timeout-secs",
+        "30",
+        # The metrics listener cannot be turned off; its default port 29000 may be taken.
+        "--prometheus-port",
+        str(metrics_port),
         "--log-level",
         "warning",
     ]
+
+
+def start_router(server: VllmServer) -> None:
+    env = dict(os.environ, PYTHONPATH=ROUTER_PYTHONPATH)
     with tempfile.NamedTemporaryFile(mode="w+", prefix="vllm-router-", suffix=".log", delete=False) as log:
         server.router_log = Path(log.name)
-        server.router = Popen(cmd, stdout=log, stderr=STDOUT, start_new_session=True)
+        server.router = Popen(
+            router_command(server.ports, _free_port()), stdout=log, stderr=STDOUT, env=env, start_new_session=True
+        )
 
 
 def launch_server(
@@ -3301,9 +3353,12 @@ def _run_guidellm_sweeps(
     mode: str,
     tuning: BenchmarkTuning,
     start_time: float,
+    server: Optional[VllmServer] = None,
 ) -> float:
     global _EMITTED_ROWS
     peak_output_tps = 0.0
+    if server is not None:
+        check_server_alive(server)
     if tuning.autoconfig and monotonic() - start_time <= OVERALL_TIMEOUT_SEC:
         # as many requests as the server batches at once: every replica takes max_num_seqs.
         # A slow host (a 70B model, a float32 CPU) needs stages that outlast a request under that load.
@@ -3328,6 +3383,8 @@ def _run_guidellm_sweeps(
     for profile, rate in guidellm_plan(mode, tuning):
         if monotonic() - start_time > OVERALL_TIMEOUT_SEC:
             break
+        if server is not None:
+            check_server_alive(server)
         with tempfile.TemporaryDirectory(prefix="guidellm-") as tmp:
             report = run_guidellm(
                 spec,
@@ -3417,7 +3474,7 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> str:
                     spec.model_id, mode, workload.max_model_len, spec
                 )
                 health_timeout = server_start_timeout_sec(mode, spec)
-                if not wait_for_health(health_timeout, server):
+                if not bring_up_server(server, health_timeout):
                     logger.warning(
                         "Server health check failed for %s workload=%s",
                         spec.model_id,
@@ -3432,7 +3489,7 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> str:
                     break
                 peak_output_tps = max(
                     peak_output_tps,
-                    _run_guidellm_sweeps(spec, workload, mode, tuning, start_time),
+                    _run_guidellm_sweeps(spec, workload, mode, tuning, start_time, server),
                 )
             finally:
                 stop_server(server)
@@ -3453,7 +3510,7 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> str:
         try:
             server = start_server(spec.model_id, mode, max_len, spec)
             health_timeout = server_start_timeout_sec(mode, spec)
-            if not wait_for_health(health_timeout, server):
+            if not bring_up_server(server, health_timeout):
                 logger.warning("Server health check failed for %s", spec.model_id)
                 log_server_start_failure(mode, spec, server=server)
                 # Same reasoning as the per-workload branch above: a rung that
@@ -3464,7 +3521,7 @@ def run_model(spec: ModelSpec, mode: str, start_time: float) -> str:
                     return MODEL_STOP
                 peak_output_tps = max(
                     peak_output_tps,
-                    _run_guidellm_sweeps(spec, workload, mode, tuning, start_time),
+                    _run_guidellm_sweeps(spec, workload, mode, tuning, start_time, server),
                 )
         finally:
             stop_server(server)
@@ -3503,10 +3560,13 @@ def run_probe_only(mode: str) -> None:
     server = None
     try:
         server = start_server(spec.model_id, mode, 2048, spec)
-        if wait_for_health(probe_health_timeout_sec(mode), server):
+        if bring_up_server(server, probe_health_timeout_sec(mode)):
             logger.info("probe_ok model=%s mode=%s", spec.model_id, mode)
             return
         log_server_start_failure(mode, spec, server=server)
+        sys_exit(1)
+    except ServerFailure as exc:
+        logger.error("The vLLM server of the probe failed: %s", exc)
         sys_exit(1)
     finally:
         stop_server(server)
@@ -3623,6 +3683,11 @@ def main() -> None:
         attempted += 1
         try:
             result = run_model(spec, mode, start)
+        except ServerFailure as exc:
+            # The server stopped, not the model's size: no reason to stop the ladder as for an unhealthy model.
+            logger.error("The vLLM server of %s failed: %s", spec.short_name, exc)
+            sys_exit(1)
+        else:
             if result != MODEL_OK:
                 stop_ladder = True
             if result == MODEL_UNHEALTHY:

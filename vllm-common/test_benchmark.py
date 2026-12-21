@@ -1483,7 +1483,7 @@ class StopServerTest(unittest.TestCase):
 
 
 class ReplicaServerTest(unittest.TestCase):
-    """The replicas of one model: health, failure and the proxy in front of them."""
+    """The replicas of one model: health, failure and the router in front of them."""
 
     def test_the_server_is_healthy_only_when_every_replica_is(self) -> None:
         server = b.VllmServer(procs=[mock.Mock(), mock.Mock()], ports=[8001, 8002])
@@ -1497,8 +1497,6 @@ class ReplicaServerTest(unittest.TestCase):
         ):
             self.assertFalse(b.wait_for_health(10, server))
         answers["http://127.0.0.1:8002/health"] = True
-        server.router = mock.Mock(**{"poll.return_value": None})
-        answers[b.HEALTH_URL] = True
         with mock.patch.object(b, "_is_healthy", side_effect=lambda url: answers[url]):
             self.assertTrue(b.wait_for_health(10, server))
 
@@ -1562,42 +1560,91 @@ class ReplicaServerTest(unittest.TestCase):
         self.assertFalse(noise.search('INFO:     127.0.0.1:5 - "POST /v1/completions HTTP/1.1" 500 Internal Server Error'))
         self.assertFalse(noise.search('INFO:     127.0.0.1:5 - "POST /v1/completions HTTP/1.1" 400 Bad Request'))
 
-    def test_the_router_starts_once_the_replicas_are_healthy_and_serves_the_port(self) -> None:
-        server = b.VllmServer(procs=[mock.Mock(), mock.Mock()], ports=[8001, 8002])
-        for proc in server.procs:
-            proc.poll.return_value = None
-        router = mock.Mock(**{"poll.return_value": None})
-        with (
-            mock.patch.object(b, "_is_healthy", side_effect=lambda url: url != b.HEALTH_URL or server.router is not None),
-            mock.patch.object(b, "Popen", return_value=router) as popen,
-            mock.patch.object(b, "sleep"),
-            mock.patch.object(b, "monotonic", return_value=0),
-        ):
-            self.assertTrue(b.wait_for_health(10, server))
-        (cmd,), kwargs = popen.call_args
-        self.assertEqual(cmd[0], "vllm-router")
-        self.assertEqual(cmd[cmd.index("--port") + 1], str(b.VLLM_PORT))
-        workers = cmd[cmd.index("--worker-urls") + 1 : cmd.index("--policy")]
-        self.assertEqual(workers, ["http://127.0.0.1:8001", "http://127.0.0.1:8002"])
-        self.assertEqual(cmd[cmd.index("--policy") + 1], "least_load")
+    def test_the_router_command_line_is_complete(self) -> None:
+        cmd = b.router_command([8001, 8002], 31000)
+        self.assertEqual(cmd[1:3], ["-m", "vllm_router.launch_router"])
+        flags = dict(zip(cmd[3:], cmd[4:]))
+        self.assertEqual(flags["--port"], str(b.VLLM_PORT))
+        self.assertEqual(cmd[cmd.index("--worker-urls") + 1 : cmd.index("--policy")], ["http://127.0.0.1:8001", "http://127.0.0.1:8002"])
+        self.assertEqual(flags["--policy"], "least_load")
+        self.assertEqual(flags["--prometheus-port"], "31000")
+        self.assertEqual(flags["--health-check-timeout-secs"], "30")
         self.assertIn("--disable-retries", cmd)
-        self.assertTrue(kwargs["start_new_session"])
-        self.assertIs(server.router, router)
+        self.assertIn("--disable-circuit-breaker", cmd)
+        flag_names = [arg for arg in cmd if arg.startswith("--")]
+        self.assertEqual(len(flag_names), len(set(flag_names)))
 
-    def test_a_single_replica_has_no_router(self) -> None:
-        server = b.VllmServer(procs=[mock.Mock()], ports=[b.VLLM_PORT])
-        server.procs[0].poll.return_value = None
-        with mock.patch.object(b, "_is_healthy", return_value=True), mock.patch.object(b, "Popen") as popen:
-            self.assertTrue(b.wait_for_health(10, server))
-        popen.assert_not_called()
-
-    def test_a_router_that_exits_fails_the_server(self) -> None:
+    def test_the_router_starts_apart_from_the_vllm_packages(self) -> None:
         server = b.VllmServer(procs=[mock.Mock(), mock.Mock()], ports=[8001, 8002])
-        for proc in server.procs:
-            proc.poll.return_value = None
-        server.router = mock.Mock(returncode=1, **{"poll.return_value": 1})
-        with mock.patch.object(b, "_is_healthy", return_value=True), self.assertLogs(b.logger, "WARNING"):
-            self.assertFalse(b.wait_for_health(10, server))
+        with mock.patch.object(b, "Popen") as popen, mock.patch.object(b, "_free_port", return_value=31000):
+            b.start_router(server)
+        self.assertIs(server.router, popen.return_value)
+        self.assertEqual(popen.call_args.kwargs["env"]["PYTHONPATH"], b.ROUTER_PYTHONPATH)
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
+
+    def test_the_router_starts_after_the_replicas_are_healthy(self) -> None:
+        server = b.VllmServer(procs=[mock.Mock(), mock.Mock()], ports=[8001, 8002])
+        with (
+            mock.patch.object(b, "wait_for_health", return_value=True),
+            mock.patch.object(b, "start_router") as start,
+            mock.patch.object(b, "wait_for_router") as wait,
+        ):
+            self.assertTrue(b.bring_up_server(server, 10))
+        start.assert_called_once_with(server)
+        wait.assert_called_once_with(server)
+
+    def test_no_router_when_a_replica_fails_to_start_or_there_is_one(self) -> None:
+        two = b.VllmServer(procs=[mock.Mock(), mock.Mock()], ports=[8001, 8002])
+        one = b.VllmServer(procs=[mock.Mock()], ports=[b.VLLM_PORT])
+        with mock.patch.object(b, "start_router") as start:
+            with mock.patch.object(b, "wait_for_health", return_value=False):
+                self.assertFalse(b.bring_up_server(two, 10))
+            with mock.patch.object(b, "wait_for_health", return_value=True):
+                self.assertTrue(b.bring_up_server(one, 10))
+        start.assert_not_called()
+
+    def test_a_router_that_exits_at_start_is_a_server_failure_with_its_log(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "vllm-router.log"
+            log.write_text("PanicException: Address already in use\n")
+            server = b.VllmServer(procs=[mock.Mock()], ports=[8001, 8002])
+            server.router = mock.Mock(returncode=101, **{"poll.return_value": 101})
+            server.router_log = log
+            with (
+                mock.patch.object(b, "_SERVER_LOG_PATHS", [Path(tmp) / "a.log", Path(tmp) / "b.log"]),
+                mock.patch.object(b, "_is_healthy", return_value=False),
+                self.assertRaisesRegex(b.ServerFailure, "Router exited with code 101.*Address already in use"),
+            ):
+                b.wait_for_router(server)
+
+    def test_a_router_that_never_answers_is_a_server_failure(self) -> None:
+        server = b.VllmServer(procs=[mock.Mock(**{"poll.return_value": None})], ports=[8001, 8002])
+        server.router = mock.Mock(**{"poll.return_value": None})
+        with (
+            mock.patch.object(b, "_is_healthy", return_value=False),
+            mock.patch.object(b, "sleep"),
+            mock.patch.object(b, "monotonic", side_effect=[0, 1, 100]),
+            self.assertRaisesRegex(b.ServerFailure, "did not answer"),
+        ):
+            b.wait_for_router(server, 10)
+
+    def test_a_crash_during_the_run_stops_before_the_next_sweep(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "vllm-serve-1.log"
+            log.write_text("CUDA out of memory\n")
+            alive = mock.Mock(**{"poll.return_value": None})
+            dead = mock.Mock(returncode=1, **{"poll.return_value": 1})
+            server = b.VllmServer(procs=[alive, dead], ports=[8001, 8002])
+            server.router = mock.Mock(**{"poll.return_value": None})
+            with mock.patch.object(b, "_SERVER_LOG_PATHS", [Path(tmp) / "a.log", log]):
+                with self.assertRaisesRegex(b.ServerFailure, "replica 1 exited with code 1.*out of memory"):
+                    b.check_server_alive(server)
+                with (
+                    mock.patch.object(b, "run_guidellm") as guidellm,
+                    self.assertRaises(b.ServerFailure),
+                ):
+                    b._run_guidellm_sweeps(LLAMA70, b.WORKLOADS[0], "gpu", slow_tuning(), b.monotonic(), server)
+        guidellm.assert_not_called()
 
     def test_stop_stops_the_router_before_the_replicas(self) -> None:
         router, replica = mock.Mock(pid=1), mock.Mock(pid=2)
@@ -1622,7 +1669,7 @@ class ReplicaServerTest(unittest.TestCase):
 class ExitCodeTest(unittest.TestCase):
     """Exit code of main() when the only model's server fails or the ladder stops."""
 
-    def run_main(self, result: str, keep_models: bool) -> int | None:
+    def run_main(self, result: str | Exception, keep_models: bool) -> int | None:
         env = {"BENCHMARK_VLLM_KEEP_MODELS": "1"} if keep_models else {}
         with (
             mock.patch.dict(os.environ, env),
@@ -1639,7 +1686,7 @@ class ExitCodeTest(unittest.TestCase):
             mock.patch.object(b, "model_fits", return_value=True),
             mock.patch.object(b, "model_fits_disk", return_value=True),
             mock.patch.object(b, "remove_model_cache"),
-            mock.patch.object(b, "run_model", return_value=result),
+            mock.patch.object(b, "run_model", side_effect=[result]),
             self.assertRaises(SystemExit) as raised,
         ):
             b.main()
@@ -1647,6 +1694,12 @@ class ExitCodeTest(unittest.TestCase):
 
     def test_unhealthy_server_exits_1_for_a_controller_subtask(self) -> None:
         self.assertEqual(self.run_main(b.MODEL_UNHEALTHY, keep_models=True), 1)
+
+    def test_a_server_failure_exits_1_and_is_not_an_unhealthy_model(self) -> None:
+        with self.assertLogs(b.logger, "ERROR") as logs:
+            self.assertEqual(self.run_main(b.ServerFailure("router died"), keep_models=True), 1)
+        self.assertIn("router died", logs.output[0])
+        self.assertFalse(any("did not become healthy" in line for line in logs.output))
 
     def test_slow_model_exits_3_for_a_controller_subtask(self) -> None:
         self.assertEqual(self.run_main(b.MODEL_STOP, keep_models=True), b.EXIT_STOP_LADDER)
