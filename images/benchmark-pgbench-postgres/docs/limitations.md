@@ -1,7 +1,8 @@
 # Limitations
 
-This page covers what the benchmark does not deliver, its scope decisions, and
-its design constraints.
+The pgbench benchmark's limitations, scope decisions, and design constraints show
+what its results can and cannot represent. They cover its test data,
+transaction design, engine settings, and single five-minute sample.
 
 ## Disclaimer: What This Benchmark Does *Not* Deliver
 

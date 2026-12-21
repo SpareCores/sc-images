@@ -1,7 +1,8 @@
 # Limitations
 
-What the stress-ng image does not deliver, the scope decisions behind it, and
-its design constraints.
+The stress-ng benchmark's results are limited for cross-stressor comparisons
+and application-performance estimates. Scope decisions and design constraints
+also affect run length, worker count, and missing results.
 
 ## Disclaimer: What This Benchmark Does *Not* Deliver
 

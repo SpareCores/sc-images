@@ -1,7 +1,8 @@
 # Limitations
 
-What the FFmpeg image does not deliver, the scope decisions behind it, and its
-design constraints.
+The FFmpeg benchmark does not measure every aspect of transcoding performance.
+Its disclaimer, scope decisions, and design constraints clarify what it does
+not cover and the conditions that bound its CPU and GPU scenarios.
 
 ## Disclaimer: What This Benchmark Does *Not* Deliver
 

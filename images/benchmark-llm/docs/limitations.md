@@ -1,7 +1,8 @@
 # Limitations
 
-What the llama.cpp image does not deliver, the scope decisions behind it, and
-its design constraints.
+This page describes what the llama.cpp benchmark does and does not cover.
+It explains its scope and design constraints, from concurrent serving and
+output quality to fixed models and builds, CPU or GPU execution, and disk requirements.
 
 ## Disclaimer: What This Benchmark Does *Not* Deliver
 

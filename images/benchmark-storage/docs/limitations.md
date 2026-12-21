@@ -1,7 +1,9 @@
 # Limitations
 
-What the Storage image does not deliver, the scope decisions behind it, and
-its design constraints.
+The Storage benchmark's results apply to the disk tests it runs, not to every
+kind of storage performance. Its limitations cover what the image does not
+deliver, its disk scope, and constraints such as partial fills, destructive
+runs, and the time budget.
 
 ## Disclaimer: What This Benchmark Does *Not* Deliver
 
