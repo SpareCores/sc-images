@@ -1,10 +1,10 @@
 # Glossary
 
-Terms specific to this image, alphabetized. Common terms, such as CUDA (Compute
-Unified Device Architecture), GPU, NVLink, and PCIe (Peripheral Component
-Interconnect Express), are defined in the
-[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also lists
-the terms each image uses.
+Terms specific to the nvbandwidth image are listed here in alphabetical
+order. Common terms such as CUDA (Compute Unified Device Architecture), GPU,
+NVLink, and PCIe (Peripheral Component Interconnect Express) are defined in
+the [Spare Cores Glossary](https://docs.sparecores.com/glossary), which also
+lists the terms each image uses.
 
 - **nvbandwidth test case**: One named measurement of the `nvbandwidth` tool,
   such as `host_to_device_memcpy_ce`, defined by its copy direction, the GPUs

@@ -1,9 +1,9 @@
 # Glossary
 
-Terms specific to this image, alphabetized. Common terms (e.g. SMBIOS (System
-Management BIOS), `dmidecode`) are defined in the
-[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also
-lists the terms each image uses.
+Terms specific to the dmidecode image are listed here in alphabetical order.
+Common terms such as SMBIOS (System Management BIOS) and `dmidecode` are
+defined in the [Spare Cores Glossary](https://docs.sparecores.com/glossary),
+which also lists the terms each image uses.
 
 - **DMI type**: The number that the SMBIOS (System Management BIOS)
   specification assigns to identify a structure's kind, such as 0 for the

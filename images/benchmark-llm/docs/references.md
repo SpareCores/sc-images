@@ -1,7 +1,8 @@
 # Glossary
 
-Terms specific to this image, alphabetized. Common terms, such as CUDA (Compute
-Unified Device Architecture) and GGUF (GGML Universal File), are defined in the
+Terms specific to the llama.cpp image are listed here in alphabetical order.
+Common terms such as CUDA (Compute Unified Device Architecture) and GGUF (GGML
+Universal File) are defined in the
 [Spare Cores Glossary](https://docs.sparecores.com/glossary), which also lists
 the terms each image uses.
 

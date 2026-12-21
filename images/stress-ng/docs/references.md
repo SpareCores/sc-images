@@ -1,9 +1,9 @@
 # Glossary
 
-Terms specific to this image, alphabetized. Common terms (e.g. SCore, SIMD,
-vCPU) are defined in the
-[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also
-lists the terms each image uses.
+Terms specific to the stress-ng image are listed here in alphabetical order.
+Common terms such as SCore, SIMD, and vCPU are defined in the
+[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also lists
+the terms each image uses.
 
 - **stress-ng bogo ops/s** (bogus operations per second): The throughput
   metric of `stress-ng`: how many times a stressor completes its own unit of

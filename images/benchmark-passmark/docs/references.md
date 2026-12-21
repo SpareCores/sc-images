@@ -1,9 +1,9 @@
 # Glossary
 
-Terms specific to this image, alphabetized. Common terms (e.g. PassMark, `nice`,
-`resource-tracker`, YAML) are defined in the
-[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also lists
-the terms each image uses.
+Terms specific to the PassMark image are listed here in alphabetical order.
+Common terms such as PassMark, `nice`, `resource-tracker`, and YAML are defined
+in the [Spare Cores Glossary](https://docs.sparecores.com/glossary), which also
+lists the terms each image uses.
 
 - **Kops/s** (Thousand Operations/s): The throughput unit of the PassMark
   database operations test: thousands of operations per second, where higher is

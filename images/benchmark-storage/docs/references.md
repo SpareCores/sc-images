@@ -1,9 +1,9 @@
 # Glossary
 
-Terms specific to this image, alphabetized. Common terms (e.g. GCP, I/O, IOPS,
-PID) are defined in the
-[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also
-lists the terms each image uses.
+Terms specific to the Storage image are listed here in alphabetical order.
+Common terms such as GCP, I/O, IOPS, and PID are defined in the
+[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also lists
+the terms each image uses.
 
 - **FTL** (Flash Translation Layer): The firmware layer of an SSD controller
   that maps the logical blocks the host sees to physical flash pages. Because

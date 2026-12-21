@@ -1,9 +1,9 @@
 # Glossary
 
-Terms specific to this image, alphabetized. Common terms (e.g. `lscpu`,
-`lsblk`) are defined in the
-[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also
-lists the terms each image uses.
+Terms specific to the Hardware Info image are listed here in alphabetical order.
+Common terms such as `lscpu` and `lsblk` are defined in the
+[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also lists
+the terms each image uses.
 
 - **hwloc** (Portable Hardware Locality): An open-source library with
   command-line tools that detects a machine's hardware topology, including

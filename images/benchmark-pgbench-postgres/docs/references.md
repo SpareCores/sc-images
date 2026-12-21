@@ -1,9 +1,9 @@
 # Glossary
 
-Terms specific to this image, alphabetized. Common terms (e.g. AWS, CV, I/O,
-SQL) are defined in the
-[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also
-lists the terms each image uses.
+Terms specific to the pgbench-postgres image are listed here in alphabetical
+order. Common terms such as AWS, CV, I/O, and SQL are defined in the
+[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also lists
+the terms each image uses.
 
 - **BenchBase**: A framework that benchmarks SQL databases, the successor to
   OLTPBench. It runs workloads such as YCSB (Yahoo! Cloud Serving Benchmark)
