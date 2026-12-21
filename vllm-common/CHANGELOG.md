@@ -27,14 +27,19 @@ Face commit. Decisions behind it:
   did not help). On 4 L40S, chat on Gemma 4 26B-A4B FP8 reached 1.8 times one
   GPU with the flag and 4.1 times with four independent servers (a closed-loop
   client of ours: 2,769 against 6,258 tokens/s; one GPU 1,529), and the GuideLLM
-  peak of the harness was 2.5 times (2,007 tokens/s) and then 4.2 times (3,329)
-  that of one GPU (793), while the dense Qwen3.5-9B was unchanged. Replicas are therefore
+  peak of the harness was 2.5 times (2,007 tokens/s) and then 4.1 times (3,284,
+  behind the router) that of one GPU (793), while the dense Qwen3.5-9B was unchanged. Replicas are therefore
   separate `vllm serve` processes, one per GPU group (`CUDA_VISIBLE_DEVICES`),
-  with a least-in-flight proxy in the harness on the public port, for dense
-  models too, so that there is one code path. The proxy copies the response
-  bytes (an incomplete response stays incomplete for the client, no header is
-  duplicated), watches the client so that a cancelled request is aborted in
-  its replica, skips replicas that exited and answers 502 when none responds;
+  behind the vLLM Router (vllm-router 0.1.18.1, `least_load`) on the public port,
+  for dense models too, so that there is one code path. A home-made proxy in
+  the harness came first and was dropped for the router, which is the vLLM
+  project's own load balancer: it streams without a ceiling near our needs
+  (184,000 tokens/s through it on 8 fake backends and 512 streams, against 54,000
+  for the proxy, and 7,700 requests/s of 8 tokens, against 3,200),
+  propagates a client's disconnect to the replica within 0.1 s,
+  and takes a dead replica out after three failed health checks (15 s, during
+  which the requests sent to it fail). It is started with no retries and no
+  circuit breaker, so that a failed request reaches GuideLLM as a failure;
   failures of the server start are reported for the replica that exited. The
   replicas have separate vLLM compile caches. The vLLM output of each replica
   is kept (first and last lines) in the run's log instead of being dropped,

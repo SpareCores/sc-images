@@ -394,13 +394,16 @@ The harness picks it for each workload's context length as follows:
   Above 1, the harness starts one independent `vllm serve` per replica, each
   in its own process group, on its own consecutive GPUs
   (`CUDA_VISIBLE_DEVICES`) and its own port, and serves the usual port itself
-  with a small proxy that sends each request to the replica with the fewest
-  requests in flight and passes the response on as it arrives, so GuideLLM
-  sees one server. The proxy copies the response unchanged, so a response that
-  a replica cut short reaches the client as an incomplete one; it skips
-  replicas that have exited, answers 502 when no replica responds, and closes
-  its connection to a replica when the client goes away, so that vLLM aborts
-  the request as it does for a direct connection. Each replica has its own
+  with the [vLLM Router](https://github.com/vllm-project/router) (the `vllm-router`
+  package of the GPU image, the vLLM project's own load balancer), started once
+  every replica is healthy. The router sends each request to the replica with the
+  fewest requests in flight (`least_load`) and streams the response through, so
+  GuideLLM sees one server. It does not retry (a failed request is a failure of
+  the measurement, not a slow success) and has no request timeout below a day.
+  A replica that stops answering its health check (every 5 s, three failures)
+  gets no new requests; the requests sent to it in that time fail. When the
+  client goes away, the router closes its connection to the replica, so that
+  vLLM aborts the request as it does for a direct connection. Each replica has its own
   vLLM compile cache directory, as the replicas compile at the same time.
   The harness does not use vLLM's `--data-parallel-size`: vLLM runs the ranks
   of a mixture-of-experts model in lockstep, gathering and scattering the

@@ -180,7 +180,8 @@ The harness exits with one of the following codes:
 
 The vLLM output of each server process (each replica on GPUs) is copied into stderr
 as `vllm[<replica>] ...` lines when the server stops: the first and the last 30
-lines of its output, without the lines of requests and of idle periods.
+lines of its output, without the lines of requests and of idle periods. The vLLM Router,
+which runs in front of several replicas, has its own `router ...` lines.
 
 Check which lines are present in stdout, and look for the following messages
 in stderr:
