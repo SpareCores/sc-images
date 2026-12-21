@@ -11,9 +11,7 @@
 #   TARGET      - build target stage (default: none)
 #   BUILD_ARGS  - KEY=VALUE lines; tokens ${ARCH} ${VLLM_VERSION} ${GUIDELLM_VERSION} ${HAMMERDB_VERSION} ${BENCHBASE_VERSION} ${BENCHBASE_IMAGE_DIGEST} ${RESOURCE_TRACKER_VERSION}
 #   ZRAM        - enable compressed swap on the builder (true/1/yes, or PERCENT e.g. 125); default off
-#   SCCACHE     - enable sccache S3 compile cache (true/1/yes); default off
 #   TAG         - release tag, published next to :main (see read-image-tag.sh)
-#   prepare.sh  - pre-build hook (presence reported as has_prepare=true)
 #   DESCRIPTION - one-sentence summary, used as the OCI image description (shown on GHCR)
 #   CATEGORY    - free-text group name, e.g. benchmark or hardware-discovery
 #
@@ -61,9 +59,6 @@ deps=()
 
 tag="$("$(dirname "$0")/read-image-tag.sh" "$folder")"
 
-has_prepare=false
-[ -f "$fdir/prepare.sh" ] && has_prepare=true
-
 zram=false
 zram_percent="${ZRAM_PERCENT:-125}"
 if [ -f "$fdir/ZRAM" ]; then
@@ -78,14 +73,6 @@ if [ -f "$fdir/ZRAM" ]; then
         zram_percent="$zram_val"
       fi
       ;;
-  esac
-fi
-
-sccache=false
-if [ -f "$fdir/SCCACHE" ]; then
-  sccache_val="$(read_scalar "$fdir/SCCACHE")"
-  case "${sccache_val,,}" in
-    true|1|yes|on) sccache=true ;;
   esac
 fi
 
@@ -140,10 +127,8 @@ fi
   echo "platforms=$platforms"
   echo "pull=$pull"
   echo "rt_consumer=$rt_consumer"
-  echo "has_prepare=$has_prepare"
   echo "zram=$zram"
   echo "zram_percent=$zram_percent"
-  echo "sccache=$sccache"
   echo "description=$description"
   echo "category=$category"
   echo "documentation=$documentation"

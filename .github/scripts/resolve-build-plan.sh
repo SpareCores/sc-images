@@ -11,7 +11,7 @@
 #   levelL=<json array of {folder,arch,platform}>   # build matrix for the level
 #   folders_levelL=<json array of folder names>      # merge matrix for the level
 #
-# A folder is discovered if it contains a Dockerfile or a prepare.sh hook.
+# A folder is discovered if it contains a Dockerfile.
 #
 # With ONLY_FOLDER=<folder> (maintenance branches) the plan builds just that folder;
 # its dependencies are not built, they are pulled from the registry.
@@ -30,7 +30,7 @@ read_list() {
 folders=()
 for d in */; do
   f="${d%/}"
-  if [ -f "$f/Dockerfile" ] || [ -f "$f/prepare.sh" ]; then
+  if [ -f "$f/Dockerfile" ]; then
     folders+=("$f")
   fi
 done

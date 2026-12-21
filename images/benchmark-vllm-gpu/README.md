@@ -56,7 +56,7 @@ Face token, the model cache, the 2-hour time budget, and the
 ### GPU Run
 
 The host needs the NVIDIA driver and the NVIDIA Container Toolkit for
-`--gpus`. The image is built on `vllm/vllm-openai:v0.27.1` from Docker Hub,
+`--gpus`. The image is built on `vllm/vllm-openai:v0.35.0` from Docker Hub,
 and its `:main` tag has variants for AMD64 and Arm64.
 
 At startup, this benchmark reads the CUDA compute capability of each visible
@@ -81,7 +81,7 @@ GPU runs.
 ## Workloads
 
 This benchmark runs all three workloads of the vLLM benchmarks, `chat`, `rag`,
-and `long`, on the six default models; see the manual's
+and `long`, on the four default models that run on GPUs; see the manual's
 [Workloads](../../vllm-common/README.md#workloads). The
 [Load Settings](../../vllm-common/docs/workloads.md#load-settings) give the
 settings of production runs on GPU server types.
