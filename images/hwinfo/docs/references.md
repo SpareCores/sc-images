@@ -1,9 +1,9 @@
 # Glossary
 
-Terms specific to this image, alphabetized. Common terms (e.g. `lscpu`,
-`lsblk`) are defined in the
-[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also
-lists the terms each image uses.
+Terms specific to the Hardware Info image are listed here in alphabetical order.
+Common terms such as `lscpu` and `lsblk` are defined in the
+[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also lists
+the terms each image uses.
 
 - **hwloc** (Portable Hardware Locality): An open-source library with
   command-line tools that detects a machine's hardware topology, including
@@ -23,7 +23,3 @@ lists the terms each image uses.
   XML, or JSON. It reports more details when run as root than when run as a
   normal user.
   [Ubuntu man page](https://manpages.ubuntu.com/manpages/noble/man1/lshw.1.html)
-- **`lstopo`**: The hwloc command that shows the topology of a machine, as a
-  drawing or as text. It can also export the topology to a file, such as an
-  XML file that other hwloc programs can load or a vector image.
-  [Ubuntu man page](https://manpages.ubuntu.com/manpages/noble/man1/lstopo.1.html)

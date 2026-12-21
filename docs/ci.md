@@ -1,5 +1,9 @@
 # CI and Build Internals
 
+How CI builds and tags the images: the resource-tracker binary they copy,
+their release tags, build tracking, CI runners, the vLLM source builds, and
+layer compression.
+
 ## resource-tracker
 
 Benchmark images and the

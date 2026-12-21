@@ -1,7 +1,8 @@
 # Glossary
 
-Terms specific to this image, alphabetized. Common terms (e.g. Redis, `nice`,
-`resource-tracker`) are defined in the
+Terms specific to the Redis image are listed here in alphabetical
+order.
+Common terms such as Redis, `nice`, and `resource-tracker` are defined in the
 [Spare Cores Glossary](https://docs.sparecores.com/glossary), which also lists
 the terms each image uses.
 

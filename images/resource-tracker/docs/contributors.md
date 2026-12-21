@@ -1,7 +1,8 @@
 # Contributor Guide
 
-How the Resource Tracker image is built, locally and in CI, and how to change
-its version.
+The Resource Tracker image is built locally and in CI, and its version can be
+changed. Its build files and steps show contributors how to perform those
+tasks.
 
 ## Build Files
 
@@ -60,13 +61,14 @@ value:
   [`Dockerfile`](../Dockerfile), which a build without `--build-arg` uses
 
 CI strips comments (`#...`) and whitespace from `RESOURCE_TRACKER_VERSION`
-before it uses the value. When the file is empty or missing, CI still passes
-`RESOURCE_TRACKER_VERSION=` to the build, which overrides the `Dockerfile`
-default with an empty string, so the download fails.
+before it uses the value.
 
 The CI build tracking reads the same file to install `resource-tracker` on
 the build runners, but strips only whitespace from it, so keep the file to the
-bare version, with no comment. See
+bare version, with no comment. The build job of every image runs this install
+step before its build. If the file is empty or missing, the step fails and CI
+builds no image. A missing file cannot be read. An empty one leaves the download
+URL with no version. See
 [CI Build Tracking](../../../docs/ci.md#ci-build-tracking).
 
 ## Local Build

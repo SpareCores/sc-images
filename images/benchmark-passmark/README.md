@@ -47,17 +47,17 @@ limitations are the following:
   build 1004, so a rebuild does not change the build; results recorded before
   2026 come from build 1002.
 - **[Default Test Settings](#settings):** This benchmark passes no test
-  duration or iteration options, so PassMark's defaults apply: in production
-  output, one iteration at the `Medium` test duration. This benchmark runs it
-  once, with no repetitions.
+  duration or iteration options, so PassMark's defaults apply; its output
+  records one iteration at the `Medium` test duration. This benchmark runs
+  PassMark once, with no repetitions.
 - **[Number of Test Processes](./docs/usage.md#results):** PassMark chooses
   how many test processes to run; this benchmark does not set it. On
   [`aws/a1.2xlarge`](https://sparecores.com/server/aws/a1.2xlarge) (8 vCPUs),
   PassMark ran eight processes
   ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/a1.2xlarge/0/passmark/stdout)).
-- **Exit Code:** The exit code is that of printing the results file, not
-  of PassMark. A run that writes no results file exits with an error, but a
-  failed PassMark run that still writes the file exits with code 0.
+- **Exit Code:** The exit code comes from printing the results file, not
+  from PassMark. A run that writes no results file exits with a non-zero code,
+  but a failed PassMark run that still writes the file exits with code 0.
 
 ## Usage
 
@@ -67,18 +67,13 @@ Run the image via Docker, and save the results file from stdout:
 docker run --rm --privileged ghcr.io/sparecores/benchmark-passmark:main > results.yml
 ```
 
-The harness runs PassMark at the highest scheduling priority
-(`nice -n -20`), which needs the `CAP_SYS_NICE` capability that `--privileged`
-grants. Production runs the container the same way and also sets host
-networking (`--network host`).
+See [Docker Options](./docs/usage.md#docker-options) for the recommended
+`docker run` option.
 
 The container entrypoint runs this benchmark under `resource-tracker`, which
-samples resource usage during the run. Its data is not published.
+samples resource usage during the run. The collected data is not published.
 
-The image is built for `amd64` and `arm64`. A run took about 3 minutes on
-`aws/a1.2xlarge`
-([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/a1.2xlarge/0/passmark/meta.json)).
-Production allows up to 1 hour, because PassMark can be slow on some servers.
+This image is built for both `amd64` and `arm64` processors.
 
 ### Settings
 
@@ -94,6 +89,10 @@ Mark in `Results.SUMM_CPU` and the Memory Mark in `Results.SUMM_ME`.
 See [Results](./docs/usage.md#results) for the file's top-level keys and the
 individual test results the Navigator publishes, with their units.
 
+The container returns this benchmark's exit code (`0` on success). An
+interrupted run (`docker stop`, Ctrl+C) returns `0` with partial or no output.
+The [Exit Code](#limitations) limitation explains what the code reflects.
+
 ### PassMark Version
 
 The image contains PassMark PerformanceTest for Linux 11.0 build `1004`, kept
@@ -102,11 +101,9 @@ Production results come from two builds, `1002` (until December 2025) and
 `1004` (since January 2026); check `Version.Build` in the output to see which
 build produced a result.
 
-We treat scores from these two builds as comparable. The
-[PerformanceTest version history](https://www.passmark.com/products/performancetest/history.php)
-lists no CPU or memory test changes in builds 1003 and 1004, but it covers
-PerformanceTest for Windows; PassMark publishes no version history for the
-Linux builds.
+We treat scores from these two builds as comparable. The Linux version
+history in PassMark's `readme.txt`, which both archives in [`pkgs/`](./pkgs)
+include, lists no CPU or memory test changes in builds 1003 and 1004.
 
 ## Workload
 
@@ -118,9 +115,9 @@ steps:
 2. Start `pt_linux` under `nice -n -20`, with the suites chosen by available
    memory:
    - 512 MiB or more: `pt_linux -r 3`, both the CPU and memory suites.
-   - Below 512 MiB: `pt_linux -r 1`, the CPU suite only. No cloud server has
-     less than 512 MiB of memory, so in practice production runs both
-     suites.
+   - Below 512 MiB: `pt_linux -r 1`, the CPU suite only. The check reads
+     available memory, not total memory, so a server with little free memory
+     runs the CPU suite only.
 3. Wait for PassMark to finish, then print its results file to stdout.
 
 The [`Dockerfile`](./Dockerfile) sets `TERM=xterm`, because PassMark expects a
@@ -130,6 +127,8 @@ directory.
 ## References
 
 This image's [Glossary](./docs/references.md) defines its own terms.
+
+See this image's [changelog](./CHANGELOG.md) for its history.
 
 ## Contributing
 

@@ -1,9 +1,9 @@
 # Glossary
 
-Terms specific to this image, alphabetized. Common terms (e.g. HTTPS, PyPI,
-SMT, zstd) are defined in the
-[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also
-lists the terms each image uses.
+Terms specific to the Legacy Benchmarks image are listed here in alphabetical
+order. Common terms such as HTTPS, PyPI, SMT, and `zstd` are defined in the
+[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also lists
+the terms each image uses.
 
 - **Geekbench Browser**: The online database of Geekbench results run by
   Primate Labs. The free version of Geekbench uploads every result there, where

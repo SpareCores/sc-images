@@ -60,69 +60,45 @@ image name. To print the CPU details as JSON, matching the
 `lscpu` production task:
 
 ```shell
-docker run --rm --privileged --network host ghcr.io/sparecores/hwinfo:main \
+docker run --rm --privileged ghcr.io/sparecores/hwinfo:main \
   bash -c 'lscpu -JB | jq'
 ```
 
 To print the hardware tree as JSON, as the `lshw` production task does:
 
 ```shell
-docker run --rm --privileged --network host ghcr.io/sparecores/hwinfo:main \
+docker run --rm --privileged ghcr.io/sparecores/hwinfo:main \
   lshw -json
 ```
 
 To print the hwloc topology as XML, as the `lstopo` production task does:
 
 ```shell
-docker run --rm --privileged --network host ghcr.io/sparecores/hwinfo:main \
+docker run --rm --privileged ghcr.io/sparecores/hwinfo:main \
   lstopo --of xml
 ```
 
-These commands use the same Docker options as production. This image reads no
-environment variables or configuration files of its own, and runs each command
-as root in `/`.
+This image reads no environment variables or configuration files of its own,
+and runs each command as root in `/`.
 
 This image is built for AMD64 and Arm64. Unlike the
 [benchmark images](../../README.md#benchmarks), it
 runs the command outside `resource-tracker`, so no resource usage is sampled.
 
-### Production Setup
+### Docker Options
 
-The Inspector runs each command as a separate task, with the following
-commands and timeouts:
+The image recommends the following `docker run` option:
 
-| Task | Command | Timeout |
-| ------ | --------- | --------- |
-| `lshw` | `lshw -json` | 5 min |
-| `lscpu` | `bash -c 'lscpu -JB \| jq'` | 5 min |
-| `lsblk` | `lsblk -O -Jdb` | 1 min |
-| `lsblk_discard` | `lsblk -DJdb` | 1 min |
-| `lsblk_topo` | `lsblk -tJdb` | 1 min |
-| `lstopo` | `lstopo --of xml` | 30s |
+- `--privileged`: gives the tools full access to the host's hardware details.
+  The examples above use it. Without the option, the tools can report fewer
+  hardware details.
 
-Production runs also differ from a plain `docker run` in the following ways:
+The Navigator has `lsblk`, `lsblk_discard`, `lsblk_topo`, and `lstopo` results
+for fewer server types than it has `lshw` and `lscpu` results for: production
+runs these four commands only on servers that another task has started.
 
-- **Docker Options:** Production runs every task with `--privileged` and host
-  networking (`--network host`), as the commands above do. A plain
-  `docker run` without these options runs unprivileged on Docker's default
-  network.
-- **Timeout:** Production stops each task after the timeout in the table. A
-  plain `docker run` sets no time limit. Production runs take a few seconds
-  per task.
-- **Servers:** Production runs the tasks on every server type, except those on
-  the blocklist in
-  [`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
-  in [`sc-crawler`](https://github.com/SpareCores/sc-crawler).
-- **Server Start:** The `lsblk`, `lsblk_discard`, `lsblk_topo`, and `lstopo`
-  tasks never start a server on their own; they run only when another task,
-  such as `lshw` or `lscpu`, has started the server. These four tasks have
-  results for fewer server types than `lshw` and `lscpu`.
-
-The commands and timeouts are in the six tasks above in
-[`inspector/tasks.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/tasks.py)
-in [`sc-inspector`](https://github.com/SpareCores/sc-inspector), and the
-default Docker options are in
-[`inspector/lib.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/lib.py).
+See [Under the hood](https://docs.sparecores.com/under-the-hood/) for how the
+Navigator runs the images.
 
 ### Outputs
 
@@ -183,3 +159,5 @@ This image's [Glossary](./docs/references.md) defines the terms of its own
 tools, such as `lshw`, hwloc, and LIKWID. The
 [Spare Cores Glossary](https://docs.sparecores.com/glossary) defines common
 terms, such as `lscpu`, `lsblk`, and util-linux.
+
+See this image's [changelog](./CHANGELOG.md) for its history.

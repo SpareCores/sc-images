@@ -19,8 +19,8 @@ The tools report the following:
 ## Purpose
 
 [Spare Cores Navigator](https://docs.sparecores.com/overview) publishes
-empirical performance measurements for more than 5,000 cloud server types. This
-image provides several of the Navigator's general-purpose measurements:
+empirical performance measurements for cloud server types. This image
+provides several of the Navigator's general-purpose measurements:
 OpenSSL speed, memory bandwidth, compression algorithms, and Geekbench scores.
 
 Each script is a separate production task that the Navigator's Inspector runs
@@ -86,21 +86,12 @@ docker run --rm --privileged ghcr.io/sparecores/benchmark:main geekbench.sh
 The `openssl.sh` and `bw_mem.sh` scripts run their tools at high priority with
 `nice -n -20`, which requires `--privileged`. Production also runs
 `compress.py` and `geekbench.sh` at high priority. See
-[Production Setup](./docs/usage.md#production-setup) before comparing
-results with the Navigator's.
+[Docker Options](./docs/usage.md#docker-options) before comparing results with
+those published by the Navigator.
 
 The `geekbench.sh` script does not upload results to the Geekbench Browser: it
 captures Geekbench's upload on a local HTTPS server inside the container. See
 [Upload Capture](./docs/geekbench.md#upload-capture) for how the capture works.
-
-In production, the median run takes the following time:
-
-- `openssl.sh`: \~4 minutes
-- `bw_mem.sh`: \~4 minutes
-- `geekbench.sh`: \~6 minutes
-- `compress.py`: \~11 minutes
-
-See [Run Duration](./docs/usage.md#run-duration) for the measured medians.
 
 ### Settings
 
@@ -129,6 +120,11 @@ Each script prints its results to stdout in its own format:
   report to stdout, and the full result document as JSON to stderr.
 
 Each link leads to the fields and units of that format.
+
+The container returns the script's exit code (`0` on success). An interrupted
+run (`docker stop`, Ctrl+C) leaves partial or no output and returns code `0`.
+The `geekbench.sh` exit code comes from a filter, not Geekbench; see
+[Upload Capture](./docs/geekbench.md#upload-capture).
 
 ## Workloads
 
@@ -164,6 +160,8 @@ affecting the scores:
 
 Production still runs the `x86_64` build with the Pro license, and the Arm
 preview build without a license.
+
+See this image's [changelog](./CHANGELOG.md) for its history.
 
 ## References
 

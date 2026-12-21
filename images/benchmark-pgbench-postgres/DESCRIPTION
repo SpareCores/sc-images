@@ -1,1 +1,1 @@
-PostgreSQL benchmark with pgbench that measures read-only transaction speed and latency on a local or remote server.
+Measures PostgreSQL read-only transaction speed and latency with pgbench, on a local or remote server.

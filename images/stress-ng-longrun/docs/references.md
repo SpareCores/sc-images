@@ -1,12 +1,11 @@
 # Glossary
 
-This page lists terms specific to this image in alphabetical order. The
-`stress-ng` manual defines terms it shares with this image, such as
-stress-ng bogo ops/s, in its
-[Glossary](../../stress-ng/docs/references.md). Common terms (e.g.
-CPU-credit throttling, shared-core) are defined in the
-[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also
-lists the terms each image uses.
+Terms specific to the stress-ng-longrun image are listed here in alphabetical
+order. The `stress-ng` manual defines shared terms such as stress-ng bogo
+ops/s in its [Glossary](../../stress-ng/docs/references.md). Common terms such
+as CPU-credit throttling and shared-core are defined in the
+[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also lists
+the terms each image uses.
 
 - **stress-ng bogo ops/s (real time)**: The stress-ng bogo ops/s for a run,
   measured over wall-clock (real) time and summed across all workers. This

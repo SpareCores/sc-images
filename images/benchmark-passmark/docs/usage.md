@@ -1,6 +1,8 @@
 # Usage
 
-The results the PassMark image prints, and the environment variables it reads.
+The PassMark image prints results and requires Docker options, but it reads no
+environment variables. Its output structure and Docker requirements show how
+to run the benchmark and interpret its results.
 
 ## Results
 
@@ -55,6 +57,20 @@ For example, on [`aws/a1.2xlarge`](https://sparecores.com/server/aws/a1.2xlarge)
 (8 vCPUs), `SUMM_CPU` is \~3170 and `SUMM_ME`
 is \~1418
 ([recorded output](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/a1.2xlarge/0/passmark/stdout)).
+
+<!-- embed -->
+[PassMark CPU of a1.2xlarge](https://sparecores.com/embed/server/aws/a1.2xlarge/passmark_cpu)
+
+## Docker Options
+
+The image recommends the following `docker run` option:
+
+- `--privileged` (or `--cap-add=SYS_NICE`): the harness starts PassMark with
+  `nice -n -20`, the highest scheduling priority. Without it, `nice`
+  prints `cannot set niceness` and PassMark runs at normal priority.
+
+To learn how the Navigator runs the images, see
+[Under the hood](https://docs.sparecores.com/under-the-hood/).
 
 ## Environment Variables
 

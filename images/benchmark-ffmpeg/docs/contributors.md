@@ -1,7 +1,8 @@
 # Contributor Guide
 
-How to test the FFmpeg image locally, and how its FFmpeg build, image metadata,
-and test media are set up.
+The FFmpeg image's contributor instructions cover local testing and how its
+FFmpeg build, image metadata, and test media are set up. These details help
+contributors check changes against the image's build and test setup.
 
 ## Local Development
 

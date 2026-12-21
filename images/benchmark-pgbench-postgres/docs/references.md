@@ -1,9 +1,9 @@
 # Glossary
 
-Terms specific to this image, alphabetized. Common terms (e.g. AWS, CV, I/O,
-SQL) are defined in the
-[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also
-lists the terms each image uses.
+Terms specific to the pgbench-postgres image are listed here in alphabetical
+order. Common terms such as AWS, CV, I/O, and SQL are defined in the
+[Spare Cores Glossary](https://docs.sparecores.com/glossary), which also lists
+the terms each image uses.
 
 - **BenchBase**: A framework that benchmarks SQL databases, the successor to
   OLTPBench. It runs workloads such as YCSB (Yahoo! Cloud Serving Benchmark)
@@ -39,13 +39,9 @@ lists the terms each image uses.
   [HammerDB](https://www.hammerdb.com/)
 - **Parallel Query**: A PostgreSQL feature that splits one query across several
   worker processes, for example to scan, join or aggregate a large table on
-  several CPU cores at once. The `max_parallel_workers_per_gather` setting limits
-  how many workers one part of a query can use.
+  several CPU cores at once. The `max_parallel_workers_per_gather` setting
+  limits how many workers one part of a query can use.
   [PostgreSQL docs](https://www.postgresql.org/docs/current/parallel-query.html)
-- **`pgtune`**: A web tool that suggests PostgreSQL settings, such as
-  `shared_buffers` and `work_mem`, from the memory, CPU count, storage type and
-  workload of a server. Its suggestions are a starting point for tuning rather
-  than an optimum. [pgtune](https://pgtune.leopard.in.ua/)
 - **PL/pgSQL** (PostgreSQL Procedural Language): The built-in procedural
   language of PostgreSQL, which adds variables, loops, conditionals and error
   handling to SQL. It is used to write functions, procedures and triggers that

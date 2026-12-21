@@ -1,5 +1,10 @@
 # Limitations
 
+The Storage benchmark's results apply to the disk tests it runs, not to every
+kind of storage performance. Its limitations cover what the image does not
+deliver, its disk scope, and constraints such as partial fills, destructive
+runs, and the time budget.
+
 ## Disclaimer: What This Benchmark Does *Not* Deliver
 
 ### Raw Block I/O
@@ -80,6 +85,6 @@ disks alone, but disks that are not in use are always overwritten. See
 
 ### Time Budget
 
-This benchmark targets an estimated 2400 seconds of tests. When the estimate
-exceeds that, it shortens tests and then drops low-priority ones to fit. See
-[Run Duration](./usage.md#run-duration) for the order.
+This benchmark targets an estimated 2,400 seconds of tests. When the estimate
+exceeds that budget, it shortens tests and then drops low-priority ones to fit.
+See [Run Duration](./usage.md#run-duration) for the order.

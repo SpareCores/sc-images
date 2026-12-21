@@ -1,7 +1,9 @@
 # OpenSSL Speed
 
-The `openssl.sh` script measures hash and cipher throughput with
-`openssl speed`, one algorithm at a time, across all logical CPUs.
+The `openssl.sh` script uses `openssl speed` to measure how quickly hash and
+cipher algorithms process data, one algorithm at a time across all logical
+CPUs. Its workload and output details help explain what the results cover and
+how to read them.
 
 ## Running the Script
 
@@ -9,10 +11,8 @@ The `openssl.sh` script measures hash and cipher throughput with
 docker run --rm --privileged ghcr.io/sparecores/benchmark:main openssl.sh
 ```
 
-In production, the median run takes \~3.8 minutes. See
-[Run Duration](./usage.md#run-duration) for how it was measured, and
-[Production Setup](./usage.md#production-setup) for how production runs differ
-from a plain `docker run`.
+See [Docker Options](./usage.md#docker-options) for the option the script
+needs.
 
 ## Workload
 

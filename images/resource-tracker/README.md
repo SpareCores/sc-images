@@ -27,15 +27,18 @@ The Spare Cores
 team uses it to check that each Navigator benchmark uses the CPU or GPU cores
 as intended.
 
-Each benchmark image copies the binary from this image's `main` tag (in CI,
-from `main-amd64` or `main-arm64`) when it is built, so every image built after
-a version change gets the version that this image pins. This image publishes no
+Each image that runs its workload under the binary copies the binary from this
+image at build time: from the `main` tag by default, and in CI from the
+per-architecture `main-amd64` or `main-arm64` tag, except `benchmark-ffmpeg`,
+which keeps `main`. Every image built after a version change gets the version
+that this image pins. This image publishes no
 version tags.
 
 ## Usage
 
 To build an image that runs its command under `resource-tracker`, as the
-benchmark images do, use a `Dockerfile` such as the following:
+[images that copy it](./docs/contributors.md#consumers) do, use a
+`Dockerfile` such as the following:
 
 ```dockerfile
 FROM ghcr.io/sparecores/resource-tracker:main AS resource_tracker
