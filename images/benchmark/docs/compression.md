@@ -1,8 +1,9 @@
 # Compression
 
-The `compress.py` script measures the compression ratio and speed of Python
-compression libraries, such as `gzip`, `zstd`, and `lz4`, on one text file,
-with one thread and with up to one thread per physical core.
+The `compress.py` script measures how much Python libraries such as `gzip`,
+`zstd`, and `lz4` shrink one text file and how quickly they do it. It runs with
+one thread and up to one thread per physical core; its workload and measurement
+details explain how the comparisons are made.
 
 ## Running the Script
 

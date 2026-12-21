@@ -1,8 +1,9 @@
 # Geekbench
 
 The `geekbench.sh` script runs Geekbench 6's Single-Core and Multi-Core suites
-with their default settings, and keeps the results inside the container
-instead of uploading them to the Geekbench Browser.
+with their default settings. It keeps results inside the container instead of
+uploading them to the Geekbench Browser, and its upload-capture and output
+details show how the results are handled.
 
 ## Running the Script
 

@@ -1,8 +1,9 @@
 # Memory Bandwidth
 
-The `bw_mem.sh` script measures memory read, write, and read-write bandwidth
-with LMbench's `bw_mem`, across all logical CPUs and over a range of buffer
-sizes.
+The `bw_mem.sh` script uses LMbench's `bw_mem` command to measure memory read,
+write, and read-write bandwidth across all logical CPUs and a range of buffer
+sizes. Its workload and output details show how the measurements run and how
+to interpret the results.
 
 Its successor, `sc-membench`, is covered in the [Modern Memory Bandwidth
 Benchmarks](https://sparecores.com/article/membench) article.

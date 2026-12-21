@@ -1,7 +1,9 @@
 # OpenSSL Speed
 
-The `openssl.sh` script measures hash and cipher throughput with
-`openssl speed`, one algorithm at a time, across all logical CPUs.
+The `openssl.sh` script uses `openssl speed` to measure how quickly hash and
+cipher algorithms process data, one algorithm at a time across all logical
+CPUs. Its workload and output details help explain what the results cover and
+how to read them.
 
 ## Running the Script
 
