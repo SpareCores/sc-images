@@ -300,6 +300,7 @@ class DownloadModelsTest(unittest.TestCase):
             tempfile.TemporaryDirectory() as source_dir,
             tempfile.TemporaryDirectory() as models_dir,
             mock.patch("shutil.disk_usage", return_value=SimpleNamespace(free=100 * 1024 * MB)),
+            mock.patch("multiprocessing.Manager", side_effect=AssertionError("not forked")),
         ):
             model = Path(source_dir) / "model.gguf"
             model.write_bytes(b"0" * MB)
