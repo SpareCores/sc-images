@@ -41,6 +41,6 @@ Documentation:
   - [ ] are left to a linked ticket (e.g. for the technical writer), which also names the sparecores.com articles to update
 - [ ] If docs changed: checked the changed pages on a locally built docs site, including their links, glossary tooltips and Navigator chart embeds
 - [ ] If the docs use a new common term: added it to `glossary.yaml` in an sc-docusaurus PR, linked in the description
-- [ ] If a claim in the docs isn't in the code (e.g. a maintainer's answer or production data): named its source in the description
+- [ ] If the docs add, change or remove a fact that this PR's code changes don't show: listed it in the description as was / now / source (a code line, a run's output or a maintainer's answer)
 - [ ] If the change is a product change (see `.agents/changelog.md`): updated `CHANGELOG.md` following `.agents/changelog.md`
 - [ ] If the design of an image with its own `CHANGELOG.md` changed: added the change or experiment there

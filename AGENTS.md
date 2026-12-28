@@ -71,6 +71,15 @@ servers, and the [docs site](https://docs.sparecores.com/images) publishes their
 ## Pull Requests
 
 - Open PRs as drafts, and never mark one ready for review.
+- One PR, one purpose, e.g. correcting the outdated docs of an image.
+- Change docs that are already on `main` only where what they describe changed, a
+  statement, link or command is wrong, something is missing without which a reader would
+  fail to run the image, lose data or misread its results, or a maintainer asked for that
+  specific change, not for a re-review.
+- Change only the lines this needs: no rewording and no rewrapping, even if a line ends up
+  short or long. Write new docs text with one sentence per line.
+- Rewording, or the same change across several images, first needs a maintainer's OK on one
+  finished page, and then a PR of its own.
 - Use `.github/pull_request_template.md` for the PR description. Leave the Summary for
   the author to write in their own words, and put your own text under Details, marked
   as AI-generated (e.g. "From AI:").
