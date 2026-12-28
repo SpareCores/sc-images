@@ -35,6 +35,9 @@ Improvements:
 
 Fixes:
 
+- `benchmark-llm`: downloads its models on Arm64 too, where llama.cpp build b13326 comes
+  with Python 3.14 and the run crashed at startup without `--no-download`; AMD64 results
+  and runs with `--no-download` are unchanged
 - `fetcher`: `hf download` (xet) no longer gets the Pod OOM-killed on large models: xet's
   concurrency is fixed at 32 with 256/128/512 MB buffers, `TOKIO_WORKER_THREADS=8` and
   `MALLOC_ARENA_MAX=2` (`hf_xet` pinned to 1.8.2); 0.5-0.7 GiB anonymous memory for any file size

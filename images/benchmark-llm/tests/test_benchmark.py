@@ -5,6 +5,7 @@ functions) or with a model list and fake `subprocess.run` and RAM, then look at 
 """
 
 import json
+import multiprocessing
 import subprocess
 import tempfile
 import threading
@@ -288,6 +289,25 @@ class DownloadModelsTest(unittest.TestCase):
     def test_too_large_for_memory_is_not_downloaded(self):
         with tempfile.TemporaryDirectory() as models_dir:
             self.assertEqual(self.download(models_dir, 35), [])  # 30 MB x 1.2 = 36 MB
+
+    def test_background_download_without_fork_as_the_default(self):
+        """Python 3.14 (the Arm64 image) starts processes with forkserver by default."""
+        self.addCleanup(
+            multiprocessing.set_start_method, multiprocessing.get_start_method(), force=True
+        )
+        multiprocessing.set_start_method("forkserver", force=True)
+        with (
+            tempfile.TemporaryDirectory() as source_dir,
+            tempfile.TemporaryDirectory() as models_dir,
+            mock.patch("shutil.disk_usage", return_value=SimpleNamespace(free=100 * 1024 * MB)),
+        ):
+            model = Path(source_dir) / "model.gguf"
+            model.write_bytes(b"0" * MB)
+            _, code, commands = run_script(
+                ["--model-urls", model.as_uri(), "--models-dir", models_dir, "--download-timeout", "10"]
+            )
+        self.assertIsNone(code)
+        self.assertTrue(commands)
 
 
 if __name__ == "__main__":

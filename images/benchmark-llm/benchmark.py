@@ -5,7 +5,7 @@ import re
 from argparse import ArgumentParser
 from functools import cache
 from logging import DEBUG, StreamHandler, basicConfig, getLogger
-from multiprocessing import Manager, Process
+from multiprocessing import get_context
 from os import chdir, environ, listdir, nice, path, rename, unlink
 from shutil import disk_usage
 from signal import SIGINT, SIGTERM, signal
@@ -356,7 +356,10 @@ def download_models_background(model_urls: list[str], models_dir: str, memory_mb
     Returns:
         tuple[Process, dict[str, Event], dict[str, tuple[float, float]]]: The background process, model download completion events, and (MB, seconds) of each downloaded file.
     """
-    manager = Manager()
+    # Python 3.14 no longer forks by default: a new process would run this whole script again, as it
+    # has no __main__ guard, and crash.
+    fork = get_context("fork")
+    manager = fork.Manager()
     model_events = manager.dict()
     download_stats = manager.dict()
 
@@ -365,7 +368,7 @@ def download_models_background(model_urls: list[str], models_dir: str, memory_mb
         model_events[model_name] = manager.Event()
 
     renice = 19
-    process = Process(
+    process = fork.Process(
         target=download_models,
         args=(model_urls, models_dir, memory_mb, model_events, download_stats, renice),
     )
