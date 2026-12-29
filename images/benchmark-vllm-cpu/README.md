@@ -34,9 +34,9 @@ The results of this image share the
 [limitations](../../vllm-common/README.md#limitations) of the vLLM benchmarks
 on CPUs. Note the following limitation of this image in addition:
 
-- **[No CPU Feature Check](#requirements-and-versions):** On AMD64, vLLM needs
-  at least AVX2, but this benchmark does not check for it. On a CPU without
-  AVX2, the vLLM server fails to start.
+- **[No CPU Feature Check](#requirements-and-versions):** On AMD64, vLLM
+  supports only CPUs with AVX2, but neither this benchmark nor vLLM checks for
+  it. To check a host, run `grep -o -m 1 avx2 /proc/cpuinfo`.
 
 ## Usage
 

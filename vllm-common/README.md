@@ -59,16 +59,16 @@ image:
 
 - **[Load Follows vCPU Count](./docs/workloads.md#load-settings):**
   Concurrency, GuideLLM workers, and the number of load stages scale with the
-  host's vCPU count, on GPUs too: not with the GPU count, GPU model, or GPU
-  memory. On CPUs, the vLLM batch limits scale with it as well.
+  host's vCPU count, on GPUs too. On GPUs, the maximum concurrency is also
+  multiplied by the number of model replicas. On CPUs, the vLLM batch limits scale
+  with the vCPU count as well.
 - **[Data Type Follows the CPU](./docs/workloads.md#data-type):** On CPUs,
   models run in bfloat16 on CPUs that support it, and in float32 on the
   others, so two server types can serve the same model in different data
   types.
 - **[vLLM Server Defaults on GPUs](./docs/workloads.md#load-settings):** On
-  GPUs, vLLM runs with its own batch limits and data type. The vLLM server
-  settings recorded in each line's `tuning` object are not passed to
-  `vllm serve`.
+  GPUs, vLLM runs with its own batch limits and data type, not with those
+  recorded in each line's `tuning` object.
 - **[One Thread per Physical Core](./docs/workloads.md#cpu-parallelism):** On
   CPUs, vLLM runs with one thread on each physical core, so it does not use
   the second SMT (Simultaneous Multithreading) thread of a core. The threads
@@ -91,6 +91,9 @@ image:
   on CPUs. The run still exits with code 0 as long as another model or
   workload wrote results. See also
   [GPU Memory Fit](./docs/workloads.md#gpu-memory-fit).
+- **[No Failed-Request Count](./docs/usage.md#output-fields):** The output does
+  not record how many requests failed, so a run with many failed requests looks
+  like any other.
 - **[One Host, Synthetic Prompts](./docs/workloads.md#guidellm-sweep):** The
   vLLM benchmarks measure serving latency and throughput on one host, with
   synthetic prompts of fixed lengths, sent by GuideLLM from the same container
@@ -121,9 +124,10 @@ gated models: they need an access token from an account that has accepted
 their licenses. Without one, the vLLM benchmarks skip them and run the other
 models.
 
-The models are cached in `/models`, a Docker volume; see
+The harness downloads the models to `/models`, a Docker volume, and deletes
+each one after its run; see
 [Hugging Face Access and Model Cache](./docs/usage.md#hugging-face-access-and-model-cache)
-to reuse them across runs.
+for the disk space a run needs.
 
 A run fits its models and workloads into a 2-hour time budget. Sample
 production runs took from 28 minutes to 1 hour 40 minutes; see
@@ -146,7 +150,8 @@ and their defaults:
 - `VLLM_CPU_DTYPE` overrides the data type on CPUs, which is `bfloat16` or
   `float32` by default, depending on the CPU.
 - `VLLM_GPU_MEMORY_UTILIZATION` sets the fraction of each GPU's memory that
-  vLLM may use (default: 3 GiB less than the smallest GPU's memory, at most 0.92).
+  vLLM may use (default: the fraction that leaves 3 GiB of the smallest GPU
+  free, between 0.5 and 0.92).
 - `--plan-only` prints the host's resources and whether each model fits in
   memory, as JSON, without starting vLLM.
 - `--version` prints the pinned versions, `vllm=0.27.1 guidellm=0.7.3`, and
@@ -199,8 +204,8 @@ messages of skipped models.
 
 Resource usage is recorded with `resource-tracker`, which
 [streams it](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
-to the [Spare Cores Sentinel](https://sentinel.sparecores.com/) platform for
-the Spare Cores team's own monitoring. The resource usage is not published.
+to the [Spare Cores Sentinel](https://sentinel.sparecores.com/) platform only
+when `SENTINEL_API_TOKEN` is set, as in production. It is not published.
 
 ## Workloads
 
