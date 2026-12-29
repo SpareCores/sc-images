@@ -4,7 +4,7 @@ This benchmark measures single-stream LLM inference with `llama-bench` from
 llama.cpp. It downloads six 4-bit quantized models, ranging from 135 million
 to 70 billion parameters, and tests them from smallest to largest. It uses
 NVIDIA GPUs when the CUDA (Compute Unified Device Architecture) build of
-llama.cpp starts successfully; otherwise, it runs on the CPU.
+llama.cpp finds a CUDA device; otherwise, it runs on the CPU.
 
 This benchmark reports speed in tokens per second for two tasks, prompt
 processing and text generation, each at several token counts. It prints one
@@ -71,10 +71,11 @@ docker run --rm ghcr.io/sparecores/benchmark-llm:main > results.jsonl
 ```
 
 The image downloads the models from Hugging Face while it runs, so it needs
-network access and up to \~58 GB of free disk space for all six models. It
-caches them in `/models`, a Docker volume. See
+network access. To run all six models, have at least 80 GiB of free disk space
+after pulling the image: this benchmark skips the models that do not fit on the
+disk, and still exits with code 0. It also deletes the models; see
 [Model Downloads and Disk Space](./docs/usage.md#model-downloads-and-disk-space)
-to reuse downloaded models.
+before mounting a directory on `/models`.
 
 To run on NVIDIA GPUs, the host needs the NVIDIA driver and the
 NVIDIA Container Toolkit. Pass the GPUs to the container. Only the AMD64
@@ -84,18 +85,18 @@ variant of `:main` includes the CUDA build:
 docker run --rm --gpus all ghcr.io/sparecores/benchmark-llm:main > results.jsonl
 ```
 
-If the CUDA build cannot start inside the container, for example on a
+If the CUDA build finds no CUDA device in the container, for example on a
 non-NVIDIA GPU or with NVIDIA driver issues, this benchmark falls back to the
 CPU build. The fallback does not replace the host requirements above. See
 [GPU Run](./docs/usage.md#gpu-run) for how it picks the build and the GPU
 layers.
 
-Production runs the container privileged, with host networking, and with
-the GPUs passed on GPU servers. A plain `docker run` uses neither privileged
-mode nor host networking. See [Production Setup](./docs/usage.md#production-setup)
-before you compare your results with the Navigator's.
+The Navigator's scores of the six default models come from llama.cpp build
+`b4753`. To compare with them, use the `:llama-b4753` tag instead of `:main`, whose
+newer build gives different results; see
+[Fixed Models and Build](./docs/limitations.md#fixed-models-and-build).
 
-Sample production runs took about 18 to 32 minutes. Run time depends on
+Sample production runs took about 18 to 31 minutes. Run time depends on
 the download speed, on the server's speed, and on how many models and token
 counts fit in their timeouts. See [Run Duration](./docs/usage.md#run-duration)
 for the timeouts.
@@ -110,7 +111,9 @@ defaults:
   Universal File) model files, separated by spaces and ordered from smallest to
   largest. A model split into several files is given by the URL of its first
   file (`-00001-of-00003.gguf`).
-- `--models-dir` sets the download and cache directory (default: `/models`).
+- `--models-dir` sets the download directory (default: `/models`). This
+  benchmark deletes every `.gguf` and `.part` file in it on exit, unless
+  `--keep-models` is passed.
 - `--benchmark-timeout-scale` multiplies every per-scenario timeout by an
   integer (default: 1).
 - `--download-timeout` sets the maximum wait for each model download
@@ -121,7 +124,7 @@ defaults:
 ### Results
 
 The process prints JSON Lines to stdout: one line per model, task, and token
-count, written as each measurement finishes. Logs go to stderr. The main fields
+count, in the order the measurements finish. Logs go to stderr. The main fields
 of each line are the following:
 
 - `samples_ts` lists the speeds of the five repetitions in tokens per second,
@@ -131,8 +134,9 @@ of each line are the following:
   `n_prompt: 0` and `n_gen` tokens.
 - `model_filename`, `model_size` (in bytes), and `model_n_params` identify the
   model.
-- `backends` is `CUDA` or `CPU`, and `n_gpu_layers` is the number of model
-  layers offloaded to the GPUs. The `gpu_info`, `cpu_info`, and `n_threads`
+- `n_gpu_layers` is the number of model layers requested on the GPUs: 999 means
+  all layers. With 0 layers, only prompts of 32 or more tokens used the GPU, or
+  nothing if `gpu_info` is empty. The `gpu_info`, `cpu_info`, and `n_threads`
   fields describe the hardware used.
 - `samples_ns` gives the time of each repetition in nanoseconds, and
   `avg_ns` their average.
@@ -148,12 +152,12 @@ tokens at 7.71 tokens/s
 
 The process exits with code 0 even when it skipped models or token counts (with
 `--no-download`, see the [options](./docs/usage.md#options) for exit codes 3 to 5), so
-check which lines are present, and the reasons logged to stderr. On `SIGINT` or
-`SIGTERM`, it exits with code 128 plus the signal number. Resource usage is
+check which lines are present, and the reasons logged to stderr.
+Resource usage is
 recorded with `resource-tracker`, which
 [streams it](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
-to the [Spare Cores Sentinel](https://sentinel.sparecores.com/) platform for
-the team's own monitoring. It is not published.
+to the [Spare Cores Sentinel](https://sentinel.sparecores.com/) platform only
+when `SENTINEL_API_TOKEN` is set, as in production. It is not published.
 
 ## Workloads
 
@@ -188,8 +192,8 @@ response, but not for batch processing long inputs. In experiments across
 several cloud server types, speed usually increased with token count up to
 1,024 tokens, so early stops begin at that size.
 
-In production, speed and download time limit how many models a server
-completes. On an AWS
+When all six models run in one container, speed and download time limit how many
+models a server completes. On an AWS
 [`c7g.large`](https://sparecores.com/server/aws/c7g.large),
 the 7B model timed out on its first scenario
 ([recorded log](https://github.com/SpareCores/sc-inspector-data/blob/0fb49e72ead66078c2ea01d11b2c2229b73f3632/data/aws/c7g.large/0/llm/stderr)),

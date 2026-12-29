@@ -97,6 +97,14 @@ Fixes:
 
 ## November 2026
 
+Improvements:
+
+- `benchmark-llm`, `benchmark-vllm-cpu`, `benchmark-vllm-cpu-avx2`,
+  `benchmark-vllm-gpu`: each model is deleted from the models directory after its run,
+  and a model is skipped when it would leave less than 20 GB of free disk space;
+  `benchmark-llm` also deletes every `.gguf` and `.part` file in `--models-dir` on
+  exit, including files that were there before the run (#47)
+
 Fixes:
 
 - `stress-ng-longrun`: stress-ng 0.17.08 built from source on Debian instead of the

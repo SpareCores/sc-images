@@ -1,7 +1,7 @@
 # Usage
 
 How to run the llama.cpp image on CPUs and GPUs, the disk space its models
-need, how long a run takes, how production runs it, and its options.
+need, how long a run takes, and its options.
 
 ## CPU Run
 
@@ -39,8 +39,8 @@ Only the AMD64 variant of `:main` includes the CUDA build. At startup,
 build. If it succeeds and lists a CUDA device, this benchmark uses the CUDA build.
 If it fails or lists none, for example on a non-NVIDIA GPU, without GPUs or with
 NVIDIA driver issues, this benchmark uses the CPU build. This fallback runs inside the container, so it does not
-replace the host requirements above. The choice is logged to stderr, and each
-output line records it in `backends` (`CUDA` or `CPU`).
+replace the host requirements above. The choice is logged to stderr, and
+`gpu_info` in each output line is empty if no GPU was found.
 
 With the CUDA build, this benchmark then finds how many layers of each model
 fit on the GPUs; see [GPU Layers](./workloads.md#gpu-layers).
@@ -55,8 +55,15 @@ background while the benchmark measures models that have already finished
 downloading. Each file is first saved as `<file>.part` and renamed when the
 download completes.
 
-The `/models` folder is a Docker volume, so a plain run downloads the models
-again each time. To reuse them across runs, mount a host directory on it:
+This benchmark deletes each model after measuring it, so every run downloads the
+models again.
+
+> [!CAUTION]
+> On exit, this benchmark deletes every `.gguf` and `.part` file in
+> `--models-dir`, even those that were there before the run, unless
+> `--keep-models` is passed. Do not mount a directory with files to keep.
+
+To put the downloads on another disk, mount an empty host directory on `/models`:
 
 ```bash
 docker run --rm -v "$PWD/models:/models" ghcr.io/sparecores/benchmark-llm:main > results.jsonl
@@ -64,11 +71,10 @@ docker run --rm -v "$PWD/models:/models" ghcr.io/sparecores/benchmark-llm:main >
 
 Together, the six default models take \~58 GB, the largest \~42 GB. Before each
 download, this benchmark reads the file size from Hugging Face and skips the
-model if the free space is less than the file size plus 10%. The check reads
-the free space of the container's root filesystem (`/`), not of
-`--models-dir`, so with a separately mounted models directory, it does not
-reflect that directory's free space. Check the free space of the mounted
-directory yourself.
+model if the free space in `--models-dir` is less than (file size × 1.1) + 20 GiB.
+Earlier models can still be on the disk at that point, so have at least 80 GiB
+free after pulling the image to run all six. With less than about 20 GiB free, it skips every model and
+exits with code 0 and no results.
 
 The `--download-timeout` option (default: 900s) limits the wait for each
 model. Once at least one download has finished, this benchmark also estimates
@@ -87,9 +93,10 @@ other parts from the file name, in the same repository and revision. It
 downloads every part (or, with `--no-download`, requires every part in
 `--models-dir`, otherwise exit with code 4), passes the first part to `llama-bench`,
 which loads the others from the same directory, and deletes every part when the model
-is done (unless `--keep-models`). The disk space check, the download estimate and the
+is done (unless `--keep-models`). The download estimate and the
 [timeouts](./workloads.md#timeouts-and-early-stops) use the sum of the sizes of all
-parts, because the first part alone is only a few MB.
+parts, because the first part alone is only a few MB. The disk space check counts
+only the parts not yet in `--models-dir`.
 
 ### Memory Check
 
@@ -118,9 +125,6 @@ that the model was skipped for memory, not that it failed.
 If the size of a file cannot be read (the HEAD request fails after 30 seconds or has no
 `Content-Length`), this benchmark cannot check the memory or the disk: it does not
 download that model, and skips it as not downloaded.
-
-On `SIGINT` or `SIGTERM`, this benchmark deletes the incomplete `.part` files
-and exits with code 128 plus the signal number.
 
 ## Run Duration
 
@@ -154,34 +158,6 @@ multiplies every measurement's timeout without changing the `llama-bench`
 options. Such a run can then measure models and token counts that a default
 run skips.
 
-## Production Setup
-
-The Navigator's Inspector
-([`sc-inspector`](https://github.com/SpareCores/sc-inspector)) runs this image
-on every server type except those on the
-[`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
-blocklist, with the following settings:
-
-| Setting | Production | Plain `docker run` |
-| --- | --- | --- |
-| Privileges | Privileged | Not privileged |
-| Networking | Host networking | Docker's default bridge network |
-| GPUs | All GPUs, as with `--gpus all`. If that run fails or times out, it is retried without GPUs. | None, unless `--gpus` is passed |
-| Overall timeout | 1.5 hours | None, only per-measurement and download timeouts |
-| Memory minimum | Skips servers with less than 1 GiB | None |
-| Options | None, so the default models and timeouts | As passed |
-
-To reproduce the container settings above, run the following command on a
-server with GPUs. Omit `--gpus all` on a server without GPUs:
-
-```bash
-docker run --rm --privileged --network host --gpus all ghcr.io/sparecores/benchmark-llm:main > results.jsonl
-```
-
-We investigate failed production runs, manually or semi-automatically, and
-then run them again. Until then, a server type's latest result in
-`sc-inspector-data` can be a failed or partial run.
-
 ## Options
 
 Pass the following options after the image name. This benchmark has no
@@ -191,10 +167,10 @@ output fields.
 | Option | Meaning | Default |
 | --- | --- | --- |
 | `--model-urls` | URLs of GGUF (GGML Universal File) model files to download and measure, in order, separated by spaces after one flag. For a [split model](#split-models) (`-00001-of-00003.gguf`), the URL of its first part. A URL must not have a query string or fragment. Order them from smallest to largest: a model that fails its first measurement stops the run. | The six [default models](./workloads.md#models) |
-| `--models-dir` | Directory to download and cache the models in. | `/models` |
+| `--models-dir` | Directory to download the models to. Every `.gguf` and `.part` file in it is deleted on exit, unless `--keep-models` is passed. | `/models` |
 | `--benchmark-timeout-scale` | Integer that multiplies every measurement's timeout. | `1` |
-| `--download-timeout` | Maximum wait for each model download in seconds. This benchmark also gives up a model when its remaining download, at the average speed of the earlier downloads, would take longer. | `900` |
-| `--no-download` | Do not download: the model files must already exist in `--models-dir` (an external fetcher provides them), otherwise exit with code 4. A failed first measurement exits with code 3 instead of 0, and a model that does not fit in RAM + VRAM (see [Memory Check](#memory-check)) with code 5, so the caller can skip the remaining models. | Off |
+| `--download-timeout` | Maximum wait for each model download in seconds. This benchmark also stops the run, skipping that model and all later ones, when the remaining download, at the average speed of the earlier downloads, would take longer. | `900` |
+| `--no-download` | Do not download: the model files must already exist in `--models-dir` (an external fetcher provides them), otherwise exit with code 4. Use it with `--keep-models`, or this benchmark deletes the files. A failed first measurement exits with code 3 instead of 0, and a model that does not fit in RAM + VRAM (see [Memory Check](#memory-check)) with code 5, so the caller can skip the remaining models. | Off |
 | `--keep-models` | Do not delete the model files when done. | Off |
 | `--version` | Print the llama.cpp commit hash and exit; `unknown` if it cannot be read. | Off |
 

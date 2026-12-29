@@ -15,10 +15,12 @@ Each run of the [harness](../benchmark.py) goes through the following steps:
    in `--models-dir` are reused. A model that does not fit in RAM + VRAM is
    not downloaded (see [Memory Check](./usage.md#memory-check)), and a split
    model is downloaded as all of its files (see [Split Models](./usage.md#split-models)).
-3. For each model, in list order, it waits for the model's download, finds the
+3. For each model, in list order, it waits for the model's download, reads the
+   model once into the page cache, finds the
    number of [GPU layers](#gpu-layers) (CUDA build only), and then runs
    [prompt processing](#prompt-processing) and
    [text generation](#text-generation), each over increasing token counts.
+   It then deletes the model, unless `--keep-models` is passed.
 
 Each measurement of one model, task, and token count runs as a separate
 `llama-bench` process, one at a time, so that it can have its own timeout. A
@@ -76,8 +78,8 @@ Every `llama-bench` measurement uses the following settings, set in
 
 With the CUDA build, this benchmark sets how many model layers to offload to
 the GPUs (`-ngl`) before it measures each model. It tries 999, 40, 24, and 12,
-in this order. For each value, it runs `llama-bench` with one repetition, one
-thread, and a fixed timeout of 120 seconds, and uses the first value whose run
+in this order. For each value, it runs `llama-bench` with one repetition
+and a timeout of `120 + model_GiB / 0.25` seconds, and uses the first value whose run
 succeeds. If none succeeds, or with the CPU build, it uses 0. The value is
 recorded as `n_gpu_layers`.
 
@@ -87,7 +89,7 @@ Before the GPU layer probe and the measurements of a model, this benchmark reads
 all of the model's files once, in 16 MiB chunks, so they are in the page cache and
 the timeouts below measure computing, not a cold disk (for example, a file that a
 fetcher wrote under a memory limit is not cached). This warm-up has its own
-timeout of the model size at 25 MB/s, at least 120 seconds. If it times out or a
+timeout of the model size at 25 MiB/s, at least 120 seconds. If it times out or a
 read fails, this benchmark logs a warning and continues with the timeouts below.
 
 Each measurement's timeout in seconds depends on the model size, the token
