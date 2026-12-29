@@ -56,5 +56,6 @@ The `bw_mem.sh` script prints one line per successful run,
   prints as `0.016384`.
 - `<bandwidth>` is the total MB/s across all processes.
 
-A size that fails or prints unexpected output is skipped without an error, so
-a run can have fewer than 33 lines.
+A size that fails or prints no result is skipped without an error, so a run can
+have fewer than 33 lines. Any other output of the tool, such as a warning from
+`nice` without `--privileged`, is printed on the same line as the result.

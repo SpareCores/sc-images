@@ -23,7 +23,9 @@ docker run --rm --privileged ghcr.io/sparecores/virtualization:main \
 ```
 
 The check reports on the machine whose kernel runs the container. The check
-needs `--privileged`. This image keeps the `/bin/bash` default command of
+needs `--privileged`: without it, the container has no `/dev/kvm`, so the result
+is `false` even on a server that supports KVM.
+This image keeps the `/bin/bash` default command of
 `ubuntu:24.04`, so pass the script path,
 [`/usr/local/bin/check_virt.sh`](./check_virt.sh), after the image name. The
 script reads no environment variables, options, or arguments.

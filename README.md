@@ -42,7 +42,9 @@ Some images need the following extra Docker options:
   and for the images that raise their priority with `nice -n -20`:
   `benchmark`, `benchmark-passmark`, `benchmark-pgbench-postgres`,
   `benchmark-postgres-server`, `benchmark-redis`, and `benchmark-web`. Without
-  it, the `nice` images run at normal priority.
+  it, the `nice` images run at normal priority, and `benchmark-web` also needs
+  `--ulimit nofile=1048576` to start. The narrower `--cap-add=SYS_NICE` is enough
+  to raise the priority.
 - **Production conditions:** k8s-inspector runs the benchmark Pods privileged,
   with host networking (`benchmark-redis` and `benchmark-web` use their own Pod
   network namespace instead, because the host's netfilter rules slow loopback
@@ -57,7 +59,9 @@ Some images need the following extra Docker options:
 
 Benchmark images run their workload under
 [`resource-tracker`](https://github.com/SpareCores/resource-tracker-rs), which
-samples CPU, memory, disk, network, and GPU usage once per second.
+samples CPU, memory, disk, network, and GPU usage once per second. An interrupted
+run (`docker stop`, Ctrl+C) exits with code 0, with partial or no output, because
+`resource-tracker` receives the signal.
 
 ## Images
 

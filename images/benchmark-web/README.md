@@ -88,7 +88,8 @@ docker run --rm --privileged ghcr.io/sparecores/benchmark-web:main
 The harness runs `binserve` and `wrk` at the highest scheduling priority
 (`nice -n -20`), which needs the `CAP_SYS_NICE` capability that `--privileged`
 grants. Without it, they run at normal priority. The harness also raises its
-open-file limit to 1,048,576 before starting them.
+open-file limit to 1,048,576 before starting them; without `--privileged`, add
+`--ulimit nofile=1048576`, or it can stop at startup with a `ValueError`.
 
 Production (k8s-inspector) runs the container the same way, but in its own Pod
 network namespace instead of the host's: with host networking, every loopback

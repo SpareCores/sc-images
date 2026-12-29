@@ -54,7 +54,7 @@ application performance. The main limitations are the following:
   upstream defaults apply. The bandwidth test cases use a 512 MiB copy buffer,
   four untimed warmup copies before the timed copies, and the median of three
   iterations per measurement. The two latency test cases always use a 2 MiB
-  buffer and one timed pass, whatever the options. The image adds no warmup or
+  buffer and one measurement, whatever the options. The image adds no warmup or
   repetitions of its own. See also [Workload](#workload).
 - **Host Driver:** The host provides the NVIDIA driver, so its version varies
   between runs. The image fixes only the `nvbandwidth` version and the CUDA
@@ -240,8 +240,9 @@ measured. It checks the copied data after each copy and sets CPU affinity
 automatically.
 
 The latency test cases instead follow a chain of pointers through a 2 MiB
-buffer, so each read waits for the one before it. They time one million such
-reads in one pass, without warmup, and report the average time per read. The
+buffer, so each read waits for the one before it. They split one million such
+reads across the SMs of the GPU, time each SM's share separately, without warmup,
+and report the average time per read. The
 `-b`, `-i`, and `-m` options do not apply to them.
 
 ## Design History

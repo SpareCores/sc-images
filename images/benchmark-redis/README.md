@@ -120,7 +120,8 @@ The Navigator publishes the following three scores for each pipeline depth:
 - **Redis server+client speed:** `rps` in operations per second.
 - **Redis server (extrapolated) speed:** `rps` × (CPU time of servers and
   clients / CPU time of servers), in operations per second.
-- **Redis latency:** `latency` in milliseconds; lower is better.
+- **Redis latency:** `latency` in milliseconds; lower is better. It is measured
+  during the throughput run, so do not compare servers by it alone.
 
 Each score carries a note with the server and client CPU seconds. Production
 records the Redis version from `redis-server -v`. The `memtier_benchmark` tool
@@ -138,7 +139,7 @@ servers run until the container exits.
 For each pipeline depth (1, 4, 16, 64, 256, and 512), in this order, the
 harness runs the following steps:
 
-1. Flush every server with `redis-cli flushall`, retrying up to 10 times,
+1. Flush every server with `redis-cli flushall`, trying up to 10 times,
    1 second apart, until all servers answer. This is also the only wait for
    the servers to start.
 2. Record the CPU times of the servers and the clients' running totals.

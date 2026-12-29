@@ -178,8 +178,9 @@ do not show the separate effects of load time and time of day.
 
 ## Design History
 
-This image pins `stress-ng` 0.17.08 through the tag of its base image,
-`ghcr.io/colinianking/stress-ng`, in its [`Dockerfile`](./Dockerfile). The
+This image pins `stress-ng` 0.17.08: its [`Dockerfile`](./Dockerfile) builds it
+from source on Debian, because `resource-tracker` cannot start in the Alpine-based
+`ghcr.io/colinianking/stress-ng` image of that version. The
 `stress-ng` image used 0.17.08 until its update to 0.20.01 (see the
 `stress-ng` [changelog](../stress-ng/CHANGELOG.md#stressor-suite-and-stress-ng-02001)).
 The completed production runs from 2024 used this version, and we keep it so
