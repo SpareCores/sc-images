@@ -9,8 +9,19 @@ Leave `SC_DB_HOST` empty to automatically start a local PostgreSQL server inside
 the Docker container:
 
 ```bash
-docker run --rm ghcr.io/sparecores/benchmark-pgbench-postgres:main
+docker run --rm \
+  --security-opt seccomp=unconfined \
+  --ulimit nofile=1048576 \
+  --ulimit memlock=-1 \
+  ghcr.io/sparecores/benchmark-pgbench-postgres:main
 ```
+
+The server uses `io_uring`, which Docker's default seccomp profile blocks, and
+which needs the higher `nofile` limit. Without these two options, the server does
+not start, and the run fails after 120 seconds with
+`TimeoutError: local postgres did not become ready`. The cause is in
+`/tmp/pg-server.log` inside the container; drop `--rm` to keep it. The `memlock`
+option is only recommended.
 
 **Note:** Docker `--memory`, `--cpus`, and `--cpuset-cpus` limits do not change
 the tuning. With `--memory`, PostgreSQL is still sized for the host's memory and
@@ -205,8 +216,7 @@ privileged with the following settings:
 
 In standalone mode, the harness itself starts `postgres` under `nice -n -20`.
 The higher priority takes effect only when the container has `CAP_SYS_NICE`, as
-under `--privileged`; with a plain `docker run`, the server runs at normal
-priority.
+under `--privileged`; without it, the server runs at normal priority.
 
 ### Topology
 
@@ -227,8 +237,8 @@ region.
 | `SC_DB_PASSWORD` | Database password. | `postgres` |
 | `SC_DB_NAME` | Admin database used for setup and settings queries. | `postgres` |
 | `SC_PGBENCH_DB` | Database used by this benchmark; its contents are dropped and recreated. | `pgbench` |
-| `SC_DB_SSLMODE` | SSL (Secure Sockets Layer) mode for the dataset restore, `pg_dump`, and the connection that drops and recreates the benchmark database. The `pgbench` tool and the setup queries do not use it. | `prefer` |
-| `SC_CPU_SCALE` | `pgbench_ro` transaction work multiplier. | `1` |
+| `SC_DB_SSLMODE` | SSL (Secure Sockets Layer) mode for the dataset restore, `pg_dump`, and the connection that drops and recreates the benchmark database. The `pgbench` tool and the setup queries do not use it; set `PGSSLMODE` for them. | `prefer` |
+| `SC_CPU_SCALE` | `pgbench_ro` transaction work multiplier; a whole number. | `1` |
 | `SC_SCALEFACTORS` | Comma-separated `pgbench_tpcb` scale factors. | Unset |
 | `SC_SCALEFACTOR` | `pgbench_tpcb` scale factor when `SC_SCALEFACTORS` is unset or empty. | `65` |
 | `SC_PROFILE_VUS` | Comma-separated `pgbench_ro` concurrency points. For `pgbench_tpcb`, it only sets the default `SC_PROFILE_MAX_CLIENTS`. | Derived from database vCPUs |

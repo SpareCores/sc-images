@@ -59,7 +59,9 @@ application throughput. The main limitations are:
   reads can influence the score.
 - **[Engine Tuning](./docs/usage.md#standalone-mode):** When `SC_DB_HOST` is
   unset, the image starts PostgreSQL locally and tunes it with `pgtune`. A
-  remote `SC_DB_HOST` target is not tuned by this benchmark. See also
+  remote `SC_DB_HOST` target is not tuned, apart from the
+  [workload settings](./docs/usage.md#workload-settings) on the benchmark
+  database. See also
   [Engine Configuration](./docs/limitations.md#engine-configuration) for why
   managed engines are left untuned.
 
@@ -71,17 +73,22 @@ application throughput. The main limitations are:
 ## Usage
 
 Run the image via Docker. Without `SC_DB_HOST`, it starts a local PostgreSQL 18
-server in the container (standalone mode):
+server in the container (standalone mode), which needs the `seccomp` and `nofile`
+options below to start:
 
 ```bash
-docker run --rm ghcr.io/sparecores/benchmark-pgbench-postgres:main
+docker run --rm \
+  --security-opt seccomp=unconfined \
+  --ulimit nofile=1048576 \
+  --ulimit memlock=-1 \
+  ghcr.io/sparecores/benchmark-pgbench-postgres:main
 ```
 
 Do not limit memory with `--memory`: the local server is tuned for the host's
 full memory. See [Standalone Mode](./docs/usage.md#standalone-mode).
 
 Production runs the container privileged, which lets the harness start
-`postgres` at a higher priority (`nice -n -20`); with a plain `docker run`, it
+`postgres` at a higher priority (`nice -n -20`); otherwise, it
 runs at normal priority. See [Production
 Setup](./docs/usage.md#production-setup) before comparing scores with the
 Navigator's.
@@ -109,12 +116,13 @@ all options and defaults:
   remote connection; leave `SC_DB_PORT` and `SC_DB_USER` unset in standalone
   mode. `SC_DB_SSLMODE` sets the SSL (Secure Sockets Layer) mode for the
   dataset restore and dump connections and for the connection that drops and
-  recreates the benchmark database. It does not set the mode for `pgbench`.
+  recreates the benchmark database. To set the mode for `pgbench` too, pass
+  `PGSSLMODE` with the same value.
 - `SC_DB_VCPUS` sets the database vCPU count used to derive concurrency points
   and local server settings in standalone mode. For remote targets, set it to
   the database server's vCPU count. The default is the client host's logical
   CPU count.
-- `SC_CPU_SCALE` changes `pgbench_ro` transaction work.
+- `SC_CPU_SCALE` changes `pgbench_ro` transaction work; it must be a whole number.
 - `SC_RUN_SECONDS`, `SC_WARMUP_SECONDS`, and `SC_SETTLE_SECONDS` control
   measurement and warmup timing.
 
@@ -134,12 +142,14 @@ the run. The JSON object's main fields are the following:
 - Each `profile[]` entry is one concurrency measurement. The `concurrency` field
   is the client count, and `jobs` is the worker count. For `pgbench_ro`,
   [`benchmark.py`](./benchmark.py) derives four fixed points from the database
-  vCPU count (`V`): `1`, `V/2` (rounded down), `V`, and `2·V`. It caps worker
+  vCPU count (`V`): `1`, `V/2` (rounded down), `V`, and `2·V`. Below 4 vCPUs, some
+  of them coincide and are measured once. It caps `pgbench_ro` worker
   jobs at 32. For how `pgbench_tpcb` picks its client counts, see
   [`pgbench_tpcb`](./docs/workloads.md#pgbench_tpcb).
 - `latency_ms` contains sampled p50, p95, and p99 (50th, 95th, and 99th
   percentile) latency, plus the average, in milliseconds. The harness samples
-  1% of transaction latency logs.
+  1% of transaction latency logs. A `profile[]` entry without samples has no
+  `latency_ms`.
 - `schema_gib` (`0.17`) in `pgbench_ro` output is a legacy constant, not the
   dataset size; the restored database is about 303 MiB.
 

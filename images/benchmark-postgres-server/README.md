@@ -8,7 +8,7 @@ added; the image starts the server with `nice -n -20` and default settings.
 The image measures nothing itself.
 
 This image reports no results: its container log holds only the PostgreSQL
-server log. The
+server log. Spare Cores does not use this image at the moment. The
 [PostgreSQL (pgbench) manual](../benchmark-pgbench-postgres/README.md)
 describes how the benchmark runs `pgbench` against this server in remote mode
 and how to read its results. This page covers only how to run the server.
@@ -33,8 +33,8 @@ Without `--privileged`, the server runs at normal priority.
 Once the server accepts connections, run the benchmark in
 [remote mode](../benchmark-pgbench-postgres/docs/usage.md#remote-mode) against
 it from the same machine or another one, and save its JSON result. The
-benchmark does not wait for the server to accept connections, so check the
-server log with `docker logs postgres-server` first:
+benchmark does not wait for the server to accept connections, so wait until
+`docker logs postgres-server` shows `PostgreSQL init process complete`, then run:
 
 ```bash
 docker run --rm \
@@ -78,7 +78,8 @@ per setting after the image name.
 The benchmark drops the concurrency points above the server's
 `max_connections` minus 50. Its highest default point is twice the vCPU
 count, so set `max_connections` to at least (2 × vCPU count) + 50 to keep all
-points.
+points. It drops them without a message; the `max_connections_client_cap` field
+of its result shows the limit.
 
 PostgreSQL's default `max_connections` of 100 leaves room for 50 clients. The
 benchmark therefore drops every point above 50: the highest point on servers
@@ -100,11 +101,10 @@ The container log holds the PostgreSQL server log. Read it with
 `docker logs postgres-server`.
 
 The `resource-tracker` tool samples the server's resource usage, such as CPU,
-memory, disk, and network, once per second. In production runs, the Spare
-Cores team
+memory, disk, and network, once per second. It
 [streams these samples](https://sparecores.com/article/resource-tracker-rs#streaming-to-sentinel)
-to the [Spare Cores Sentinel](https://sentinel.sparecores.com/) platform for
-its own monitoring. This resource usage is not published.
+to the [Spare Cores Sentinel](https://sentinel.sparecores.com/) platform only
+when `SENTINEL_API_TOKEN` is set.
 
 ## Differences from the Upstream Image
 
