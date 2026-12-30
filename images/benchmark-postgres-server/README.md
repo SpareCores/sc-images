@@ -34,7 +34,7 @@ Once the server accepts connections, run the benchmark in
 [remote mode](../benchmark-pgbench-postgres/docs/usage.md#remote-mode) against
 it from the same machine or another one, and save its JSON result. The
 benchmark does not wait for the server to accept connections, so wait until
-`docker logs postgres-server` shows `PostgreSQL init process complete`, then run:
+`docker exec postgres-server pg_isready -h localhost` prints `accepting connections`, then run:
 
 ```bash
 docker run --rm \

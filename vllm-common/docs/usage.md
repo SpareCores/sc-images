@@ -48,7 +48,7 @@ The harness downloads the models to `/models`, the Hugging Face
 cache that the images set (`HF_HOME` and `HUGGINGFACE_HUB_CACHE`).
 
 > [!CAUTION]
-> After each model's run, the harness deletes that model from `/models`, even
+> By default, the harness deletes each model from `/models` after its run, even
 > if it was there before the run. Do not mount an existing Hugging Face cache.
 
 To put the downloads on another disk, mount an empty host directory there with
