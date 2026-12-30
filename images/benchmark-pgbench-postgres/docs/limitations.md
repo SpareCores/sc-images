@@ -146,8 +146,8 @@ Logging) records.
 
 ### CPU-Heavy Transactions
 
-Each transaction takes about 70 to 100 ms of server work per connection. With 1
-to 5 ms of RTT against roughly 100 ms of server work, network time stays a small
+At one client, a transaction takes about 200 to 600 ms on most server types, with
+a median of about 400 ms. With 1 to 5 ms of RTT, network time stays a small
 fraction of each transaction and cannot dominate. Experiments showed that
 lightweight read-only transactions are sensitive to network delay, so the
 default workload uses a heavier cached transaction; see [Latency and

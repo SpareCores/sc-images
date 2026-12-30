@@ -35,8 +35,10 @@ test if a disk is mounted, used as swap, or held again. The `fio` tool also runs
 
 The mount checks read the host's mount table from `/proc/1/mountinfo` and
 unmount through `nsenter` in the host's mount namespace. Both need
-`--pid=host`. This benchmark does not check if it runs in the host's PID
-(Process Identifier) namespace.
+`--pid=host`. Without it, the container sees only its own mount table, and disks
+in use on the host may look free. This benchmark therefore refuses to run in a
+Docker container without the host's PID (Process Identifier) namespace, and exits
+with a non-zero code. Set `SC_STORAGE_ALLOW_NO_HOST_PID=1` to run anyway, with a warning.
 
 Note that `SC_STORAGE_UMOUNT=0` does not protect the disks that step 2 marks
 `read_write`: this benchmark always writes to them. There is no setting for a
@@ -203,7 +205,8 @@ The `health` field has one entry per disk, with the following fields:
   identification, before the run
 - `delta`: for NVMe drives, the change in counters over the run, such as
   `bytes_read`, `bytes_written`, `media_errors`, and `controller_busy_time`,
-  plus `percent_used_after`, `avail_spare_after`, and `critical_warning_after`
+  plus `percent_used_after`, `avail_spare_after`, and `critical_warning_after`;
+  `null` for other disks and when `nvme smart-log` fails
 
 Health data is best effort. Virtual disks often refuse these queries; a failed
 query is recorded as `{"error": "..."}` and does not fail the run.
@@ -238,6 +241,7 @@ the following reasons:
 | `SC_STORAGE_BUDGET_S` | Target for the estimated total test time in seconds. | `2400` |
 | `SC_STORAGE_UMOUNT` | `0` keeps every mounted disk read-only instead of unmounting it. | `1` |
 | `SC_STORAGE_PURGE` | `0` skips the discard before the fill. | `1` |
+| `SC_STORAGE_ALLOW_NO_HOST_PID` | `1` runs with a warning in a container without `--pid=host`, instead of refusing to run; see [Disk Safety](#disk-safety). | `0` |
 
 An empty value uses the default. The `SC_STORAGE_UMOUNT` and `SC_STORAGE_PURGE`
 settings are off only when set to exactly `0`.

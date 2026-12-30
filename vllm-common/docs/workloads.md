@@ -74,6 +74,8 @@ The following rules skip models or stop the run early:
 
 - If a model does not fit in memory, it is skipped, and the run continues with
   the next model.
+- If a model's weights plus 20 GB do not fit in the free space of `/models`,
+  it is skipped, and the run continues with the next model.
 - If a model's server fails its health check, the run stops, and no larger
   model is tried.
 - If a model's highest mean output throughput is above 0 but below 1 token per
@@ -121,8 +123,9 @@ of 6: one synchronous, one throughput, and four constant-rate stages
 ## Load Settings
 
 By default (`BENCHMARK_VLLM_AUTOCONFIG=1`), the harness uses the host's vCPU
-count (`v`) to set the GuideLLM load for both CPU and GPU runs. It does not
-derive the load from GPU count, model, or memory. Set
+count (`v`) to set the GuideLLM load for both CPU and GPU runs. On GPUs, it
+also multiplies the maximum concurrency by the number of model replicas; see
+[GPU Parallelism](#gpu-parallelism). Set
 `BENCHMARK_VLLM_VCPUS` to use a different vCPU count. Each output line's
 `tuning` object records the settings below. See
 [Environment Variables](./usage.md#environment-variables) to override them.

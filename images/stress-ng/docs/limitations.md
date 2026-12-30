@@ -58,7 +58,8 @@ The following stressors are `null` in some or all production runs:
 - `ipsec-mb` has been `null` in every successful production run so far.
 - `tsc`, `usersyscall`, and `x86syscall` are x86-only. On Arm servers,
   `stress-ng` still lists them, so they run and return `null`.
-- `l1cache`, `vm`, `zlib`, and `cpu` were `null` in a few production runs.
+- `vdso` was `null` in most production runs on Arm servers, and `atomic`,
+  `l1cache`, `vm`, `zlib`, and `cpu` in a few production runs.
 
 Because these stressors are still listed, `meta.stressor_count` counts them.
 Check each entry for `null` instead of relying on the count.

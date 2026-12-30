@@ -42,7 +42,9 @@ Some images need the following extra Docker options:
   and for the images that raise their priority with `nice -n -20`:
   `benchmark`, `benchmark-passmark`, `benchmark-pgbench-postgres`,
   `benchmark-postgres-server`, `benchmark-redis`, and `benchmark-web`. Without
-  it, the `nice` images run at normal priority.
+  it, the `nice` images run at normal priority, and `benchmark-web` also needs
+  `--ulimit nofile=1048576` to start. The narrower `--cap-add=SYS_NICE` is enough
+  to raise the priority.
 - **Production conditions:** k8s-inspector runs the benchmark Pods privileged,
   with host networking (`benchmark-redis` and `benchmark-web` use their own Pod
   network namespace instead, because the host's netfilter rules slow loopback
@@ -57,7 +59,9 @@ Some images need the following extra Docker options:
 
 Benchmark images run their workload under
 [`resource-tracker`](https://github.com/SpareCores/resource-tracker-rs), which
-samples CPU, memory, disk, network, and GPU usage once per second.
+samples CPU, memory, disk, network, and GPU usage once per second. An interrupted
+run (`docker stop`, Ctrl+C) exits with code 0, with partial or no output, because
+`resource-tracker` receives the signal.
 
 ## Images
 
@@ -71,7 +75,7 @@ read its output.
 | ----- | ----------- | ---- |
 | [`benchmark`](images/benchmark) | General CPU, memory, and compression benchmarks, including Geekbench 6, OpenSSL, and LMbench. | [Docs](https://docs.sparecores.com/images/benchmark/) |
 | [`benchmark-ffmpeg`](images/benchmark-ffmpeg) | Measures FFmpeg video and audio transcoding speed on CPUs and NVIDIA GPUs. | [Docs](https://docs.sparecores.com/images/benchmark-ffmpeg/) |
-| [`benchmark-llm`](images/benchmark-llm) | Measures low-concurrency LLM inference speed with llama.cpp on CPUs and NVIDIA GPUs. | [Docs](https://docs.sparecores.com/images/benchmark-llm/) |
+| [`benchmark-llm`](images/benchmark-llm) | Measures single-stream LLM inference speed with llama.cpp on CPUs and NVIDIA GPUs. | [Docs](https://docs.sparecores.com/images/benchmark-llm/) |
 | [`benchmark-passmark`](images/benchmark-passmark) | Measures CPU and memory performance with PassMark PerformanceTest. | [Docs](https://docs.sparecores.com/images/benchmark-passmark/) |
 | [`benchmark-pgbench-postgres`](images/benchmark-pgbench-postgres) | PostgreSQL benchmark with pgbench that measures read-only transaction speed and latency on a local or remote server. | [Docs](https://docs.sparecores.com/images/benchmark-pgbench-postgres/) |
 | [`benchmark-redis`](images/benchmark-redis) | Measures Redis throughput and latency with memtier_benchmark, one server and client pair per CPU. | [Docs](https://docs.sparecores.com/images/benchmark-redis/) |

@@ -48,3 +48,5 @@ docker run --rm benchmark-llm --version
 Changing `LLAMA_CPP_BUILD` or the default models makes new results
 incomparable with the published ones, which would need a rerun on every server
 type; see [Fixed Models and Build](./limitations.md#fixed-models-and-build).
+Change the `TAG` file in the same commit, or CI publishes the new image under the
+old release tag; see [Release Tags](../../../docs/ci.md#release-tags).

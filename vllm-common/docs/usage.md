@@ -44,9 +44,15 @@ it logs `metadata lookup failed for <model_id>`, skips the model unless
 `BENCHMARK_VLLM_ALLOW_ESTIMATED_METADATA` is set, and continues with the next
 model.
 
-The harness keeps the models it downloads in `/models`, the Hugging Face
-cache that the images set (`HF_HOME` and `HUGGINGFACE_HUB_CACHE`). To keep the
-models on another disk, mount a host directory there with `-v`, such as:
+The harness downloads the models to `/models`, the Hugging Face
+cache that the images set (`HF_HOME` and `HUGGINGFACE_HUB_CACHE`).
+
+> [!CAUTION]
+> By default, the harness deletes each model from `/models` after its run, even
+> if it was there before the run. Do not mount an existing Hugging Face cache.
+
+To put the downloads on another disk, mount an empty host directory there with
+`-v`:
 
 ```bash
 docker run --rm --shm-size=4g -e HF_TOKEN -v "$PWD/models:/models" ghcr.io/sparecores/benchmark-vllm-cpu:main > results.jsonl 2> results.log
@@ -124,7 +130,7 @@ GPU runs, or read differently on each:
 | `omp_threads_bind` | The CPUs of each vLLM worker, separated by vertical bars, such as `0-15\|16-31\|32-46` for three workers | `null` |
 | `gpu_count` | 0 | The number of GPUs |
 | `gpu_model`, `total_vram_gb` | Describe GPU runs; ignore them | The name of the first GPU, and the memory of all GPUs together in GiB |
-| `tuning` | The GuideLLM load and the vLLM server settings, passed to `vllm serve`; see [Load Settings](./workloads.md#load-settings) | The GuideLLM load; the vLLM server settings are computed but not passed to `vllm serve` |
+| `tuning` | The GuideLLM load and the vLLM server settings, passed to `vllm serve`; see [Load Settings](./workloads.md#load-settings) | The GuideLLM load and the vLLM server settings; see [On GPUs](./workloads.md#on-gpus) |
 
 The following fields read the same in both modes:
 
@@ -163,7 +169,7 @@ The harness exits with one of the following codes:
   - The `guidellm` command is missing.
   - No model could run, for example because none fits in memory.
   - No JSON line was written.
-  - On GPUs, every visible GPU has a compute capability below 8.0; see
+  - On GPUs, any visible GPU has a compute capability below 8.0; see
     [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md).
   - With `BENCHMARK_VLLM_KEEP_MODELS=1`, the server of a model did not become
     healthy. The caller records the failure of that model and runs the next
@@ -180,11 +186,23 @@ in stderr:
 - `metadata lookup failed for <model_id>`: the model's Hugging Face metadata
   could not be read; see
   [Hugging Face Access and Model Cache](#hugging-face-access-and-model-cache).
-- `Skipping <model> workload=<name> — insufficient KV cache headroom`: on
-  CPUs, the workload's key-value cache did not fit in memory; see
-  [CPU Memory Fit](./workloads.md#cpu-memory-fit).
+- `Skipping <model> — insufficient memory`: the model does not fit in the
+  memory of each NUMA node or each GPU, or its metadata could not be read; see
+  [CPU Memory Fit](./workloads.md#cpu-memory-fit) and
+  [GPU Memory Fit](./workloads.md#gpu-memory-fit).
+- `Skipping <model> — insufficient disk space`: the model's weights plus 20 GB
+  do not fit in the free space of `/models`.
+- `Server failed to become healthy for <model>; stopping ladder`: the model's
+  server did not start, and no larger model runs.
+- `Skipping <model> workload=<name> — insufficient KV cache headroom`: the
+  workload's key-value cache did not fit in memory, or, on GPUs, a
+  `BENCHMARK_VLLM_GPU_TP` or `BENCHMARK_VLLM_GPU_DP` override needs more GPUs
+  than the host has.
 - `Overall timeout reached`: the run reached its 2-hour stop, and the
   remaining models did not run; see [Time Budget](./workloads.md#time-budget).
+
+The stderr of each vLLM server is saved to `/tmp/vllm-serve-*.log` in the
+container. To read it after a run, start the container without `--rm`.
 
 ## Production Setup
 

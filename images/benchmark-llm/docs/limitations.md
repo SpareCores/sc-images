@@ -28,9 +28,10 @@ Every run of an image tag uses the same llama.cpp build and 4-bit quantized
 models. `:llama-b4753` uses build `b4753` (commit `51f311e0`) and is frozen; it ran
 the six default models, widely used LLMs from 135 million to 70 billion parameters,
 whose quantized versions need much less memory and load faster. `:llama-b13326`
-(also `:main`) uses build `b13326` (commit `0da2b846c`), which runs newer
-architectures such as the mixture-of-experts models Gemma 4 26B-A4B and Qwen4
-35B-A3B. See [Models](./workloads.md#models) for the default list.
+(also `:main`) uses build `b13326` (commit `0da2b846c`) and the same default models;
+with `--model-urls`, it also runs newer architectures, such as the
+mixture-of-experts models Gemma 4 26B-A4B and Qwen4 35B-A3B. See
+[Models](./workloads.md#models) for the default list.
 
 Other quantization levels and llama.cpp builds are not covered. Results of the two
 builds are not comparable: `b13326` is faster on the same model, especially at
@@ -43,15 +44,14 @@ results of such a run are not comparable with the Navigator's.
 ### CPU or GPU Results
 
 On AMD64, this benchmark first tries the CUDA (Compute Unified Device
-Architecture) build of llama.cpp, and falls back to the CPU build if it cannot
-start, for example on a non-NVIDIA GPU or with NVIDIA driver issues. Production
-also retries a failed GPU run without GPUs. See
-[GPU Run](./usage.md#gpu-run) and
-[Production Setup](./usage.md#production-setup).
+Architecture) build of llama.cpp, and falls back to the CPU build if it finds no
+CUDA device, for example on a non-NVIDIA GPU or with NVIDIA driver issues. See
+[GPU Run](./usage.md#gpu-run).
 
 The Navigator publishes the score measured on a server type, without marking
-whether it came from the GPU or the CPU. Each output line records it in
-`backends` (`CUDA` or `CPU`), but this field is not published.
+whether it came from the GPU or the CPU. In the output lines,
+`gpu_info` is empty if only the CPU was used, but this field is not published. With a GPU
+and `n_gpu_layers` 0, only prompts of 32 or more tokens used the GPU.
 
 ### GPU Coverage
 
@@ -108,18 +108,18 @@ has scores for the smaller models only.
 
 ### Cold Disk Reads
 
-The measurement timeouts assume that a model loads at 250 MB/s. A model file that
+The measurement timeouts assume that a model loads at 0.25 GiB/s. A model file that
 is not in the page cache, for example one that a fetcher wrote under a memory limit
 on a node with a slow disk, can load slower and time out the first measurement. To
 avoid this, this benchmark first reads every file of a model once (see
 [Timeouts and Early Stops](./workloads.md#timeouts-and-early-stops)). On a disk
-slower than 25 MB/s, that read can still time out, and the first measurements can
+slower than 25 MiB/s, that read can still time out, and the first measurements can
 too.
 
 ### Downloads and Disk Space
 
 The models are downloaded from Hugging Face during the run, not built into the
-image, so download speed affects which models a run reaches. In production, an
+image, so download speed affects which models a run reaches. For example, an
 AWS
 [`c9g.48xlarge`](https://sparecores.com/server/aws/c9g.48xlarge)
 downloaded at 25.7 MiB/s and gave up the 70B model, whose
@@ -131,6 +131,6 @@ stop at the 14B model.
 <!-- embed -->
 [LLM Prompt Processing of c9g.48xlarge](https://sparecores.com/embed/server/aws/c9g.48xlarge/llm_prompt)
 
-Together, the six default models take \~58 GB of disk space. This benchmark
-checks the free space of the container's root filesystem, not of `--models-dir`;
-see [Model Downloads and Disk Space](./usage.md#model-downloads-and-disk-space).
+Together, the six default models take \~58 GB of disk space, but this benchmark
+needs more free space to download them all; see
+[Model Downloads and Disk Space](./usage.md#model-downloads-and-disk-space).

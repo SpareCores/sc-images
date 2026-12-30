@@ -110,8 +110,9 @@ This benchmark runs the following workloads:
   stressors in seven categories, each with one worker and then one worker per
   CPU.
 - **[CPU Scaling Loop](./docs/workloads.md#cpu-scaling-loop):** The `cpu` stressor
-  with the stress-ng div16 method runs for 10 seconds at each worker count from
-  1 up to the CPU count, with [`count.awk`](./count.awk) picking the counts.
+  with the stress-ng div16 method runs for 10 seconds at worker counts from 1 up to
+  the CPU count, picked by [`count.awk`](./count.awk): all of them up to 32 CPUs,
+  and a subset above.
 
 For more information on stressor categories and run order, see
 [Workloads](./docs/workloads.md).

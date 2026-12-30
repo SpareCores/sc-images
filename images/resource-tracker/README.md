@@ -28,7 +28,7 @@ team uses it to check that each Navigator benchmark uses the CPU or GPU cores
 as intended.
 
 Each benchmark image copies the binary from this image's `main` tag (in CI,
-from `main-amd64` or `main-arm64`) when it is built, so every image built after
+mostly from `main-amd64` or `main-arm64`) when it is built, so every image built after
 a version change gets the version that this image pins. This image publishes no
 version tags.
 

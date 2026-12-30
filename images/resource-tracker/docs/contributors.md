@@ -60,13 +60,12 @@ value:
   [`Dockerfile`](../Dockerfile), which a build without `--build-arg` uses
 
 CI strips comments (`#...`) and whitespace from `RESOURCE_TRACKER_VERSION`
-before it uses the value. When the file is empty or missing, CI still passes
-`RESOURCE_TRACKER_VERSION=` to the build, which overrides the `Dockerfile`
-default with an empty string, so the download fails.
+before it uses the value.
 
 The CI build tracking reads the same file to install `resource-tracker` on
 the build runners, but strips only whitespace from it, so keep the file to the
-bare version, with no comment. See
+bare version, with no comment. When the file is empty or missing, this step fails,
+and CI builds no image. See
 [CI Build Tracking](../../../docs/ci.md#ci-build-tracking).
 
 ## Local Build
