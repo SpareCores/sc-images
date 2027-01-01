@@ -79,21 +79,24 @@ In `bash` and other `sh`-compatible shells, the backslashes keep the host shell
 from expanding the `$` signs; the shell in the container evaluates them.
 The `nice -n -20` command needs `--privileged`. Without `--privileged`, remove
 `nice -n -20` from the command, and the loop runs at normal priority. The loop
-runs no network workload, so `--network host`, which production sets with its
-other Docker options, is optional.
+runs no network workload, so `--network host`, which matches the host
+networking of production, is optional.
 
 ### Production Setup
 
 The Navigator's
-[Inspector](https://github.com/SpareCores/sc-inspector) runs the loop above as
+[Inspector](https://github.com/SpareCores/k8s-inspector) runs the loop above as
 its `stressnglongrun` task, defined in
-[`inspector/tasks.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/tasks.py).
-It uses `--privileged` and `--network host` and runs the loop under
-`nice -n -20`. The Inspector runs no other benchmark in parallel with this
-one and stops a run that lasts longer than 26 hours. Full production runs took
-about 24 hours. Production retries failed runs, so a server type's latest
-result can be a failed or partial run. For example, the latest `cax11`
-attempts (2026-09-29 and 2026-10-23) ended early.
+[`tasks.yaml`](https://github.com/SpareCores/k8s-inspector/blob/main/controller/k8s_inspector/catalogue/tasks.yaml).
+It runs the container in a Kubernetes Pod, privileged and with host networking,
+and the loop under `nice -n -20`. The Inspector runs no other benchmark in
+parallel with this one and stops a run that lasts longer than 26 hours. Full
+production runs took about 24 hours. Production automatically retries runs that
+could not start or were cut short, such as by a lost server, but not runs that
+failed or timed out. A failed run does not replace a completed one, but without
+a completed run, a server type's result can be a failed or partial run. For
+example, the `cax11` result is a run that could not start on 2026-11-21, before
+production retried such runs.
 
 Production runs this benchmark on only the following server types:
 
@@ -134,7 +137,7 @@ section holds the following main fields of the `cpu` stressor:
 
 The image does not extract a time series from the YAML reports; it leaves
 that to the caller. The Navigator's Inspector extracts the time series with its
-[`parse.stressnglongrun`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/parse.py)
+[`parse_stressnglongrun`](https://github.com/SpareCores/k8s-inspector/blob/main/controller/k8s_inspector/render.py)
 parser. The parser writes one line per sample to
 [`parsed.csv`](https://github.com/SpareCores/sc-inspector-data/blob/main/data/aws/c7g.large/0/stressnglongrun/parsed.csv),
 which has no header. Each line holds the sample's end time, `wall-clock-time`,
@@ -155,7 +158,7 @@ of that run.
 ## Workload
 
 The loop of the `stressnglongrun` task in
-[`inspector/tasks.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/tasks.py)
+[`tasks.yaml`](https://github.com/SpareCores/k8s-inspector/blob/main/controller/k8s_inspector/catalogue/tasks.yaml)
 runs 1,440 samples, one per minute. Each sample runs the `cpu`
 stressor with the div16 method (`--cpu-method div16`) and one worker per
 logical CPU available to the container (`nproc`), then waits until the start of

@@ -42,7 +42,7 @@ The value must be a valid Docker tag, must not be `main`, start with `main-` or
 ### When to Change TAG
 
 Change the value only when the image's benchmark results would change, e.g. a new
-vLLM version, so that sc-inspector can keep running (and results stay comparable
+vLLM version, so that k8s-inspector can keep running (and results stay comparable
 with) the frozen image. Do not change it for fixes and changes that leave the results
 alone; they reach `:<TAG>` through `main`.
 
@@ -109,8 +109,8 @@ to [Sentinel](https://sentinel.sparecores.com) when the repo secret
 Secrets). Without the token, tracking runs locally only and Sentinel upload is
 skipped.
 
-Job metadata (mirrors [sc-inspector](https://github.com/SpareCores/sc-inspector)
-benchmark runs):
+Job metadata (mirrors the benchmark runs of the earlier
+[sc-inspector](https://github.com/SpareCores/sc-inspector)):
 
 | Variable | CI default |
 |----------|------------|
@@ -238,8 +238,8 @@ runners.
 ## Layer Compression
 
 Published images use **zstd** layer compression (`oci-mediatypes=true`,
-`force-compression=true`) so pulls on sc-inspector VMs decompress faster than
-gzip (Docker's default). Requires Docker Engine ≥ 23.0 on pull clients.
+`force-compression=true`) so pulls on k8s-inspector nodes decompress faster than
+gzip (Docker's default). Pulls with Docker require Docker Engine ≥ 23.0.
 Implemented in [`build-push-image.sh`](../.github/scripts/build-push-image.sh);
 override with `BUILD_COMPRESSION=gzip` to revert to the legacy format.
 
