@@ -189,36 +189,36 @@ in stderr:
 ## Production Setup
 
 The [Inspector](https://docs.sparecores.com/overview#how-it-works) of
-Spare Cores Navigator runs one task, `vllm`, for the three vLLM images, on
-every server type except those on the
+Spare Cores Navigator runs one task per model, such as `vllm__smol_135m`, with
+one of the three vLLM images, on every server type except those on the
 [`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
-blocklist. The blocklist also excludes server types with less than 2 GiB of
-memory from this task. The task uses the following settings:
+blocklist. The blocklist also excludes server types with less than 8 GiB of
+memory or fewer than 2 vCPUs from these tasks. The tasks use the following
+settings:
 
 | Setting | Production | Plain `docker run` |
 | --- | --- | --- |
-| Image | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md) first, then [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md), then [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md). The GPU image is skipped on servers without GPUs or with every GPU below compute capability 8.0, and `benchmark-vllm-cpu-avx2` on Arm64. Each image first runs `--probe-only`, for at most 18 minutes, and the first that exits with code 0 runs the full benchmark, with no fallback after that. | Only the image passed to `docker run`, with no `--probe-only` step first and no fallback to another image |
+| Image | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md) first, then [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md), then [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md). The GPU image is skipped on servers without GPUs or with every GPU below compute capability 8.0, and `benchmark-vllm-cpu-avx2` on Arm64. Each image first runs `--probe-only`, for at most 18 minutes, and the first that exits with code 0 runs all the models, with no fallback after that. | Only the image passed to `docker run`, with no `--probe-only` step first and no fallback to another image |
 | GPUs | All GPUs | As passed with `--gpus` |
 | Shared memory | 4 GiB | 64 MiB, unless `--shm-size` is passed |
 | Privileges | Privileged | Not privileged, unless `--privileged` is passed |
 | Networking | Host networking | Docker's default bridge network, unless `--network host` is passed |
-| Memory limit | 85% of the host's available memory, with swap disabled and a swappiness of 0 | None, unless `--memory` is passed, and swap as the host allows |
-| Environment | The host's `HF_TOKEN` and the `resource-tracker` settings | As passed with `-e`, such as `-e HF_TOKEN`, without the `resource-tracker` settings |
-| Overall timeout | 3 hours | None, only the harness's own 2-hour budget |
+| Memory limit | 85% of the memory available to containers, minus up to 1.5 GiB while models are still being downloaded, on servers without swap | None, unless `--memory` is passed, and swap as the host allows |
+| Environment | An `HF_TOKEN` and the `resource-tracker` settings | As passed with `-e`, such as `-e HF_TOKEN`, without the `resource-tracker` settings |
+| Timeout | 30 to 90 minutes per model | None, only the harness's own 2-hour budget |
 | Other tasks | Not run in parallel with other benchmarks | Whatever else runs on the host at the same time |
 
-To reproduce the memory limit, pass `--memory=<limit> --memory-swap=<limit>
---memory-swappiness=0`, with `<limit>` set to 85% of the host's available
-memory; the same value for `--memory-swap` disables swap. Production reads
-the memory that Linux reports as available, the `available` column of
-`free -g` in GiB. Write the limit with a unit: for example, with 40 GiB
+To get close to the memory limit of production, pass `--memory=<limit>
+--memory-swap=<limit>`, with `<limit>` set to 85% of the host's available
+memory, the `available` column of `free -g` in GiB; the same value for
+`--memory-swap` disables swap. Write the limit with a unit: for example, with 40 GiB
 available, pass `--memory=34g --memory-swap=34g`.
 
-Production stores the results of all three images under the task name `vllm`,
-in the `data/<vendor>/<server>/<variant>/vllm/` folder of
+Production stores the results of each model under its task name, whichever image
+ran it, in the `data/<vendor>/<server>/<variant>/vllm__<model>/` folders of
 [`sc-inspector-data`](https://github.com/SpareCores/sc-inspector-data), where
-`<variant>` is a numbered folder, `0` for most server types. The task tries the
-fastest image first, so the result of a server type comes from the fastest
+`<variant>` is a numbered folder, `0` for most server types. The fastest image is
+tried first, so the result of a server type comes from the fastest
 image that runs on it.
 
 We investigate failed production runs, manually or semi-automatically, and

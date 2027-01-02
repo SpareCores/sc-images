@@ -92,11 +92,12 @@ It runs the container in a Kubernetes Pod, privileged and with host networking,
 and the loop under `nice -n -20`. The Inspector runs no other benchmark in
 parallel with this one and stops a run that lasts longer than 26 hours. Full
 production runs took about 24 hours. Production automatically retries runs that
-could not start or were cut short, such as by a lost server, but not runs that
-failed or timed out. A failed run does not replace a completed one, but without
-a completed run, a server type's result can be a failed or partial run. For
-example, the `cax11` result is a run that could not start on 2026-11-21, before
-production retried such runs.
+could not start or were cut short, such as by a lost server, until the third
+attempt in a row, but not runs that failed or timed out. A failed run does not
+replace a completed one, but without a completed run, a server type's result can
+be a failed or partial run. For example, the `cax11` result is a run from
+2026-11-21 that could not start. At that time, such runs were recorded as failed,
+so it is not retried until the task changes.
 
 Production runs this benchmark on only the following server types:
 
