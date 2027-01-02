@@ -3,7 +3,7 @@
 Spare Cores container images collect details about cloud server hardware and
 benchmark server performance for the
 [Spare Cores Navigator](https://docs.sparecores.com/overview). The Navigator's
-[Inspector](https://github.com/SpareCores/sc-inspector) runs these images on
+[Inspector](https://github.com/SpareCores/k8s-inspector) runs these images on
 cloud servers and publishes the results in the Navigator, which lists more
 than 5,000 cloud server types.
 
@@ -26,8 +26,8 @@ For example, run `benchmark` with a script such as `openssl.sh`. The
 
 Other images need extra parameters, such as environment variables or Docker
 options. See the production commands and parameters in
-[`inspector/tasks.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/tasks.py)
-in the `sc-inspector` repository. Where an image has docs, its main page
+[`tasks.yaml`](https://github.com/SpareCores/k8s-inspector/blob/main/controller/k8s_inspector/catalogue/tasks.yaml)
+in the `k8s-inspector` repository. Where an image has docs, its main page
 lists its settings, its output, and any extra Docker options it needs;
 otherwise, see its `Dockerfile`.
 

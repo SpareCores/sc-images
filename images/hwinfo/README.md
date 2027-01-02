@@ -78,9 +78,9 @@ docker run --rm --privileged --network host ghcr.io/sparecores/hwinfo:main \
   lstopo --of xml
 ```
 
-These commands use the same Docker options as production. This image reads no
-environment variables or configuration files of its own, and runs each command
-as root in `/`.
+These commands use the Docker equivalents of the production container settings.
+This image reads no environment variables or configuration files of its own, and
+runs each command as root in `/`.
 
 This image is built for AMD64 and Arm64. Unlike the
 [benchmark images](../../README.md#benchmarks), it
@@ -102,27 +102,26 @@ commands and timeouts:
 
 Production runs also differ from a plain `docker run` in the following ways:
 
-- **Docker Options:** Production runs every task with `--privileged` and host
-  networking (`--network host`), as the commands above do. A plain
-  `docker run` without these options runs unprivileged on Docker's default
-  network.
+- **Container Settings:** Production runs every task in a Kubernetes Pod,
+  privileged and with host networking, which the commands above set with
+  `--privileged` and `--network host`. A plain `docker run` without these
+  options runs unprivileged on Docker's default network.
 - **Timeout:** Production stops each task after the timeout in the table. A
-  plain `docker run` sets no time limit. Production runs take a few seconds
-  per task.
+  plain `docker run` sets no time limit. Most production runs take less than a
+  second per task, not counting the image pull.
 - **Servers:** Production runs the tasks on every server type, except those on
   the blocklist in
   [`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
-  in [`sc-crawler`](https://github.com/SpareCores/sc-crawler).
-- **Server Start:** The `lsblk`, `lsblk_discard`, `lsblk_topo`, and `lstopo`
-  tasks never start a server on their own; they run only when another task,
-  such as `lshw` or `lscpu`, has started the server. These four tasks have
-  results for fewer server types than `lshw` and `lscpu`.
+  in [`sc-crawler`](https://github.com/SpareCores/sc-crawler). The `lsblk`,
+  `lsblk_discard`, `lsblk_topo`, and `lstopo` tasks have results for fewer
+  server types than `lshw` and `lscpu`, as they earlier ran only when another
+  task had started the server.
 
 The commands and timeouts are in the six tasks above in
-[`inspector/tasks.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/tasks.py)
-in [`sc-inspector`](https://github.com/SpareCores/sc-inspector), and the
-default Docker options are in
-[`inspector/lib.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/lib.py).
+[`tasks.yaml`](https://github.com/SpareCores/k8s-inspector/blob/main/controller/k8s_inspector/catalogue/tasks.yaml)
+in [`k8s-inspector`](https://github.com/SpareCores/k8s-inspector), and the
+Pod settings are in
+[`pods.py`](https://github.com/SpareCores/k8s-inspector/blob/main/controller/k8s_inspector/pods.py).
 
 ### Outputs
 

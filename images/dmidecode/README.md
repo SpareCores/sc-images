@@ -11,7 +11,7 @@ nothing is timed or repeated.
 
 This image prints the text output of `dmidecode` on stdout, one block per
 SMBIOS structure. In production, the
-[Inspector](https://github.com/SpareCores/sc-inspector) of
+[Inspector](https://github.com/SpareCores/k8s-inspector) of
 [Spare Cores Navigator](https://docs.sparecores.com/overview), which runs the
 images on each server type, also parses the text into JSON.
 
@@ -73,14 +73,12 @@ The Navigator's Inspector runs the same command as the
 [first example](#usage) above, `dmidecode` with no options. Its runs differ
 from the commands above in the following ways:
 
-- **Docker Options:** Production runs the container detached, with
-  `--privileged` and host networking (`--network host`). The commands above
-  use Docker's default network.
-- **Timeout:** Production stops the container if it still runs 5 minutes
-  after it starts. A plain `docker run` sets no time limit. From when the
-  Inspector picks up a run (including the image pull), the median successful
-  production run took \~10 seconds, and 95% of successful runs finished
-  within \~27 seconds.
+- **Container Settings:** Production runs the container in a Kubernetes Pod,
+  privileged and with host networking (`--network host` in Docker). The
+  commands above use Docker's default network.
+- **Timeout:** Production stops `dmidecode` if it still runs after 5 minutes.
+  A plain `docker run` sets no time limit. Production runs take less than a
+  second, not counting the image pull.
 - **Version and Parsing:** Production records the output of
   `dmidecode --version` as the version of each run, and parses the text into
   JSON, as [Output](#output) describes. A plain `docker run` prints the text
@@ -91,10 +89,10 @@ from the commands above in the following ways:
   in [`sc-crawler`](https://github.com/SpareCores/sc-crawler).
 
 The production settings are in the `dmidecode` task of
-[`inspector/tasks.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/tasks.py)
-in [`sc-inspector`](https://github.com/SpareCores/sc-inspector), with the
-default Docker options of
-[`inspector/lib.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/lib.py).
+[`tasks.yaml`](https://github.com/SpareCores/k8s-inspector/blob/main/controller/k8s_inspector/catalogue/tasks.yaml)
+in [`k8s-inspector`](https://github.com/SpareCores/k8s-inspector), with the
+Pod settings of
+[`pods.py`](https://github.com/SpareCores/k8s-inspector/blob/main/controller/k8s_inspector/pods.py).
 
 ### Output
 
@@ -130,7 +128,7 @@ The output also includes identifiers of the individual server, such as the
 baseboard's `Asset Tag`.
 
 In production, the Inspector's
-[`parse.dmidecode`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/parse.py)
+[`parse_dmidecode`](https://github.com/SpareCores/k8s-inspector/blob/main/controller/k8s_inspector/render.py)
 function turns the text into `parsed.json`, a JSON array with one object per
 SMBIOS structure. The function is part of the Inspector, not of this image.
 Each object has the following fields:

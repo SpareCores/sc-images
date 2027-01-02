@@ -57,10 +57,10 @@ timeout. Production runs `compress.py` and `geekbench.sh` under
 `nice -n -20` from its own command line; `openssl.sh` and `bw_mem.sh` set it
 themselves. Raising the priority needs `docker run --privileged`.
 
-The `geekbench` task also sets the following:
-
-- a memory limit, including swap, of 85% of available memory
-- swappiness 0
+The `geekbench` task also sets a memory limit: 85% of the memory available to
+containers. While LLM benchmarks are still waiting to run on the server, up to
+1.5 GiB is set aside first for the program that downloads their models. The
+servers have no swap.
 
 ### Server Coverage
 

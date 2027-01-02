@@ -27,7 +27,8 @@ needs `--privileged`. This image keeps the `/bin/bash` default command of
 `ubuntu:24.04`, so pass the script path,
 [`/usr/local/bin/check_virt.sh`](./check_virt.sh), after the image name. The
 script reads no environment variables, options, or arguments.
-[Production runs](#production-setup) take a few seconds.
+[Production runs](#production-setup) take less than a second, not counting the
+image pull.
 
 This image is built for AMD64 and Arm64, and runs the check as root. Unlike
 the [benchmark images](../../README.md#benchmarks), it
@@ -36,13 +37,13 @@ no resources.
 
 ### Production Setup
 
-The Navigator's [Inspector](https://github.com/SpareCores/sc-inspector) runs
-the same script with `--privileged`. Its production runs differ from the
+The Navigator's [Inspector](https://github.com/SpareCores/k8s-inspector) runs
+the same script in a privileged container. Its production runs differ from the
 command above in the following ways:
 
-- **Docker Options:** Production runs the container detached and with host
-  networking (`--network host`). The command above uses Docker's default
-  network.
+- **Networking:** Production runs the container in a Kubernetes Pod with host
+  networking (`--network host` in Docker). The command above uses Docker's
+  default network.
 - **Timeout:** Production stops the check after 5 minutes. A plain
   `docker run` sets no time limit.
 - **Servers:** Production runs the check on every server type, except those
@@ -51,10 +52,10 @@ command above in the following ways:
   in [`sc-crawler`](https://github.com/SpareCores/sc-crawler).
 
 The production settings are in the `virtualization` task of
-[`inspector/tasks.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/tasks.py)
-in [`sc-inspector`](https://github.com/SpareCores/sc-inspector), with the
-default Docker options of
-[`inspector/lib.py`](https://github.com/SpareCores/sc-inspector/blob/main/inspector/lib.py).
+[`tasks.yaml`](https://github.com/SpareCores/k8s-inspector/blob/main/controller/k8s_inspector/catalogue/tasks.yaml)
+in [`k8s-inspector`](https://github.com/SpareCores/k8s-inspector), with the
+Pod settings of
+[`pods.py`](https://github.com/SpareCores/k8s-inspector/blob/main/controller/k8s_inspector/pods.py).
 
 ### Output
 

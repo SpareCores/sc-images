@@ -2,7 +2,7 @@
 
 Repository-level rules for AI coding agents working on `sc-images`: the container
 images that collect hardware details and benchmark cloud servers for the Spare Cores
-Navigator. [sc-inspector](https://github.com/SpareCores/sc-inspector) runs them on cloud
+Navigator. [k8s-inspector](https://github.com/SpareCores/k8s-inspector) runs them on cloud
 servers, and the [docs site](https://docs.sparecores.com/images) publishes their docs.
 
 ## Repository Layout
@@ -20,7 +20,7 @@ servers, and the [docs site](https://docs.sparecores.com/images) publishes their
 
 ## Image Names
 
-- The folder name is the published image name, and sc-inspector refers to images by it.
+- The folder name is the published image name, and k8s-inspector refers to images by it.
   Never rename or remove an image folder unless asked; doing so breaks the Inspector's
   tasks and is a breaking change.
 - Use lowercase, hyphen-separated names.

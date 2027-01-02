@@ -32,7 +32,7 @@ Manual testing:
 
 Downstream:
 
-- [ ] If sc-inspector, k8s-inspector or sc-infra need a change (e.g. a new or renamed image, new arguments, new image digests): named it in the description, with the follow-up PR or ticket
+- [ ] If k8s-inspector or sc-infra need a change (e.g. a new or renamed image, new arguments, new image digests): named it in the description, with the follow-up PR or ticket
 
 Documentation:
 
