@@ -114,7 +114,8 @@ Production runs also differ from a plain `docker run` in the following ways:
   [`inspector_rules.py`](https://github.com/SpareCores/sc-crawler/blob/main/src/sc_crawler/inspector_rules.py)
   in [`sc-crawler`](https://github.com/SpareCores/sc-crawler). The `lsblk`,
   `lsblk_discard`, `lsblk_topo`, and `lstopo` tasks have results for fewer
-  server types than `lshw` and `lscpu`.
+  server types than `lshw` and `lscpu`, as they earlier ran only when another
+  task had started the server.
 
 The commands and timeouts are in the six tasks above in
 [`tasks.yaml`](https://github.com/SpareCores/k8s-inspector/blob/main/controller/k8s_inspector/catalogue/tasks.yaml)

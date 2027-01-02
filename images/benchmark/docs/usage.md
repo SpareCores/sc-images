@@ -58,8 +58,9 @@ timeout. Production runs `compress.py` and `geekbench.sh` under
 themselves. Raising the priority needs `docker run --privileged`.
 
 The `geekbench` task also sets a memory limit: 85% of the memory available to
-containers, minus up to 1.5 GiB while the models of the LLM benchmarks are still
-being downloaded, on servers without swap.
+containers. While LLM benchmarks are still waiting to run on the server, up to
+1.5 GiB is set aside first for the program that downloads their models. The
+servers have no swap.
 
 ### Server Coverage
 

@@ -198,21 +198,21 @@ settings:
 
 | Setting | Production | Plain `docker run` |
 | --- | --- | --- |
-| Image | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md) first, then [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md), then [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md). The GPU image is skipped on servers without GPUs or with every GPU below compute capability 8.0, and `benchmark-vllm-cpu-avx2` on Arm64. Each image first runs `--probe-only`, for at most 18 minutes, and the first that exits with code 0 runs all the models, with no fallback after that. | Only the image passed to `docker run`, with no `--probe-only` step first and no fallback to another image |
+| Image | [`benchmark-vllm-gpu`](../../images/benchmark-vllm-gpu/README.md) first, then [`benchmark-vllm-cpu`](../../images/benchmark-vllm-cpu/README.md), then [`benchmark-vllm-cpu-avx2`](../../images/benchmark-vllm-cpu-avx2/README.md). The GPU image is skipped on servers without GPUs or with every GPU below compute capability 8.0, and `benchmark-vllm-cpu-avx2` on Arm64. Each image first runs `--probe-only`, for at most 18 minutes, and the first that exits with code 0 runs the models that fit the server, with no fallback after that. | Only the image passed to `docker run`, with no `--probe-only` step first and no fallback to another image |
 | GPUs | All GPUs | As passed with `--gpus` |
 | Shared memory | 4 GiB | 64 MiB, unless `--shm-size` is passed |
 | Privileges | Privileged | Not privileged, unless `--privileged` is passed |
 | Networking | Host networking | Docker's default bridge network, unless `--network host` is passed |
-| Memory limit | 85% of the memory available to containers, minus up to 1.5 GiB while models are still being downloaded, on servers without swap | None, unless `--memory` is passed, and swap as the host allows |
-| Environment | An `HF_TOKEN` and the `resource-tracker` settings | As passed with `-e`, such as `-e HF_TOKEN`, without the `resource-tracker` settings |
+| Memory limit | 85% of the memory available to containers, after setting aside up to 1.5 GiB for the program that downloads the models. The servers have no swap. | None, unless `--memory` is passed, and swap as the host allows |
+| Environment | An `HF_TOKEN`, the `resource-tracker` settings, and `BENCHMARK_VLLM_KEEP_MODELS=1`, as another container downloads the models and deletes them later | As passed with `-e`, such as `-e HF_TOKEN`, without the `resource-tracker` settings |
 | Timeout | 30 to 90 minutes per model | None, only the harness's own 2-hour budget |
 | Other tasks | Not run in parallel with other benchmarks | Whatever else runs on the host at the same time |
 
 To get close to the memory limit of production, pass `--memory=<limit>
 --memory-swap=<limit>`, with `<limit>` set to 85% of the host's available
 memory, the `available` column of `free -g` in GiB; the same value for
-`--memory-swap` disables swap. Write the limit with a unit: for example, with 40 GiB
-available, pass `--memory=34g --memory-swap=34g`.
+`--memory-swap` disables swap. Write the limit with a unit: for example, with
+40 GiB available, pass `--memory=34g --memory-swap=34g`.
 
 Production stores the results of each model under its task name, whichever image
 ran it, in the `data/<vendor>/<server>/<variant>/vllm__<model>/` folders of
